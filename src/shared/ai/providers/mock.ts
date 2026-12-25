@@ -49,9 +49,47 @@ const SAMPLE_SCREENS = [
 </main>`,
 ]
 
+const MOCK_PLANS = [
+  ['Classic hero', 'A polished centred hero with a clear primary CTA.'],
+  ['Split showcase', 'Copy on the left, a large image on the right.'],
+  ['Minimal grid', 'Big headline over a calm three-card grid.'],
+  ['Dense dashboard', 'Information-rich panels for power users.'],
+  ['Editorial', 'Magazine-style asymmetric composition.'],
+  ['Playful', 'Unexpected layout with lively accents.'],
+  ['Conversion', 'Tight hierarchy that funnels to one action.'],
+  ['Immersive', 'Full-bleed imagery and depth.'],
+]
+
 function respond(req: AIRunRequest): string {
   const p = req.prompt
   const dirIndex = Math.abs(hash(p)) % SAMPLE_SCREENS.length
+  const plan = /^Plan (\d+) distinct directions/m.exec(p)
+  if (plan) {
+    const n = Number(plan[1])
+    return JSON.stringify({
+      variants: Array.from({ length: n }, (_, i) => {
+        const [name, idea] = MOCK_PLANS[i % MOCK_PLANS.length]!
+        return { name, idea, layout: `Mock layout ${i + 1}`, distinct: idea }
+      }),
+    })
+  }
+  const edit = /The user selected element (el_[0-9a-z]+)/.exec(p)
+  if (edit) {
+    return JSON.stringify({
+      ops: [{ op: 'class', id: edit[1], add: ['text-primary'], remove: [] }],
+    })
+  }
+  const repair = /breaks the design-system rules[\s\S]*?\n\n([\s\S]*?)\n\nReplace each/.exec(p)
+  if (repair) {
+    const kind = p.includes('<element name=') ? 'element' : 'screen'
+    // Naive deterministic fix: swap palette/white/black colours for tokens.
+    const html = repair[1]!.replace(
+      /\b(bg|text|border)-(?:white|black|[a-z]+-\d{2,3})\b/g,
+      (_, k: string) =>
+        k === 'text' ? 'text-foreground' : k === 'bg' ? 'bg-background' : 'border-border',
+    )
+    return `<${kind} name="Repaired" rationale="Mock repair.">${html}</${kind}>`
+  }
   if (p.includes('<element name=')) {
     return `<element name="Mock alternative" rationale="A mock element variant."><button class="rounded-full bg-accent px-6 py-3 font-semibold text-accent-foreground shadow-lg">Mock button ${dirIndex + 1}</button></element>`
   }

@@ -20,7 +20,18 @@ export interface ProviderStatus {
   version?: string
   /** Why unavailable / what the user should do. */
   detail?: string
+  /** CLI found on this machine (CLIs only). */
+  installed?: boolean
+  /**
+   * Whether the CLI reports a signed-in user (`claude auth status`,
+   * `codex login status`). Undefined when the CLI can't tell us. We only ask
+   * the CLI; we never read its credential files.
+   */
+  signedIn?: boolean
 }
+
+/** How hard the model should think. Providers map it to their own knob. */
+export type AIEffort = 'low' | 'medium' | 'high'
 
 export interface AIImageInput {
   /** base64 without the data: prefix */
@@ -38,6 +49,8 @@ export interface AIRunRequest {
   model?: string
   /** Hint for providers that support it. */
   maxTokens?: number
+  /** Reasoning effort hint (planner and routing use 'low'). */
+  effort?: AIEffort
 }
 
 export type AIStreamEvent =
