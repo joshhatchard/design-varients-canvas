@@ -8,3 +8,21 @@ export function timeAgo(iso: string, now = Date.now()): string {
   if (h < 24) return `${h}h ago`
   return `${Math.round(h / 24)}d ago`
 }
+
+/** Gap between floating panels and the window edge (matches app/Workspace.tsx). */
+const PANEL_INSET = 8
+
+/**
+ * How far the editor stays from the window's right edge so the chat panel
+ * shows beside it: the panel plus its border when docked, the panel plus an
+ * inset on both sides when panels float. The panel's fallback host covers
+ * the full width.
+ */
+export function editorRightInset(args: {
+  inPanel: boolean
+  docked: boolean
+  rightWidth: number
+}): number {
+  if (args.inPanel) return 0
+  return args.docked ? args.rightWidth + 1 : args.rightWidth + PANEL_INSET * 2
+}
