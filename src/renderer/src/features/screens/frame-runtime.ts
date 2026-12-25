@@ -247,7 +247,12 @@ export function frameRuntime(
       sendBoxes(true)
     } else if (m.type === 'scroll-to') {
       const el = byId(m.elementId)
-      if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      if (el)
+        el.scrollIntoView({
+          block: m.block === 'center' || m.block === 'start' ? m.block : 'nearest',
+          inline: 'nearest',
+          behavior: m.smooth === false ? 'auto' : 'smooth',
+        })
       scheduleBoxes()
     } else if (m.type === 'request-snapshot') {
       sendSnapshot()

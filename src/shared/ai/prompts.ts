@@ -5,6 +5,7 @@ import type { Project } from '../types/project'
 import type { ScreenId } from '../types/ids'
 import { DEVICE_SIZES } from '../types/screen'
 import { tokenRulesText } from './tokens'
+import { componentClassesForPrompt } from '../design-system/prompt'
 
 /**
  * Prompt builders. Every builder returns { system, prompt } for an AIRunner.
@@ -58,7 +59,12 @@ You design beautiful, production-quality screens that follow the design system e
 Design system:
 ${describeDesignSystem(project.designSystem)}
 
-${tokenRulesText(project.designSystem.tokens)}
+${[
+  tokenRulesText(project.designSystem.tokens),
+  componentClassesForPrompt(project.designSystem.tokens),
+]
+  .filter(Boolean)
+  .join('\n')}
 
 ${MARKUP_RULES}`
 }

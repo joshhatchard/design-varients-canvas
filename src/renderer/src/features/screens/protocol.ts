@@ -112,8 +112,14 @@ export type AppToFrame =
   | { target: 'dv-frame'; type: 'track'; elementIds: ElementId[] }
   /** Ask for a `snapshot` now. */
   | { target: 'dv-frame'; type: 'request-snapshot' }
-  /** Scroll the frame so the element is visible. */
-  | { target: 'dv-frame'; type: 'scroll-to'; elementId: ElementId }
+  /** Scroll the frame so the element is visible. `block` defaults to 'nearest' (no move if already visible), `smooth` to true. */
+  | {
+      target: 'dv-frame'
+      type: 'scroll-to'
+      elementId: ElementId
+      block?: 'nearest' | 'center' | 'start'
+      smooth?: boolean
+    }
 
 export function isFrameMessage(data: unknown): data is FrameToApp {
   return (
