@@ -298,7 +298,9 @@ export function Canvas() {
       {screens.length === 0 && <EmptyCanvasHint />}
       <ContextMenu />
       <div
-        className="absolute bottom-3 right-3 flex flex-col items-end gap-2"
+        className="absolute bottom-3 flex flex-col items-end gap-2"
+        // Stay clear of floating side panels (Workspace sets --dv-safe-right).
+        style={{ right: 'calc(var(--dv-safe-right, 0px) + 12px)' }}
         onPointerDown={(e) => e.stopPropagation()}
       >
         {showMinimap && screens.length > 0 && size.width > 0 && (

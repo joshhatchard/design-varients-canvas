@@ -46,8 +46,9 @@ export function Rulers({
         ))}
       </div>
       <div
-        className="absolute bottom-0 left-0 top-0 overflow-hidden border-r border-line bg-panel"
-        style={{ width: RULER }}
+        className="absolute bottom-0 top-0 overflow-hidden border-r border-line bg-panel"
+        // Clear of a floating left panel (Workspace sets --dv-safe-left).
+        style={{ width: RULER, left: 'var(--dv-safe-left, 0px)' }}
       >
         {selection && (
           <div
@@ -76,8 +77,8 @@ export function Rulers({
         ))}
       </div>
       <div
-        className="absolute left-0 top-0 border-b border-r border-line bg-panel"
-        style={{ width: RULER, height: RULER }}
+        className="absolute top-0 border-b border-r border-line bg-panel"
+        style={{ width: RULER, height: RULER, left: 'var(--dv-safe-left, 0px)' }}
       />
     </div>
   )
