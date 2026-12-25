@@ -3,6 +3,7 @@ import { createMockProvider } from './providers/mock'
 import {
   classifyIntent,
   editElement,
+  editScreen,
   generateDesignSystemCandidates,
   generateElementVariants,
   generateScreenVariants,
@@ -10,6 +11,7 @@ import {
   planVariants,
 } from './engine'
 import type { AIRunInput, AIRunner } from './runner'
+import { chatTurnPrompt } from './prompts'
 import { createDesignSystem } from '../design-system/defaults'
 import { PROJECT_SCHEMA_VERSION, type Project } from '../types/project'
 import type { Screen } from '../types/screen'
@@ -368,5 +370,108 @@ describe('design system and chat', () => {
       screenId: 'scr_1',
       request: 'x',
     })
+  })
+})
+
+describe('reference images and cancellation', () => {
+  const images = [{ data: 'aGk=', mediaType: 'image/png' as const }]
+
+  it('sends reference images to the planner and every generation', async () => {
+    const { runner, calls } = recordingRunner()
+    await generateScreenVariants({ runner, project, screen, request: 'x', count: 2, images })
+    expect(calls).toHaveLength(3)
+    for (const c of calls) {
+      expect(c.images).toEqual(images)
+      expect(c.prompt).toContain('The user attached a reference image')
+    }
+  })
+
+  it('sends images to edits, element variants and design-system options', async () => {
+    const html = pricing.variants[0]!.html
+    const a = recordingRunner()
+    await editScreen({ runner: a.runner, project, html, request: 'x', images })
+    const b = recordingRunner()
+    await generateElementVariants({
+      runner: b.runner,
+      project,
+      screenHtml: html,
+      elementId: 'el_nav001',
+      request: 'x',
+      count: 1,
+      images,
+    })
+    const c = recordingRunner()
+    await generateDesignSystemCandidates({
+      runner: c.runner,
+      project,
+      request: 'x',
+      count: 1,
+      images,
+    })
+    for (const call of [...a.calls, ...b.calls, ...c.calls]) expect(call.images).toEqual(images)
+    expect(c.calls[0]!.prompt).toContain('Take the palette')
+  })
+
+  it('leaves images off when there are none', async () => {
+    const { runner, calls } = recordingRunner()
+    await generateScreenVariants({ runner, project, screen, request: 'x', count: 1 })
+    expect(calls[0]).not.toHaveProperty('images')
+    expect(calls[0]!.prompt).not.toContain('reference image')
+  })
+
+  it('rejects when cancelled during generation, not just during planning', async () => {
+    const ac = new AbortController()
+    const runner: AIRunner = async (input) => {
+      if (input.prompt.startsWith('Subject:'))
+        return '{"variants": [{"name": "A", "idea": "a", "layout": "a", "distinct": "a"}, {"name": "B", "idea": "b", "layout": "b", "distinct": "b"}]}'
+      ac.abort()
+      throw Object.assign(new Error('Cancelled'), { name: 'AbortError' })
+    }
+    await expect(
+      generateScreenVariants({
+        runner,
+        project,
+        screen,
+        request: 'x',
+        count: 2,
+        signal: ac.signal,
+      }),
+    ).rejects.toThrow(/Cancelled/)
+  })
+
+  it('passes the signal through edits and design-system runs', async () => {
+    const ac = new AbortController()
+    ac.abort()
+    const seen: (AbortSignal | undefined)[] = []
+    const runner: AIRunner = async (_i, opts) => {
+      seen.push(opts?.signal)
+      throw Object.assign(new Error('Cancelled'), { name: 'AbortError' })
+    }
+    await expect(
+      editScreen({ runner, project, html: '<main></main>', request: 'x', signal: ac.signal }),
+    ).rejects.toThrow()
+    await expect(
+      generateDesignSystemCandidates({
+        runner,
+        project,
+        request: 'x',
+        count: 2,
+        signal: ac.signal,
+      }),
+    ).rejects.toThrow(/Cancelled/)
+    expect(seen.every((s) => s === ac.signal)).toBe(true)
+  })
+})
+
+describe('chatTurnPrompt', () => {
+  it('lists screens and offers element-edit only when asked', () => {
+    const base = { project, history: [], message: 'hi', selection: '', imageCount: 1 }
+    const off = chatTurnPrompt(base)
+    expect(off.system).toContain('"Pricing" (id scr_2, desktop)')
+    expect(off.prompt).toContain('The user attached 1 reference image.')
+    expect(off.prompt).not.toContain('element-edit')
+    expect(chatTurnPrompt({ ...base, allowElementEdit: true }).prompt).toContain(
+      '"kind":"element-edit"',
+    )
   })
 })

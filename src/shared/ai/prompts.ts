@@ -1,5 +1,6 @@
 import type { DesignSystem, TokenSection } from '../types/design-system'
 import type { PageBrief, Screen } from '../types/screen'
+import type { ChatMessage } from '../types/chat'
 import type { Project } from '../types/project'
 import type { ScreenId } from '../types/ids'
 import { DEVICE_SIZES } from '../types/screen'
@@ -62,6 +63,18 @@ ${tokenRulesText(project.designSystem.tokens)}
 ${MARKUP_RULES}`
 }
 
+/** Line telling the model how to use attached reference images. */
+export function referenceNote(
+  count: number | undefined,
+  kind: 'design' | 'system' = 'design',
+): string {
+  if (!count) return ''
+  const n = count === 1 ? 'a reference image' : `${count} reference images`
+  return kind === 'system'
+    ? `The user attached ${n}. Take the palette, type feel, shape and depth from ${count === 1 ? 'it' : 'them'}, then make the tokens accessible.`
+    : `The user attached ${n}. Use ${count === 1 ? 'it' : 'them'} as the reference for layout, hierarchy, density and mood. Keep to the design-system tokens: translate their colours and fonts to the closest tokens instead of copying them.`
+}
+
 export function briefText(brief?: PageBrief): string {
   if (!brief) return ''
   return [
@@ -115,6 +128,7 @@ export function planVariantsPrompt(args: {
   subject: string
   request: string
   count: number
+  imageCount?: number
 }): Prompt {
   const what = {
     screen: 'whole-screen layouts',
@@ -128,6 +142,7 @@ Product context:
 ${describeDesignSystem(args.project.designSystem)}`,
     prompt: `Subject: ${args.subject}
 Request: ${args.request || 'Give fresh alternatives.'}
+${referenceNote(args.imageCount, args.target === 'design-system' ? 'system' : 'design')}
 
 Plan ${args.count} distinct directions. Respond with json only:
 {"variants": [{"name": "2-4 words", "idea": "one sentence", "layout": "concrete structure, top to bottom", "distinct": "what makes it different from the others"}]}`,
@@ -188,6 +203,7 @@ export function screenVariantPrompt(args: {
   chrome?: string | null
   /** The screen's current version, if any. */
   current?: string | null
+  imageCount?: number
 }): Prompt {
   const size =
     args.screen.device === 'custom' ? args.screen.frame : DEVICE_SIZES[args.screen.device]
@@ -201,6 +217,7 @@ export function screenVariantPrompt(args: {
       `Design the screen "${args.screen.name}" for a ${size.width}px-wide viewport.`,
       briefText(args.screen.brief),
       `Request: ${args.request}`,
+      referenceNote(args.imageCount),
       direction,
       args.siblings?.length &&
         `Other variants are being made in parallel (${args.siblings.join(', ')}); make yours clearly different from them.`,
@@ -224,6 +241,7 @@ export function editScreenPrompt(args: {
   project: Project
   html: string
   request: string
+  imageCount?: number
 }): Prompt {
   return {
     system: systemPrompt(args.project),
@@ -231,6 +249,7 @@ export function editScreenPrompt(args: {
 ${args.html}
 
 Apply this change: ${args.request}
+${referenceNote(args.imageCount)}
 Keep everything else the same, including every data-dv-id. Respond with one <screen name="..." rationale="..."> block containing the full updated screen.`,
   }
 }
@@ -242,6 +261,7 @@ export function elementVariantPrompt(args: {
   request: string
   direction: string | VariantPlan
   siblings?: string[]
+  imageCount?: number
 }): Prompt {
   const direction =
     typeof args.direction === 'string'
@@ -253,6 +273,7 @@ export function elementVariantPrompt(args: {
       `Full screen for context:\n${args.screenHtml}`,
       `Redesign only this element:\n${args.elementHtml}`,
       `Request: ${args.request || 'Give a fresh alternative.'}`,
+      referenceNote(args.imageCount),
       direction,
       args.siblings?.length &&
         `Other alternatives are being made in parallel (${args.siblings.join(', ')}); make yours clearly different.`,
@@ -274,6 +295,7 @@ export function directEditPrompt(args: {
   elementHtml: string
   elementId: string
   request: string
+  imageCount?: number
 }): Prompt {
   return {
     system: systemPrompt(args.project),
@@ -284,6 +306,7 @@ The user selected element ${args.elementId}:
 ${args.elementHtml}
 
 Change requested: ${args.request}
+${referenceNote(args.imageCount)}
 
 Make the smallest change that does this, touching only the selected element and its descendants (address them by data-dv-id). Respond with json only, {"ops": [...]}, using these operations:
 {"op":"class","id":"el_…","add":["…"],"remove":["…"]}   add/remove Tailwind classes (token classes only)
@@ -320,6 +343,7 @@ export function designSystemPrompt(args: {
   request: string
   section?: TokenSection
   direction: string | VariantPlan
+  imageCount?: number
 }): Prompt {
   const current = JSON.stringify(args.project.designSystem.tokens, null, 2)
   const direction =
@@ -337,6 +361,7 @@ ${current}
 Request: ${args.request || 'Propose a design system for this product.'}
 ${args.section ? `Only change the "${args.section}" section; copy every other section unchanged.` : 'You may change every section.'}
 ${direction}
+${referenceNote(args.imageCount, 'system')}
 Keep every existing colour key (you may add new ones). Font families must be real Google Fonts.
 
 Respond with a fenced json block: {"label": "2-4 words", "rationale": "one sentence", "tokens": <full tokens object, same shape as current>}`,
@@ -383,5 +408,63 @@ Classify as json, one of:
 {"kind":"element-variants","request":"..."}
 ${edit ? '{"kind":"element-edit","request":"..."}\n' : ''}{"kind":"design-system","section":"colors|typography|radius|spacing|shadows|null","request":"..."}
 {"kind":"reply","text":"..."}${edit ? '\nUse element-edit for a small, specific change to the selected element (size, colour token, text, spacing); element-variants when the user wants options for it.' : ''}`,
+  }
+}
+
+const HISTORY_TURNS = 10
+const HISTORY_CHARS = 600
+
+/**
+ * One chat turn = one streaming AI call (features/chat/controller.ts). The
+ * model first replies in prose, streamed into the bubble, then optionally adds
+ * one <action>{json}</action> using the engine's ChatIntent vocabulary.
+ * Moved here from features/chat/turn.ts so all prompts live together; the
+ * parser (parseTurn / visibleReply) stays with the chat feature.
+ */
+export function chatTurnPrompt(args: {
+  project: Project
+  history: ChatMessage[]
+  message: string
+  selection: string
+  imageCount: number
+  /** Offer the element-edit action (callers that route it opt in). */
+  allowElementEdit?: boolean
+}): Prompt {
+  const { project } = args
+  const screens =
+    project.screens.map((s) => `- "${s.name}" (id ${s.id}, ${s.device})`).join('\n') || '- none yet'
+  const history = args.history
+    .filter((m) => m.role !== 'system' && m.content.trim() && m.status !== 'streaming')
+    .slice(-HISTORY_TURNS)
+    .map((m) => {
+      const c =
+        m.content.length > HISTORY_CHARS ? `${m.content.slice(0, HISTORY_CHARS)}…` : m.content
+      return `${m.role === 'user' ? 'User' : 'You'}: ${c}`
+    })
+    .join('\n')
+  const edit = args.allowElementEdit
+
+  return {
+    system: `You are the design partner inside Variant, a tool where people design app and web screens on a canvas. Every request makes several variants for the user to pick from. You are warm, brief and concrete, like a senior product designer pairing with them.
+
+Product and design system:
+${describeDesignSystem(project.designSystem)}
+
+Screens on the canvas:
+${screens}`,
+    prompt: `${history ? `Conversation so far:\n${history}\n\n` : ''}Selected on the canvas: ${args.selection || 'nothing'}
+${args.imageCount ? `The user attached ${args.imageCount} reference image${args.imageCount > 1 ? 's' : ''}.\n` : ''}User: ${args.message}
+
+First reply to the user in one to three short sentences (markdown allowed). If they asked a question, answer it. If they want something made or changed, say what you'll do.
+Then, only if something should be made or changed, add exactly one action on its own line:
+<action>{"kind": "...", ...}</action>
+Actions:
+{"kind":"add-screen","name":"2-3 word page name","request":"what the page needs"}
+{"kind":"screen-variants","screenId":"<id>","request":"what to explore"}
+{"kind":"edit-screen","screenId":"<id>","request":"the exact change"}
+{"kind":"element-variants","request":"what to explore for the selected element"}
+${edit ? '{"kind":"element-edit","request":"the exact change to the selected element"}\n' : ''}{"kind":"design-system","section":"colors|typography|radius|spacing|shadows|null","request":"..."}
+Use edit-screen for a small precise change, screen-variants when they want options.${edit ? ' Use element-edit for a small precise change to the selected element, element-variants when they want options for it.' : ''} Use the selected screen's id when they say "this". ${args.imageCount ? 'Put a short description of the reference images (layout, style, notable details) into the request so the designer can use it.' : ''}
+No action for questions, thanks or chat.`,
   }
 }

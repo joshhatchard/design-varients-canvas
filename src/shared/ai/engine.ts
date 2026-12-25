@@ -1,3 +1,4 @@
+import type { AIImageInput } from '../types/ai'
 import type { DesignSystemCandidate, TokenSection } from '../types/design-system'
 import type { InterviewQuestion } from '../types/chat'
 import type { ElementId, ScreenId } from '../types/ids'
@@ -50,12 +51,25 @@ export interface VariantOptions {
   onPlan?: (plans: VariantPlan[]) => void
   /** One repair run when output breaks design-system rules (default true). */
   repair?: boolean
+  /** Reference images from the user; sent to the planner and every generation. */
+  images?: AIImageInput[]
 }
+
+const withImages = <T extends object>(input: T, images?: AIImageInput[]) =>
+  images?.length ? { ...input, images } : input
 
 const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)))
 
 function isAbort(e: unknown, signal?: AbortSignal): boolean {
   return !!signal?.aborted || (e instanceof Error && e.name === 'AbortError')
+}
+
+/** After parallel runs: if the caller cancelled, reject instead of returning N errors. */
+function throwIfAborted(signal?: AbortSignal) {
+  return <T>(results: T): T => {
+    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
+    return results
+  }
 }
 
 function fallbackPlans(count: number): VariantPlan[] {
@@ -96,12 +110,13 @@ export async function planVariants(args: {
   request: string
   count: number
   signal?: AbortSignal
+  images?: AIImageInput[]
 }): Promise<{ plans: VariantPlan[]; planned: boolean }> {
   if (args.count <= 1) return { plans: fallbackPlans(args.count), planned: false }
   try {
-    const p = planVariantsPrompt(args)
+    const p = planVariantsPrompt({ ...args, imageCount: args.images?.length })
     const text = await args.runner(
-      { ...p, effort: 'low', maxTokens: 4000 },
+      withImages({ ...p, effort: 'low' as const, maxTokens: 4000 }, args.images),
       { signal: args.signal },
     )
     const plans = coercePlans(parseJson<unknown>(text)).slice(0, args.count)
@@ -185,6 +200,7 @@ export async function generateScreenVariants(
           request: args.request,
           count: args.count,
           signal,
+          images: args.images,
         })
   args.onPlan?.(plans)
   const chrome = sharedChrome(project, screen.id)
@@ -200,9 +216,10 @@ export async function generateScreenVariants(
         siblings: plans.filter((_, i) => i !== index).map((x) => x.name),
         chrome,
         current,
+        imageCount: args.images?.length,
       })
       try {
-        const text = await runner(p, {
+        const text = await runner(withImages(p, args.images), {
           signal,
           onDelta: (t) => args.onProgress?.({ index, partial: parseScreens(t)[0] ?? null }),
         })
@@ -213,7 +230,7 @@ export async function generateScreenVariants(
         return toError(e)
       }
     }),
-  )
+  ).then(throwIfAborted(signal))
 }
 
 export async function editScreen(args: {
@@ -223,8 +240,12 @@ export async function editScreen(args: {
   request: string
   signal?: AbortSignal
   repair?: boolean
+  images?: AIImageInput[]
 }): Promise<ParsedScreen> {
-  const text = await args.runner(editScreenPrompt(args), { signal: args.signal })
+  const text = await args.runner(
+    withImages(editScreenPrompt({ ...args, imageCount: args.images?.length }), args.images),
+    { signal: args.signal },
+  )
   const parsed = pickScreen(text)
   if (!parsed?.html) throw new Error('Model returned no <screen> block')
   return enforceTokens(
@@ -261,20 +282,25 @@ export async function generateElementVariants(
           request: args.request,
           count: args.count,
           signal,
+          images: args.images,
         })
   args.onPlan?.(plans)
   return Promise.all(
     plans.map(async (plan, index) => {
       try {
         const text = await runner(
-          elementVariantPrompt({
-            project,
-            screenHtml: args.screenHtml,
-            elementHtml,
-            request: args.request,
-            direction: plan,
-            siblings: plans.filter((_, i) => i !== index).map((x) => x.name),
-          }),
+          withImages(
+            elementVariantPrompt({
+              project,
+              screenHtml: args.screenHtml,
+              elementHtml,
+              request: args.request,
+              direction: plan,
+              siblings: plans.filter((_, i) => i !== index).map((x) => x.name),
+              imageCount: args.images?.length,
+            }),
+            args.images,
+          ),
           {
             signal,
             onDelta: (t) => args.onProgress?.({ index, partial: parseElements(t)[0] ?? null }),
@@ -294,7 +320,7 @@ export async function generateElementVariants(
         return toError(e)
       }
     }),
-  )
+  ).then(throwIfAborted(signal))
 }
 
 export interface ElementEditResult extends EditResult {
@@ -316,20 +342,25 @@ export async function editElement(args: {
   elementId: ElementId
   request: string
   signal?: AbortSignal
+  images?: AIImageInput[]
 }): Promise<ElementEditResult> {
   const elementHtml = getElementHtml(args.screenHtml, args.elementId)
   if (!elementHtml) throw new Error(`Element ${args.elementId} not found`)
   const text = await args.runner(
-    {
-      ...directEditPrompt({
-        project: args.project,
-        screenHtml: args.screenHtml,
-        elementHtml,
-        elementId: args.elementId,
-        request: args.request,
-      }),
-      effort: 'low',
-    },
+    withImages(
+      {
+        ...directEditPrompt({
+          project: args.project,
+          screenHtml: args.screenHtml,
+          elementHtml,
+          elementId: args.elementId,
+          request: args.request,
+          imageCount: args.images?.length,
+        }),
+        effort: 'low' as const,
+      },
+      args.images,
+    ),
     { signal: args.signal },
   )
   const ops = coerceEditOps(parseJson<unknown>(text))
@@ -352,6 +383,7 @@ export async function generateDesignSystemCandidates(args: {
   count: number
   signal?: AbortSignal
   plan?: boolean
+  images?: AIImageInput[]
 }): Promise<(Omit<DesignSystemCandidate, 'id'> | Error)[]> {
   const { plans } =
     args.plan === false
@@ -364,17 +396,22 @@ export async function generateDesignSystemCandidates(args: {
           request: args.request,
           count: args.count,
           signal: args.signal,
+          images: args.images,
         })
   return Promise.all(
     plans.map(async (plan) => {
       try {
         const text = await args.runner(
-          designSystemPrompt({
-            project: args.project,
-            request: args.request,
-            section: args.section,
-            direction: plan,
-          }),
+          withImages(
+            designSystemPrompt({
+              project: args.project,
+              request: args.request,
+              section: args.section,
+              direction: plan,
+              imageCount: args.images?.length,
+            }),
+            args.images,
+          ),
           { signal: args.signal },
         )
         const json = parseJson<Omit<DesignSystemCandidate, 'id'>>(text)
@@ -385,7 +422,7 @@ export async function generateDesignSystemCandidates(args: {
         return toError(e)
       }
     }),
-  )
+  ).then(throwIfAborted(args.signal))
 }
 
 export type InterviewStep =
