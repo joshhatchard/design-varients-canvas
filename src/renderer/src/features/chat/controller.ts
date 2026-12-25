@@ -399,14 +399,17 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
   }
 }
 
+const SECTION_LABELS: Record<TokenSection, string> = {
+  colors: 'colour',
+  typography: 'type',
+  radius: 'radius',
+  spacing: 'spacing',
+  shadows: 'shadow',
+  components: 'component',
+}
+
 function sectionLabel(s: TokenSection): string {
-  return {
-    colors: 'colour',
-    typography: 'type',
-    radius: 'radius',
-    spacing: 'spacing',
-    shadows: 'shadow',
-  }[s]
+  return SECTION_LABELS[s] ?? s
 }
 
 /** Wrap a generation in a status message with steps and stop support. */

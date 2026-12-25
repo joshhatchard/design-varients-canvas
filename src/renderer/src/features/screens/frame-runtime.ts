@@ -1,0 +1,233 @@
+/**
+ * The script that runs inside every screen iframe and speaks protocol.ts.
+ *
+ * It is written as a real function so it is type-checked and unit-tested, then
+ * injected into the srcdoc with `toString()` (see srcdoc.ts). It must therefore
+ * be self-contained: it may use browser globals and its two arguments, nothing
+ * from this module or any import.
+ *
+ * What it does:
+ * - reports hover / click / double-click on `[data-dv-id]` elements (select mode)
+ * - reports boxes (viewport rects + tag) for the elements the app tracks plus
+ *   the hovered one, whenever layout may have changed (scroll, resize, new html,
+ *   theme, fonts, images), so the app can draw outlines over the frame
+ * - applies html updates with a DOM morph (no flicker while streaming)
+ * - forwards wheel and key events so canvas gestures and shortcuts still work
+ *   while the pointer or focus is inside the frame
+ */
+export interface FrameRuntimeConfig {
+  frameId: string
+  interactive: boolean
+}
+
+export function frameRuntime(
+  config: FrameRuntimeConfig,
+  morph: (target: Node, source: Node) => void,
+): void {
+  const FRAME = config.frameId
+  let interactive = config.interactive
+  let hoverId: string | null = null
+  let selectedId: string | null = null
+  let tracked: string[] = []
+  let lastBoxes = ''
+  let rafPending = false
+
+  const root = document.getElementById('dv-root') as HTMLElement
+  const html = document.documentElement
+  const post = (m: Record<string, unknown>) =>
+    parent.postMessage(Object.assign({ source: 'dv-frame', frameId: FRAME }, m), '*')
+
+  /** Document coordinates (existing hover/select/dblclick messages). */
+  const docRect = (el: Element) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }
+  }
+  const byId = (id: string) =>
+    typeof id === 'string' && /^[\w-]+$/.test(id)
+      ? document.querySelector('[data-dv-id="' + id + '"]')
+      : null
+  const targetOf = (e: Event) => {
+    const t = e.target as Element | null
+    return t && t.closest ? t.closest('[data-dv-id]') : null
+  }
+  const contentHeight = () => Math.max(html.scrollHeight, root.scrollHeight)
+
+  const sendBoxes = (force: boolean) => {
+    const ids = new Set(tracked)
+    if (selectedId) ids.add(selectedId)
+    if (hoverId) ids.add(hoverId)
+    const boxes: Record<string, unknown> = {}
+    ids.forEach((id) => {
+      const el = byId(id)
+      if (!el) return void (boxes[id] = null)
+      const r = el.getBoundingClientRect()
+      boxes[id] = {
+        x: r.left,
+        y: r.top,
+        width: r.width,
+        height: r.height,
+        tag: el.tagName.toLowerCase(),
+      }
+    })
+    const json = JSON.stringify([boxes, hoverId])
+    if (!force && json === lastBoxes) return
+    lastBoxes = json
+    post({ type: 'boxes', boxes, hoverId })
+  }
+  const scheduleBoxes = () => {
+    if (rafPending) return
+    rafPending = true
+    requestAnimationFrame(() => {
+      rafPending = false
+      sendBoxes(false)
+    })
+  }
+
+  const setHover = (id: string | null, el: Element | null) => {
+    if (id === hoverId) return
+    hoverId = id
+    post({ type: 'hover', elementId: id, rect: el ? docRect(el) : null })
+    sendBoxes(false)
+  }
+
+  const setMode = (value: boolean) => {
+    interactive = value
+    html.classList.toggle('dv-select', !interactive)
+    if (interactive) setHover(null, null)
+  }
+  setMode(interactive)
+
+  document.addEventListener('mousemove', (e) => {
+    if (interactive) return
+    const el = targetOf(e)
+    setHover(el ? el.getAttribute('data-dv-id') : null, el)
+  })
+  document.addEventListener('mouseleave', () => setHover(null, null))
+  html.addEventListener('mouseleave', () => setHover(null, null))
+  // In select mode, don't let a press focus inputs or start a text selection.
+  document.addEventListener(
+    'mousedown',
+    (e) => {
+      if (!interactive) e.preventDefault()
+    },
+    true,
+  )
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (interactive) return
+      e.preventDefault()
+      e.stopPropagation()
+      const el = targetOf(e)
+      post({
+        type: 'select',
+        elementId: el ? el.getAttribute('data-dv-id') : null,
+        rect: el ? docRect(el) : null,
+        shift: e.shiftKey,
+      })
+    },
+    true,
+  )
+  document.addEventListener(
+    'dblclick',
+    (e) => {
+      if (interactive) return
+      e.preventDefault()
+      const el = targetOf(e)
+      if (el)
+        post({ type: 'dblclick', elementId: el.getAttribute('data-dv-id'), rect: docRect(el) })
+    },
+    true,
+  )
+  document.addEventListener('submit', (e) => e.preventDefault(), true)
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      // Prototype mode: the page gets its keys, except Escape and app chords.
+      if (interactive && e.key !== 'Escape' && !e.metaKey && !e.ctrlKey) return
+      // Select mode: space (pan) and arrows must not scroll the frame.
+      if (!interactive && (e.key === ' ' || e.key.startsWith('Arrow'))) e.preventDefault()
+      post({
+        type: 'keydown',
+        key: e.key,
+        code: e.code,
+        metaKey: e.metaKey,
+        ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        repeat: e.repeat,
+      })
+    },
+    true,
+  )
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (interactive && !e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      post({
+        type: 'wheel',
+        deltaX: e.deltaX,
+        deltaY: e.deltaY,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      })
+    },
+    { passive: false },
+  )
+  window.addEventListener('scroll', scheduleBoxes, { passive: true })
+  window.addEventListener('resize', scheduleBoxes)
+  // Images and fonts finishing late move things around.
+  document.addEventListener('load', scheduleBoxes, true)
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleBoxes)
+
+  window.addEventListener('message', (e) => {
+    const m = e.data
+    if (!m || m.target !== 'dv-frame') return
+    if (m.type === 'set-html') {
+      const t = document.createElement('template')
+      t.innerHTML = String(m.html)
+      morph(root, t.content)
+      if (hoverId && !byId(hoverId)) setHover(null, null)
+      requestAnimationFrame(() => {
+        post({ type: 'resize', contentHeight: contentHeight() })
+        sendBoxes(false)
+      })
+    } else if (m.type === 'set-theme') {
+      const theme = document.getElementById('dv-theme')
+      if (theme) theme.textContent = m.css
+      const fonts = document.getElementById('dv-fonts') as HTMLLinkElement | null
+      if (fonts && m.fontsUrl && fonts.getAttribute('href') !== m.fontsUrl) fonts.href = m.fontsUrl
+      scheduleBoxes()
+    } else if (m.type === 'set-interactive') {
+      setMode(!!m.interactive)
+    } else if (m.type === 'highlight') {
+      selectedId = m.elementId || null
+      sendBoxes(true)
+    } else if (m.type === 'track') {
+      tracked = Array.isArray(m.elementIds) ? m.elementIds.filter(Boolean) : []
+      sendBoxes(true)
+    } else if (m.type === 'scroll-to') {
+      const el = byId(m.elementId)
+      if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      scheduleBoxes()
+    } else if (m.type === 'request-rect') {
+      const el = byId(m.elementId)
+      if (el) post({ type: 'select', elementId: m.elementId, rect: docRect(el), shift: false })
+    }
+  })
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      post({ type: 'resize', contentHeight: contentHeight() })
+      scheduleBoxes()
+    })
+    ro.observe(document.body)
+    ro.observe(root)
+  }
+  const ready = () => post({ type: 'ready', contentHeight: contentHeight() })
+  if (document.readyState === 'complete') ready()
+  else window.addEventListener('load', ready)
+}
