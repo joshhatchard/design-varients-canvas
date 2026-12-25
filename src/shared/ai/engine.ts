@@ -1,26 +1,40 @@
+import type { AIImageInput } from '../types/ai'
 import type { DesignSystemCandidate, TokenSection } from '../types/design-system'
 import type { InterviewQuestion } from '../types/chat'
 import type { ElementId, ScreenId } from '../types/ids'
 import type { Project } from '../types/project'
 import type { Screen } from '../types/screen'
+import { DEVICE_SIZES } from '../types/screen'
 import { getElementHtml } from '../html/element-ids'
-import { parseElements, parseJson, parseScreens, type ParsedScreen } from './parse'
+import { applyEditOps, coerceEditOps, type EditOp, type EditResult } from './edits'
+import { parseElements, parseJson, parseLooseHtml, parseScreens, type ParsedScreen } from './parse'
 import {
   VARIANT_DIRECTIONS,
+  currentHtml,
   designSystemPrompt,
+  directEditPrompt,
   editScreenPrompt,
   elementVariantPrompt,
   intentPrompt,
   interviewPrompt,
+  planVariantsPrompt,
+  repairTokensPrompt,
   screenVariantPrompt,
+  sharedChrome,
+  type PlanTarget,
+  type VariantPlan,
 } from './prompts'
+import { findTokenViolations } from './tokens'
 import type { AIRunner } from './runner'
 
 /**
  * The AI engine: provider-agnostic product logic on top of an AIRunner.
- * Variants run as N parallel single-variant runs so they stream independently
- * and the count is just a setting. Callers (renderer/src/state/generation.ts)
- * turn results into Variants / VariantGroups in the store.
+ *
+ * Variants: a small planner call first writes N different briefs, then N
+ * parallel single-variant runs (one per brief) stream independently. Without
+ * the planner, one request for 3 variants tends to give 3 near-copies.
+ * Callers (renderer/src/state/generation.ts) turn results into Variants /
+ * VariantGroups in the store.
  */
 
 export interface VariantProgress {
@@ -28,38 +42,195 @@ export interface VariantProgress {
   partial: ParsedScreen | null
 }
 
-export async function generateScreenVariants(args: {
+export interface VariantOptions {
+  signal?: AbortSignal
+  onProgress?: (p: VariantProgress) => void
+  /** Run the planner first (default true when count > 1). */
+  plan?: boolean
+  /** Called once the plans are known (or the fallback directions are used). */
+  onPlan?: (plans: VariantPlan[]) => void
+  /** One repair run when output breaks design-system rules (default true). */
+  repair?: boolean
+  /** Reference images from the user; sent to the planner and every generation. */
+  images?: AIImageInput[]
+}
+
+const withImages = <T extends object>(input: T, images?: AIImageInput[]) =>
+  images?.length ? { ...input, images } : input
+
+const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)))
+
+function isAbort(e: unknown, signal?: AbortSignal): boolean {
+  return !!signal?.aborted || (e instanceof Error && e.name === 'AbortError')
+}
+
+/** After parallel runs: if the caller cancelled, reject instead of returning N errors. */
+function throwIfAborted(signal?: AbortSignal) {
+  return <T>(results: T): T => {
+    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
+    return results
+  }
+}
+
+function fallbackPlans(count: number): VariantPlan[] {
+  return Array.from({ length: count }, (_, i) => {
+    const d = VARIANT_DIRECTIONS[i % VARIANT_DIRECTIONS.length]!
+    return { name: `Direction ${i + 1}`, idea: d, layout: 'your choice', distinct: d }
+  })
+}
+
+function coercePlans(raw: unknown): VariantPlan[] {
+  const list =
+    raw && typeof raw === 'object' && Array.isArray((raw as { variants?: unknown }).variants)
+      ? (raw as { variants: unknown[] }).variants
+      : Array.isArray(raw)
+        ? raw
+        : []
+  return list
+    .filter((v): v is Record<string, unknown> => !!v && typeof v === 'object')
+    .map((v) => ({
+      name: String(v.name ?? '').trim(),
+      idea: String(v.idea ?? '').trim(),
+      layout: String(v.layout ?? '').trim(),
+      distinct: String(v.distinct ?? '').trim(),
+    }))
+    .filter((v) => v.name && (v.idea || v.layout))
+}
+
+/**
+ * The planner step. Returns exactly `count` plans; tops up with fallback
+ * directions if the model returned fewer, and falls back entirely on failure
+ * (planning is an optimisation, never a reason to fail a generation).
+ */
+export async function planVariants(args: {
   runner: AIRunner
   project: Project
-  screen: Screen
+  target: PlanTarget
+  subject: string
   request: string
   count: number
   signal?: AbortSignal
-  onProgress?: (p: VariantProgress) => void
-}): Promise<(ParsedScreen | Error)[]> {
-  const others = args.project.screens.filter((s) => s.id !== args.screen.id).map((s) => s.name)
+  images?: AIImageInput[]
+}): Promise<{ plans: VariantPlan[]; planned: boolean }> {
+  if (args.count <= 1) return { plans: fallbackPlans(args.count), planned: false }
+  try {
+    const p = planVariantsPrompt({ ...args, imageCount: args.images?.length })
+    const text = await args.runner(
+      withImages({ ...p, effort: 'low' as const, maxTokens: 4000 }, args.images),
+      { signal: args.signal },
+    )
+    const plans = coercePlans(parseJson<unknown>(text)).slice(0, args.count)
+    if (!plans.length) throw new Error('planner returned no plans')
+    const fill = fallbackPlans(args.count).slice(plans.length)
+    return { plans: [...plans, ...fill], planned: true }
+  } catch (e) {
+    if (isAbort(e, args.signal)) throw e
+    return { plans: fallbackPlans(args.count), planned: false }
+  }
+}
+
+/** Check a result against the design system and, if needed, ask once for a fix. */
+async function enforceTokens(
+  runner: AIRunner,
+  project: Project,
+  kind: 'screen' | 'element',
+  result: ParsedScreen,
+  repair: boolean,
+  signal?: AbortSignal,
+): Promise<ParsedScreen> {
+  const tokens = project.designSystem.tokens
+  const violations = findTokenViolations(result.html, tokens)
+  if (!violations.length) return { ...result, violations: [] }
+  if (!repair) return { ...result, violations }
+  try {
+    const text = await runner(
+      repairTokensPrompt({ project, kind, html: result.html, violations }),
+      {
+        signal,
+      },
+    )
+    const fixed = (kind === 'screen' ? parseScreens(text) : parseElements(text))[0]
+    if (!fixed?.html || !fixed.complete) return { ...result, violations }
+    const left = findTokenViolations(fixed.html, tokens)
+    // Keep whichever is cleaner; never lose the name/rationale of the original.
+    if (left.length >= violations.length) return { ...result, violations }
+    return {
+      ...result,
+      html: fixed.html,
+      violations: left,
+    }
+  } catch (e) {
+    if (isAbort(e, signal)) throw e
+    return { ...result, violations }
+  }
+}
+
+function pickScreen(text: string): ParsedScreen | null {
+  const parsed = parseScreens(text)[0]
+  if (parsed?.html) return parsed
+  return parseLooseHtml(text)
+}
+
+function pickElement(text: string): ParsedScreen | null {
+  const parsed = parseElements(text)[0]
+  if (parsed?.html) return parsed
+  return parseLooseHtml(text)
+}
+
+export async function generateScreenVariants(
+  args: {
+    runner: AIRunner
+    project: Project
+    screen: Screen
+    request: string
+    count: number
+  } & VariantOptions,
+): Promise<(ParsedScreen | Error)[]> {
+  const { runner, project, screen, signal } = args
+  const others = project.screens.filter((s) => s.id !== screen.id).map((s) => s.name)
+  const size = screen.device === 'custom' ? screen.frame : DEVICE_SIZES[screen.device]
+  const { plans } =
+    args.plan === false
+      ? { plans: fallbackPlans(args.count) }
+      : await planVariants({
+          runner,
+          project,
+          target: 'screen',
+          subject: `the "${screen.name}" screen, ${size.width}px wide${others.length ? `, in a product that also has ${others.join(', ')}` : ''}`,
+          request: args.request,
+          count: args.count,
+          signal,
+          images: args.images,
+        })
+  args.onPlan?.(plans)
+  const chrome = sharedChrome(project, screen.id)
+  const current = currentHtml(screen)
   return Promise.all(
-    Array.from({ length: args.count }, async (_, index) => {
+    plans.map(async (plan, index) => {
       const p = screenVariantPrompt({
-        project: args.project,
-        screen: args.screen,
+        project,
+        screen,
         request: args.request,
-        direction: VARIANT_DIRECTIONS[index % VARIANT_DIRECTIONS.length]!,
+        direction: plan,
         otherScreens: others,
+        siblings: plans.filter((_, i) => i !== index).map((x) => x.name),
+        chrome,
+        current,
+        imageCount: args.images?.length,
       })
       try {
-        const text = await args.runner(p, {
-          signal: args.signal,
+        const text = await runner(withImages(p, args.images), {
+          signal,
           onDelta: (t) => args.onProgress?.({ index, partial: parseScreens(t)[0] ?? null }),
         })
-        const parsed = parseScreens(text)[0]
+        const parsed = pickScreen(text)
         if (!parsed?.html) throw new Error('Model returned no <screen> block')
-        return parsed
+        return await enforceTokens(runner, project, 'screen', parsed, args.repair !== false, signal)
       } catch (e) {
-        return e instanceof Error ? e : new Error(String(e))
+        return toError(e)
       }
     }),
-  )
+  ).then(throwIfAborted(signal))
 }
 
 export async function editScreen(args: {
@@ -68,45 +239,140 @@ export async function editScreen(args: {
   html: string
   request: string
   signal?: AbortSignal
+  repair?: boolean
+  images?: AIImageInput[]
 }): Promise<ParsedScreen> {
-  const text = await args.runner(editScreenPrompt(args), { signal: args.signal })
-  const parsed = parseScreens(text)[0]
+  const text = await args.runner(
+    withImages(editScreenPrompt({ ...args, imageCount: args.images?.length }), args.images),
+    { signal: args.signal },
+  )
+  const parsed = pickScreen(text)
   if (!parsed?.html) throw new Error('Model returned no <screen> block')
-  return parsed
+  return enforceTokens(
+    args.runner,
+    args.project,
+    'screen',
+    parsed,
+    args.repair !== false,
+    args.signal,
+  )
 }
 
-export async function generateElementVariants(args: {
+export async function generateElementVariants(
+  args: {
+    runner: AIRunner
+    project: Project
+    screenHtml: string
+    elementId: ElementId
+    request: string
+    count: number
+  } & VariantOptions,
+): Promise<(ParsedScreen | Error)[]> {
+  const { runner, project, signal } = args
+  const elementHtml = getElementHtml(args.screenHtml, args.elementId)
+  if (!elementHtml) throw new Error(`Element ${args.elementId} not found`)
+  const { plans } =
+    args.plan === false
+      ? { plans: fallbackPlans(args.count) }
+      : await planVariants({
+          runner,
+          project,
+          target: 'element',
+          subject: `this element of a screen:\n${elementHtml}`,
+          request: args.request,
+          count: args.count,
+          signal,
+          images: args.images,
+        })
+  args.onPlan?.(plans)
+  return Promise.all(
+    plans.map(async (plan, index) => {
+      try {
+        const text = await runner(
+          withImages(
+            elementVariantPrompt({
+              project,
+              screenHtml: args.screenHtml,
+              elementHtml,
+              request: args.request,
+              direction: plan,
+              siblings: plans.filter((_, i) => i !== index).map((x) => x.name),
+              imageCount: args.images?.length,
+            }),
+            args.images,
+          ),
+          {
+            signal,
+            onDelta: (t) => args.onProgress?.({ index, partial: parseElements(t)[0] ?? null }),
+          },
+        )
+        const parsed = pickElement(text)
+        if (!parsed?.html) throw new Error('Model returned no <element> block')
+        return await enforceTokens(
+          runner,
+          project,
+          'element',
+          parsed,
+          args.repair !== false,
+          signal,
+        )
+      } catch (e) {
+        return toError(e)
+      }
+    }),
+  ).then(throwIfAborted(signal))
+}
+
+export interface ElementEditResult extends EditResult {
+  ops: EditOp[]
+  /** Design-system problems left in the edited element. */
+  violations: string[]
+}
+
+/**
+ * Small direct edit on a selected element ("bigger", "say Sign up instead").
+ * The model returns id-addressed ops; only the selected element's subtree can
+ * change, so the rest of the screen is byte-for-byte untouched apart from id
+ * normalisation. Throws when the model returned no usable ops.
+ */
+export async function editElement(args: {
   runner: AIRunner
   project: Project
   screenHtml: string
   elementId: ElementId
   request: string
-  count: number
   signal?: AbortSignal
-}): Promise<(ParsedScreen | Error)[]> {
+  images?: AIImageInput[]
+}): Promise<ElementEditResult> {
   const elementHtml = getElementHtml(args.screenHtml, args.elementId)
   if (!elementHtml) throw new Error(`Element ${args.elementId} not found`)
-  return Promise.all(
-    Array.from({ length: args.count }, async (_, index) => {
-      try {
-        const text = await args.runner(
-          elementVariantPrompt({
-            project: args.project,
-            screenHtml: args.screenHtml,
-            elementHtml,
-            request: args.request,
-            direction: VARIANT_DIRECTIONS[index % VARIANT_DIRECTIONS.length]!,
-          }),
-          { signal: args.signal },
-        )
-        const parsed = parseElements(text)[0]
-        if (!parsed?.html) throw new Error('Model returned no <element> block')
-        return parsed
-      } catch (e) {
-        return e instanceof Error ? e : new Error(String(e))
-      }
-    }),
+  const text = await args.runner(
+    withImages(
+      {
+        ...directEditPrompt({
+          project: args.project,
+          screenHtml: args.screenHtml,
+          elementHtml,
+          elementId: args.elementId,
+          request: args.request,
+          imageCount: args.images?.length,
+        }),
+        effort: 'low' as const,
+      },
+      args.images,
+    ),
+    { signal: args.signal },
   )
+  const ops = coerceEditOps(parseJson<unknown>(text))
+  if (!ops.length) throw new Error('Model returned no edits')
+  const result = applyEditOps(args.screenHtml, ops, args.elementId)
+  if (!result.applied) throw new Error(`No edits could be applied: ${result.skipped[0]?.reason}`)
+  const edited = getElementHtml(result.html, args.elementId) ?? result.html
+  return {
+    ...result,
+    ops,
+    violations: findTokenViolations(edited, args.project.designSystem.tokens),
+  }
 }
 
 export async function generateDesignSystemCandidates(args: {
@@ -116,27 +382,47 @@ export async function generateDesignSystemCandidates(args: {
   section?: TokenSection
   count: number
   signal?: AbortSignal
+  plan?: boolean
+  images?: AIImageInput[]
 }): Promise<(Omit<DesignSystemCandidate, 'id'> | Error)[]> {
+  const { plans } =
+    args.plan === false
+      ? { plans: fallbackPlans(args.count) }
+      : await planVariants({
+          runner: args.runner,
+          project: args.project,
+          target: 'design-system',
+          subject: args.section ? `the ${args.section} tokens` : 'the whole design system',
+          request: args.request,
+          count: args.count,
+          signal: args.signal,
+          images: args.images,
+        })
   return Promise.all(
-    Array.from({ length: args.count }, async (_, index) => {
+    plans.map(async (plan) => {
       try {
         const text = await args.runner(
-          designSystemPrompt({
-            project: args.project,
-            request: args.request,
-            section: args.section,
-            direction: VARIANT_DIRECTIONS[index % VARIANT_DIRECTIONS.length]!,
-          }),
+          withImages(
+            designSystemPrompt({
+              project: args.project,
+              request: args.request,
+              section: args.section,
+              direction: plan,
+              imageCount: args.images?.length,
+            }),
+            args.images,
+          ),
           { signal: args.signal },
         )
         const json = parseJson<Omit<DesignSystemCandidate, 'id'>>(text)
-        if (!json.tokens) throw new Error('Model returned no tokens')
-        return json
+        if (!json.tokens || typeof json.tokens !== 'object')
+          throw new Error('Model returned no tokens')
+        return { ...json, label: json.label || plan.name }
       } catch (e) {
-        return e instanceof Error ? e : new Error(String(e))
+        return toError(e)
       }
     }),
-  )
+  ).then(throwIfAborted(args.signal))
 }
 
 export type InterviewStep =
@@ -148,7 +434,7 @@ export async function nextInterviewStep(
   args: Parameters<typeof interviewPrompt>[0],
   signal?: AbortSignal,
 ): Promise<InterviewStep> {
-  const text = await runner(interviewPrompt(args), { signal })
+  const text = await runner({ ...interviewPrompt(args), effort: 'low' }, { signal })
   return parseJson<InterviewStep>(text)
 }
 
@@ -157,14 +443,45 @@ export type ChatIntent =
   | { kind: 'screen-variants'; screenId: ScreenId; request: string }
   | { kind: 'edit-screen'; screenId: ScreenId; request: string }
   | { kind: 'element-variants'; request: string }
+  /** Only returned when classifyIntent is called with allowElementEdit. */
+  | { kind: 'element-edit'; request: string }
   | { kind: 'design-system'; section: TokenSection | null; request: string }
   | { kind: 'reply'; text: string }
+
+const INTENT_KINDS = new Set([
+  'add-screen',
+  'screen-variants',
+  'edit-screen',
+  'element-variants',
+  'element-edit',
+  'design-system',
+  'reply',
+])
 
 export async function classifyIntent(
   runner: AIRunner,
   args: Parameters<typeof intentPrompt>[0],
   signal?: AbortSignal,
 ): Promise<ChatIntent> {
-  const text = await runner(intentPrompt(args), { signal })
-  return parseJson<ChatIntent>(text)
+  const text = await runner({ ...intentPrompt(args), effort: 'low' }, { signal })
+  let intent: ChatIntent
+  try {
+    intent = parseJson<ChatIntent>(text)
+  } catch {
+    // A model that answered in prose instead of json: treat it as a reply.
+    return { kind: 'reply', text: text.trim() }
+  }
+  if (!intent || !INTENT_KINDS.has(intent.kind)) return { kind: 'reply', text: text.trim() }
+  if (intent.kind === 'element-edit' && !args.allowElementEdit)
+    return { kind: 'element-variants', request: intent.request }
+  if (
+    (intent.kind === 'screen-variants' || intent.kind === 'edit-screen') &&
+    !args.project.screens.some((s) => s.id === intent.screenId)
+  ) {
+    // Unknown screen id: fall back to the only screen, else ask to add one.
+    const only = args.project.screens.length === 1 ? args.project.screens[0]! : null
+    if (only) return { ...intent, screenId: only.id }
+    return { kind: 'add-screen', name: 'New screen', request: intent.request }
+  }
+  return intent
 }
