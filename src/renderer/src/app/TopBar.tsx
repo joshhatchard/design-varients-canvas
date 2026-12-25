@@ -23,8 +23,9 @@ export function TopBar() {
   return (
     <div
       className={cn(
-        'drag-region flex h-10 items-center gap-1 border-b border-line bg-panel pr-2',
+        'drag-region flex h-10 items-center gap-1 border-b border-line bg-panel',
         mac ? 'pl-20' : 'pl-2',
+        overlayControls ? 'pr-[148px]' : 'pr-2',
       )}
     >
       <Button
