@@ -22,6 +22,7 @@ import { compareGroup, pickOption } from './actions'
 import { activeGroupFor, cycleSlot, elementName, groupVariants, variantLetter } from './model'
 import { LetterChip } from './parts'
 import { ScaledFrame } from './ScaledFrame'
+import { useDifferences } from './useDifferences'
 import { useFlipSlot } from './useVariantKeys'
 
 const THUMB_W = 96
@@ -49,6 +50,7 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
   const shown = slot > 0 ? options[slot - 1] : undefined
   const letter = slot > 0 ? variantLetter(slot - 1) : null
   const elementId = group.scope.kind === 'element' ? group.scope.elementId : null
+  const diffs = useDifferences(options, elementId)
   const title = elementId
     ? `${elementName(screen.variants.find((v) => v.id === screen.currentVariantId)?.html ?? options[0]?.html ?? '', elementId)} · ${screen.name}`
     : screen.name
@@ -116,7 +118,7 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
                 className="shrink-0 text-left"
                 style={{ width: THUMB_W }}
                 disabled={!v.html}
-                title={v.rationale ?? v.label}
+                title={[v.label, diffs[i], v.rationale].filter(Boolean).join('\n')}
                 aria-pressed={on}
                 onClick={() => setSlot(on ? 0 : i + 1)}
                 onDoubleClick={() => v.status === 'ready' && pickOption(screen.id, group.id, v.id)}

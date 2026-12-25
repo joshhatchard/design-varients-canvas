@@ -31,6 +31,7 @@ import {
   restoreVariant,
 } from '../../state/generation'
 import { compareGroup, compareWithCurrent, pickOption } from './actions'
+import { useDifferences } from './useDifferences'
 import {
   STATUS_LABEL,
   buildHistory,
@@ -129,6 +130,10 @@ export function InspectPanel() {
 
 function OpenGroup({ screen, group }: { screen: Screen; group: VariantGroup }) {
   const options = groupVariants(screen, group)
+  const diffs = useDifferences(
+    options,
+    group.scope.kind === 'element' ? group.scope.elementId : null,
+  )
   return (
     <div className="space-y-1.5" data-testid="open-group">
       <div className="flex items-center gap-1 text-ui text-ink-3">
@@ -151,8 +156,11 @@ function OpenGroup({ screen, group }: { screen: Screen; group: VariantGroup }) {
           title={v.rationale}
         >
           <span className="w-3 font-semibold">{variantLetter(i)}</span>
-          <span className="min-w-0 flex-1 truncate">
-            {v.status === 'ready' ? v.label : v.status === 'error' ? `Failed: ${v.error}` : '…'}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">
+              {v.status === 'ready' ? v.label : v.status === 'error' ? `Failed: ${v.error}` : '…'}
+            </span>
+            {diffs[i] && <span className="block truncate text-ui text-ink-3">{diffs[i]}</span>}
           </span>
           {v.status === 'ready' && (
             <>
