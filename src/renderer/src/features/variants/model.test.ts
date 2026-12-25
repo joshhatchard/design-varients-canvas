@@ -13,6 +13,7 @@ import {
   buildHistory,
   cycleSlot,
   defaultSlot,
+  elementName,
   findSectionId,
   tagOf,
   timeAgo,
@@ -156,5 +157,20 @@ describe('timeAgo', () => {
     expect(timeAgo('2026-12-25T11:59:50Z', now)).toBe('just now')
     expect(timeAgo('2026-12-25T11:55:00Z', now)).toBe('5 min ago')
     expect(timeAgo('2026-12-25T09:00:00Z', now)).toBe('3 h ago')
+  })
+})
+
+describe('elementName', () => {
+  it('names elements for option labels', () => {
+    const html = normalizeScreenHtml(
+      `<main><header>h</header><section><h1>Big</h1><button>Go</button></section><section><h2>Pricing plans</h2></section></main>`,
+    )
+    const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
+    const id = (sel: string) => doc.querySelector(sel)!.getAttribute('data-dv-id') as `el_${string}`
+    expect(elementName(html, id('header'))).toBe('Header')
+    expect(elementName(html, id('section'))).toBe('Hero')
+    expect(elementName(html, id('button'))).toBe('Button')
+    expect(elementName(html, id('section:last-child'))).toBe('Pricing plans')
+    expect(elementName(html, 'el_nothere')).toBe('Element')
   })
 })
