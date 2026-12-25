@@ -4,6 +4,7 @@ import type { Project, ProjectSummary } from '@shared/types'
 import { IconButton } from '../../components/ui/button'
 import { Menu } from '../../components/ui/menu'
 import { cn } from '../../lib/utils'
+import { systemLabel } from './design-systems'
 import { formatEdited } from './project-actions'
 import { Thumbnail } from './Thumbnail'
 
@@ -41,7 +42,7 @@ export function ProjectCard({
   return (
     <div
       data-testid="project-card"
-      className="group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-panel transition-colors hover:border-line-strong focus-within:border-brand"
+      className="group relative flex flex-col overflow-hidden rounded-xl border border-line bg-panel transition-colors hover:border-line-strong focus-within:border-brand"
     >
       <button
         type="button"
@@ -90,6 +91,11 @@ export function ProjectCard({
             {summary.screenCount === 1 ? 'screen' : 'screens'}
           </div>
         </div>
+        {project && (
+          <span className="max-w-24 shrink-0 truncate rounded-[4px] border border-line px-1.5 py-px text-ui text-ink-2">
+            {systemLabel(project.designSystem)}
+          </span>
+        )}
         <Menu
           align="end"
           trigger={(p) => (

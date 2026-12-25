@@ -31,26 +31,40 @@ export interface EngineInfo {
 export const ENGINE_INFO: Record<'claude-code' | 'codex' | 'anthropic' | 'mock', EngineInfo> = {
   'claude-code': {
     name: 'Claude Code',
-    blurb:
-      'Runs the claude command on this computer with your own Claude login. Nothing goes through Variant.',
+    blurb: 'Uses your Claude subscription on this computer',
     helpUrl: 'https://github.com/anthropics/claude-code',
-    helpLabel: 'Install Claude Code',
+    helpLabel: 'Install',
   },
   codex: {
     name: 'Codex',
-    blurb: 'Runs the codex command on this computer with your own OpenAI login.',
+    blurb: 'Uses your ChatGPT plan through the Codex command-line tool',
     helpUrl: 'https://github.com/openai/codex',
-    helpLabel: 'Install Codex',
+    helpLabel: 'Install',
   },
   anthropic: {
     name: 'Anthropic API key',
-    blurb:
-      'Calls the Anthropic API straight from the app with your key. Billed to your API account.',
+    blurb: 'Pay per use with your own Anthropic key',
     helpUrl: 'https://console.anthropic.com/settings/keys',
     helpLabel: 'Get a key',
   },
   mock: {
     name: 'Offline demo',
-    blurb: 'Canned screens with no AI at all. Good for trying the app or working offline.',
+    blurb: 'Sample screens with no AI, for trying Variant or working offline',
   },
 }
+
+/** Claude Code accepts model aliases; '' leaves the choice to the CLI. */
+export const CLAUDE_CODE_MODELS = [
+  { value: '', label: 'Default (recommended)' },
+  { value: 'opus', label: 'Opus' },
+  { value: 'sonnet', label: 'Sonnet' },
+  { value: 'haiku', label: 'Haiku' },
+]
+
+export const TIMEOUT_OPTIONS = [
+  { value: '60', label: '1 minute' },
+  { value: '120', label: '2 minutes' },
+  { value: '300', label: '5 minutes' },
+  { value: '600', label: '10 minutes' },
+  { value: '0', label: 'Never' },
+]

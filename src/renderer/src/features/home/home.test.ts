@@ -3,11 +3,14 @@ import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { listElementIds } from '@shared/html/element-ids'
 import { migrateProject } from '@shared/persistence/schema'
 import { createEmptyProject } from '../../state/project-store'
+import { groupDesignSystems, systemLabel, systemSummary } from './design-systems'
 import {
   duplicateProject,
   filterProjects,
   formatEdited,
+  greeting,
   projectFromDesignSystem,
+  projectNameFromPrompt,
 } from './project-actions'
 import { createProjectFromTemplate, TEMPLATES, templateFrames } from './templates'
 import { fitFrames, svgDataUrl, thumbnailSvg } from './thumbnail'
@@ -136,5 +139,30 @@ describe('project actions', () => {
   })
   it('empty projects come from the store helper', () => {
     expect(createEmptyProject('X').name).toBe('X')
+  })
+})
+
+describe('home helpers', () => {
+  it('names a project from a prompt', () => {
+    expect(projectNameFromPrompt('a pricing page for a yoga studio')).toBe(
+      'Pricing page for a yoga',
+    )
+    expect(projectNameFromPrompt('   ')).toBe('Untitled')
+    expect(projectNameFromPrompt('Design me a dashboard!!')).toBe('Dashboard')
+  })
+  it('greets by time of day', () => {
+    expect(greeting(8)).toBe('Good morning')
+    expect(greeting(14)).toBe('Good afternoon')
+    expect(greeting(21)).toBe('Good evening')
+    expect(greeting(2)).toBe('Good evening')
+  })
+  it('groups projects that share a design system', () => {
+    const a = createProjectFromTemplate(TEMPLATES[1]!)
+    const b = createProjectFromTemplate(TEMPLATES[1]!)
+    const c = createProjectFromTemplate(TEMPLATES[3]!)
+    const groups = groupDesignSystems([a, b, c])
+    expect(groups.map((g) => g.projects.length).sort()).toEqual([1, 2])
+    expect(systemLabel(a.designSystem)).toBe('SaaS website')
+    expect(systemSummary(c.designSystem)).toMatch(/radius$/)
   })
 })

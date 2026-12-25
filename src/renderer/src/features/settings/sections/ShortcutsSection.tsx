@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, RotateCcw, Search } from 'lucide-react'
+import { AlertTriangle, Keyboard, RotateCcw, Search } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { Kbd } from '../../../components/ui/kbd'
@@ -15,6 +15,7 @@ import {
   withShortcut,
   type ShortcutId,
 } from '../shortcuts'
+import { openShortcutCheatSheet } from '../cheat-sheet-store'
 import { SettingsSection } from '../SettingsRow'
 
 export function ShortcutsSection() {
@@ -58,7 +59,7 @@ export function ShortcutsSection() {
   return (
     <SettingsSection
       title="Keyboard shortcuts"
-      description="Click a shortcut, then press the new keys. Escape cancels."
+      plain
       actions={
         hasOverrides && (
           <Button variant="ghost" size="sm" onClick={() => void update({ shortcuts: {} })}>
@@ -67,7 +68,7 @@ export function ShortcutsSection() {
         )
       }
     >
-      <div className="mt-3 mb-2">
+      <div className="mb-2 flex items-center gap-2">
         <Input
           aria-label="Search shortcuts"
           placeholder="Search shortcuts"
@@ -75,6 +76,9 @@ export function ShortcutsSection() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <Button onClick={openShortcutCheatSheet} className="shrink-0">
+          <Keyboard className="h-3.5 w-3.5" /> Cheat sheet
+        </Button>
       </div>
       {SHORTCUT_GROUPS.map((group) => {
         const rows = visible.filter((s) => s.group === group)

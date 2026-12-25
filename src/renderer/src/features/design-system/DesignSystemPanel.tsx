@@ -24,7 +24,7 @@ export function DesignSystemPanel() {
 
   return (
     <div className="h-full space-y-4 overflow-y-auto p-3">
-      <DesignSystemEditorHost />
+      <DesignSystemEditorHost inPanel />
       <section>
         <div className="mb-2 flex items-center justify-between">
           <div className="truncate text-ui-md font-semibold text-ink">{ds.name}</div>

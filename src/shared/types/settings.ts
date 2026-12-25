@@ -2,6 +2,7 @@ import type { DevicePreset } from './screen'
 import type { ProviderId } from './ai'
 
 export type ThemePreference = 'dark' | 'light' | 'system'
+export type AccentColor = 'blue' | 'violet' | 'green' | 'orange' | 'yellow' | 'pink'
 export type InterviewDepth = 'off' | 'quick' | 'standard' | 'deep'
 
 export interface ProviderSettings {
@@ -40,6 +41,10 @@ export interface AppSettings {
     gridSize: number
     /** Zoom with plain scroll (Figma style) vs. pinch / ctrl+scroll only. */
     scrollToZoom: boolean
+    /** Pattern behind the frames. */
+    background?: 'dots' | 'grid' | 'none'
+    /** Page and variant names above frames. */
+    showFrameLabels?: boolean
   }
   export: ExportSettings
   autosave: boolean
@@ -57,7 +62,13 @@ export interface AppSettings {
     dockPanels?: boolean
     /** Turn off non-essential animation. */
     reduceMotion?: boolean
+    /** Accent used for selection, focus rings and primary buttons. */
+    accent?: AccentColor
+    /** Row heights in panels and menus. */
+    density?: 'compact' | 'comfortable'
   }
+  /** Stop a generation that runs longer than this, in seconds (0 = never). */
+  generationTimeoutSec?: number
   /** Send anonymous nothing: no telemetry exists. Kept for clarity in the UI. */
   telemetry: false
 }
@@ -75,11 +86,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   interviewDepth: 'standard',
   defaultDevice: 'desktop',
-  canvas: { showGrid: true, snapToGrid: true, gridSize: 8, scrollToZoom: false },
+  canvas: {
+    showGrid: true,
+    snapToGrid: true,
+    gridSize: 8,
+    scrollToZoom: false,
+    background: 'dots',
+    showFrameLabels: true,
+  },
   export: { format: 'react-tailwind', includeDesignTokens: true, fileNaming: 'pascal' },
   autosave: true,
   onboardingCompleted: false,
   shortcuts: {},
-  ui: { dockPanels: false, reduceMotion: false },
+  ui: { dockPanels: false, reduceMotion: false, accent: 'blue', density: 'compact' },
+  generationTimeoutSec: 300,
   telemetry: false,
 }

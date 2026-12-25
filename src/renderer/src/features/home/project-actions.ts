@@ -90,3 +90,26 @@ export function filterProjects<T extends { name: string; updatedAt: string }>(
       : b.updatedAt.localeCompare(a.updatedAt),
   )
 }
+
+/** "a pricing page for my yoga studio app" -> "Pricing page for my yoga". */
+export function projectNameFromPrompt(prompt: string): string {
+  const words = prompt
+    .replace(/[^\p{L}\p{N}\s'-]+/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  const skip = new Set(['a', 'an', 'the', 'make', 'design', 'create', 'build', 'me', 'please'])
+  while (words.length && skip.has(words[0]!.toLowerCase())) words.shift()
+  if (words.length === 0) return 'Untitled'
+  const name = words.slice(0, 5).join(' ')
+  const short = name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name
+  return short[0]!.toUpperCase() + short.slice(1)
+}
+
+/** "Good morning" / "Good afternoon" / "Good evening" for a given hour. */
+export function greeting(hour: number): string {
+  if (hour < 5) return 'Good evening'
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+}
