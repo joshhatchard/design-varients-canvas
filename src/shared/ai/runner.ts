@@ -1,4 +1,4 @@
-import type { AIImageInput } from '../types/ai'
+import type { AIEffort, AIImageInput } from '../types/ai'
 
 /**
  * What the engine needs from the platform: run one prompt, stream text, return
@@ -10,6 +10,8 @@ export interface AIRunInput {
   prompt: string
   images?: AIImageInput[]
   maxTokens?: number
+  /** Reasoning effort hint; omitted means the provider default. */
+  effort?: AIEffort
 }
 
 export interface AIRunOptions {

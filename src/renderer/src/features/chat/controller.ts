@@ -1,10 +1,12 @@
-import type { ChatIntent } from '@shared/ai/engine'
+import { editElement, type ChatIntent } from '@shared/ai/engine'
 import { describeElement } from '@shared/html/element-ids'
 import type {
+  AIImageInput,
   ChatAttachment,
   ChatContext,
   ChatMessage,
   ChatMessageId,
+  ElementId,
   PageBrief,
   ScreenId,
   TokenSection,
@@ -314,6 +316,7 @@ function actionPreface(a: ChatIntent): string {
     case 'element-variants':
       return `I’ll make ${variantCount()} options.`
     case 'edit-screen':
+    case 'element-edit':
       return 'I’ll make that change.'
     case 'design-system':
       return 'I’ll explore design system options.'
@@ -341,6 +344,20 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
           generateScreenVariants(screen.id, a.request).then(
             finishGroup(msgId, screen.id, screen.name),
           ),
+      )
+    }
+    case 'element-edit': {
+      const sel = useUI.getState().selectedElement
+      if (!sel) {
+        say('Select an element on the canvas first, then ask again.')
+        return
+      }
+      const images = attachments.map(toImageInput).filter((x) => !!x)
+      return runGeneration(
+        'Changing that element.',
+        ['Editing the element'],
+        sel.screenId,
+        (msgId) => editSelectedElement(sel.screenId, sel.elementId, a.request, images, msgId),
       )
     }
     case 'element-variants': {
@@ -406,6 +423,44 @@ const SECTION_LABELS: Record<TokenSection, string> = {
   spacing: 'spacing',
   shadows: 'shadow',
   components: 'component',
+}
+
+/**
+ * A small direct edit of one element: no variants, the edited screen becomes
+ * the current version (undoable like any commit).
+ * TODO(variants workstream): move into state/generation.ts beside editScreen.
+ */
+async function editSelectedElement(
+  screenId: ScreenId,
+  elementId: ElementId,
+  request: string,
+  images: AIImageInput[],
+  msgId: ChatMessageId,
+): Promise<void> {
+  const screen = project().screens.find((s) => s.id === screenId)
+  const base = currentVariant(screen)
+  if (!screen || !base) throw new Error('That screen has no design yet')
+  const signal = useChat.getState().turn?.controller.signal
+  const result = await editElement({
+    runner: runAI,
+    project: project(),
+    screenHtml: base.html,
+    elementId,
+    request,
+    signal,
+    images: images.length ? images : undefined,
+  })
+  if (signal?.aborted) return
+  useProject.getState().commitVariant(screenId, {
+    label: 'Edited',
+    html: result.html,
+    source: { kind: 'edit', prompt: request, parentVariantId: base.id },
+  })
+  update(msgId, {
+    content: result.violations.length
+      ? `Done. Heads up: ${result.violations[0]}`
+      : `Updated that element on **${screen.name}**.`,
+  })
 }
 
 function sectionLabel(s: TokenSection): string {

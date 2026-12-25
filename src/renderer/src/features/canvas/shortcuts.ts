@@ -17,6 +17,7 @@ export type ShortcutAction =
   | { type: 'settings' }
   | { type: 'chat' }
   | { type: 'toggle-left-panel' }
+  | { type: 'toggle-rulers' }
   | { type: 'undo' }
   | { type: 'redo' }
 
@@ -49,6 +50,7 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
   if (e.altKey) return null
 
   if (e.shiftKey) {
+    if (e.code === 'KeyR' || e.key === 'R') return { type: 'toggle-rulers' }
     if (e.code === 'Digit1' || e.key === '!') return { type: 'zoom-fit' }
     if (e.code === 'Digit2' || e.key === '@') return { type: 'zoom-selection' }
     if (e.code === 'Digit0' || e.key === ')') return { type: 'zoom-to', zoom: 1 }

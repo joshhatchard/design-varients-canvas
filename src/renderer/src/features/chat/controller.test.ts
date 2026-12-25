@@ -97,6 +97,32 @@ describe('chat controller', () => {
     expect(deltas.length).toBeGreaterThan(3)
   })
 
+  it('edits the selected element directly when the AI asks for an element edit', async () => {
+    const screenId = useProject.getState().addScreen({ name: 'Home' })
+    useProject.getState().commitVariant(screenId, {
+      label: 'Base',
+      html: '<main data-dv-id="el_root01"><h1 data-dv-id="el_head01">Hi</h1></main>',
+      source: { kind: 'manual' },
+    })
+    const base = screens()[0]!.currentVariantId!
+    useUI.setState({
+      selectedElement: { screenId, variantId: base, elementId: 'el_head01' },
+      selectedScreenIds: [screenId],
+    })
+    ai.impl = async (input) => {
+      if (input.prompt.includes('<action>'))
+        return 'Shorter heading coming up.<action>{"kind":"element-edit","request":"say Hello"}</action>'
+      return JSON.stringify({ ops: [{ op: 'text', id: 'el_head01', value: 'Hello' }] })
+    }
+    await sendChatMessage('change the heading to Hello')
+    const s = screens()[0]!
+    expect(s.currentVariantId).not.toBe(base)
+    const current = s.variants.find((v) => v.id === s.currentVariantId)!
+    expect(current.html).toContain('>Hello</h1>')
+    expect(current.source).toMatchObject({ kind: 'edit', parentVariantId: base })
+    expect(last().content).toMatch(/Updated that element on \*\*Home\*\*|Heads up/)
+  })
+
   it('passes attached images to the AI', async () => {
     let images: unknown
     ai.impl = async (input) => {
