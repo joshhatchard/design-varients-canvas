@@ -1,0 +1,98 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { useProject } from '../../state/project-store'
+import { useUI } from '../../state/ui-store'
+import { Canvas } from './Canvas'
+import { useCanvas } from './canvas-store'
+
+afterEach(cleanup)
+
+// happy-dom has no layout; give the canvas a size so the minimap renders.
+Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 1000 })
+Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 800 })
+
+beforeEach(() => {
+  useProject.getState().close()
+  useUI.getState().selectScreens([])
+  useCanvas.setState({ guides: [], marquee: null, showMinimap: true })
+})
+
+function setup() {
+  const st = useProject.getState()
+  st.newProject('Demo')
+  const a = st.addScreen({ name: 'Landing', device: 'mobile', at: { x: 0, y: 0 } })
+  const b = st.addScreen({ name: 'Pricing', device: 'mobile', at: { x: 600, y: 0 } })
+  st.setViewport({ x: 0, y: 0, zoom: 1 })
+  render(<Canvas />)
+  return { a, b, canvas: screen.getByTestId('canvas') }
+}
+
+describe('Canvas', () => {
+  it('marquee-selects the screens it touches and clears on empty click', () => {
+    const { a, b, canvas } = setup()
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 300, clientY: 300, pointerId: 1 })
+    expect(useUI.getState().selectedScreenIds).toEqual([a])
+    expect(screen.getByTestId('marquee')).toBeTruthy()
+    fireEvent.pointerMove(canvas, { clientX: 700, clientY: 300, pointerId: 1 })
+    expect(useUI.getState().selectedScreenIds).toEqual([a, b])
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    expect(screen.queryByTestId('marquee')).toBeNull()
+    expect(screen.getByTestId('selection-bounds')).toBeTruthy()
+
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 5, clientY: 5, pointerId: 2 })
+    fireEvent.pointerUp(canvas, { pointerId: 2 })
+    expect(useUI.getState().selectedScreenIds).toEqual([])
+  })
+
+  it('shift-marquee adds to the selection', () => {
+    const { a, b, canvas } = setup()
+    act(() => useUI.getState().selectScreens([b]))
+    fireEvent.pointerDown(canvas, {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      shiftKey: true,
+      pointerId: 1,
+    })
+    fireEvent.pointerMove(canvas, { clientX: 100, clientY: 100, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    expect(useUI.getState().selectedScreenIds).toEqual([b, a])
+  })
+
+  it('drags every selected screen by its label', () => {
+    const { a, b } = setup()
+    act(() => useUI.getState().selectScreens([a, b]))
+    const label = screen.getByText('Landing')
+    fireEvent.pointerDown(label, { button: 0, clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(label, { clientX: 37, clientY: 211, pointerId: 1, metaKey: true })
+    fireEvent.pointerUp(label, { pointerId: 1 })
+    const frames = useProject.getState().project!.screens.map((s) => s.frame)
+    expect(frames[0]).toMatchObject({ x: 37, y: 211 })
+    expect(frames[1]).toMatchObject({ x: 637, y: 211 })
+    expect(useUI.getState().selectedScreenIds).toEqual([a, b])
+  })
+
+  it('shift-click on a label toggles it in the selection', () => {
+    const { a, b } = setup()
+    act(() => useUI.getState().selectScreens([a]))
+    fireEvent.pointerDown(screen.getByText('Pricing'), { button: 0, shiftKey: true })
+    expect(useUI.getState().selectedScreenIds).toEqual([a, b])
+    fireEvent.pointerDown(screen.getByText('Landing'), { button: 0, shiftKey: true })
+    expect(useUI.getState().selectedScreenIds).toEqual([b])
+  })
+
+  it('zoom menu zooms and toggles the minimap', () => {
+    setup()
+    expect(screen.getByTestId('minimap')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('zoom-menu-button'))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Zoom to 200%/ }))
+    expect(useProject.getState().project!.viewport.zoom).toBe(2)
+    fireEvent.click(screen.getByTestId('zoom-menu-button'))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Zoom in/ }))
+    expect(useProject.getState().project!.viewport.zoom).toBe(3)
+    fireEvent.click(screen.getByTestId('zoom-menu-button'))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Hide minimap/ }))
+    expect(screen.queryByTestId('minimap')).toBeNull()
+  })
+})

@@ -1,0 +1,268 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_SETTINGS } from '@shared/types'
+import type { AIRunInput } from '@shared/ai/runner'
+import { getElementHtml, listElementIds } from '@shared/html/element-ids'
+
+/** All AI goes through the offline mock provider; tests can make runs fail or hang. */
+const ai = vi.hoisted(() => ({
+  prompts: [] as string[],
+  failWhen: null as null | ((prompt: string, n: number) => boolean),
+  hang: false,
+}))
+
+vi.mock('./ai-runner', async () => {
+  const { createMockProvider } = await import('@shared/ai/providers/mock')
+  const mock = createMockProvider({ delayMs: 0 })
+  let n = 0
+  return {
+    runAI: async (
+      input: AIRunInput,
+      opts?: { signal?: AbortSignal; onDelta?: (t: string) => void },
+    ) => {
+      const i = n++
+      ai.prompts.push(input.prompt)
+      if (ai.hang)
+        await new Promise((_, reject) =>
+          opts?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Cancelled', 'AbortError')),
+          ),
+        )
+      if (ai.failWhen?.(input.prompt, i)) throw new Error('mock failure')
+      let text = ''
+      const r = await mock.run(
+        { runId: `r${i}`, provider: 'mock', ...input },
+        (e) => {
+          if (e.type === 'delta') {
+            text += e.text
+            opts?.onDelta?.(text)
+          }
+        },
+        opts?.signal ?? new AbortController().signal,
+      )
+      return r.text
+    },
+  }
+})
+
+const gen = await import('./generation')
+const { useProject, currentVariant } = await import('./project-store')
+const { useSettings } = await import('./settings-store')
+
+const BASE = `<main class="bg-background"><header class="p-4"><h1 class="text-xl">Acme</h1></header><section class="p-8"><h2>Hero</h2><button class="bg-primary">Start</button></section></main>`
+
+function setCount(n: number) {
+  useSettings.setState({ settings: { ...structuredClone(DEFAULT_SETTINGS), variantCount: n } })
+}
+const screenOf = (id: string) => useProject.getState().project!.screens.find((s) => s.id === id)!
+
+function elementIdByTag(html: string, tag: string) {
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
+  return doc.querySelector(tag)!.getAttribute('data-dv-id') as `el_${string}`
+}
+
+beforeEach(async () => {
+  ai.prompts = []
+  ai.failWhen = null
+  ai.hang = false
+  setCount(3)
+  useProject.getState().close()
+  useProject.getState().newProject('Test')
+})
+
+async function normalisedBase() {
+  const { normalizeScreenHtml } = await import('@shared/html/element-ids')
+  const st = useProject.getState()
+  const screenId = st.addScreen({ name: 'Landing' })
+  const baseId = st.commitVariant(screenId, {
+    label: 'Base',
+    html: normalizeScreenHtml(BASE),
+    source: { kind: 'manual' },
+  })
+  return { screenId, baseId, html: screenOf(screenId).variants[0]!.html }
+}
+
+describe('variant count', () => {
+  it('defaults to 3 and follows settings, clamped to 1..8', async () => {
+    expect(gen.getVariantCount()).toBe(3)
+    setCount(5)
+    expect(gen.getVariantCount()).toBe(5)
+    setCount(0)
+    expect(gen.getVariantCount()).toBe(1)
+    setCount(40)
+    expect(gen.getVariantCount()).toBe(8)
+  })
+
+  it('makes as many page variants as the setting says', async () => {
+    setCount(4)
+    const id = useProject.getState().addScreen({ name: 'Pricing' })
+    await gen.generateScreenVariants(id, 'pricing page')
+    const s = screenOf(id)
+    expect(s.variantGroups[0]!.variantIds).toHaveLength(4)
+    expect(s.variants.every((v) => v.status === 'ready' && listElementIds(v.html).length > 0)).toBe(
+      true,
+    )
+    expect(s.variantGroups[0]!.status).toBe('open')
+  })
+})
+
+describe('page variants', () => {
+  it('keeps going when one run fails, and marks the group failed when all do', async () => {
+    let calls = 0
+    ai.failWhen = () => calls++ === 1
+    const id = useProject.getState().addScreen({ name: 'A' })
+    await gen.generateScreenVariants(id, 'x')
+    const statuses = screenOf(id).variants.map((v) => v.status)
+    expect(statuses.filter((s) => s === 'error')).toHaveLength(1)
+    expect(screenOf(id).variantGroups[0]!.status).toBe('open')
+
+    ai.failWhen = () => true
+    const g2 = await gen.generateScreenVariants(id, 'y')
+    expect(screenOf(id).variantGroups.find((g) => g.id === g2)!.status).toBe('error')
+  })
+
+  it('cancels a running group', async () => {
+    ai.hang = true
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const p = gen.generateScreenVariants(id, 'x')
+    const groupId = screenOf(id).variantGroups[0]!.id
+    expect(screenOf(id).variantGroups[0]!.status).toBe('generating')
+    gen.cancelGroup(groupId)
+    await p
+    const s = screenOf(id)
+    expect(s.variantGroups[0]!.status).toBe('cancelled')
+    expect(s.variants.every((v) => v.status === 'error' && v.error === 'Cancelled')).toBe(true)
+  })
+})
+
+describe('element and section variants', () => {
+  it('swaps only the element subtree and keeps its id', async () => {
+    const { screenId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const groupId = await gen.generateElementVariants(screenId, btn, 'rounder')
+    const s = screenOf(screenId)
+    const g = s.variantGroups.find((x) => x.id === groupId)!
+    expect(g.scope).toEqual({ kind: 'element', elementId: btn })
+    for (const id of g.variantIds) {
+      const v = s.variants.find((x) => x.id === id)!
+      expect(v.status).toBe('ready')
+      expect(getElementHtml(v.html, btn)).toContain('Mock button')
+      // everything outside the subtree is untouched
+      const h1 = elementIdByTag(html, 'h1')
+      expect(getElementHtml(v.html, h1)).toBe(getElementHtml(html, h1))
+    }
+  })
+
+  it('returns null for an element that is not on the screen', async () => {
+    const { screenId } = await normalisedBase()
+    expect(await gen.generateElementVariants(screenId, 'el_missing1', 'x')).toBeNull()
+  })
+
+  it('drops a picked option straight in when the screen has not changed', async () => {
+    const { screenId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const groupId = (await gen.generateElementVariants(screenId, btn, ''))!
+    const optionId = screenOf(screenId).variantGroups[0]!.variantIds[1]!
+    expect(gen.applyVariant(screenId, groupId, optionId)).toBe(optionId)
+    const s = screenOf(screenId)
+    expect(s.currentVariantId).toBe(optionId)
+    expect(s.variantGroups[0]!.status).toBe('resolved')
+    expect(s.variantGroups[0]!.chosenVariantId).toBe(optionId)
+  })
+
+  it('merges a picked option into the current version if the screen changed since', async () => {
+    const { screenId, baseId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const h1 = elementIdByTag(html, 'h1')
+    const groupId = (await gen.generateElementVariants(screenId, btn, ''))!
+    const optionId = screenOf(screenId).variantGroups[0]!.variantIds[0]!
+    // The user edits the heading while the options are open.
+    useProject.getState().commitVariant(screenId, {
+      label: 'Edited',
+      html: html.replace('>Acme<', '>Acme Pro<'),
+      source: { kind: 'edit', prompt: 'rename', parentVariantId: baseId as `var_${string}` },
+    })
+    const newId = gen.applyVariant(screenId, groupId, optionId)!
+    expect(newId).not.toBe(optionId)
+    const cur = currentVariant(screenOf(screenId))!
+    expect(cur.id).toBe(newId)
+    expect(getElementHtml(cur.html, h1)).toContain('Acme Pro')
+    expect(getElementHtml(cur.html, btn)).toContain('Mock button')
+    expect(screenOf(screenId).variantGroups[0]!.chosenVariantId).toBe(optionId)
+  })
+})
+
+describe('more like this', () => {
+  it('makes close siblings of a page variant and replaces the open group', async () => {
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const first = await gen.generateScreenVariants(id, 'landing')
+    const pickId = screenOf(id).variantGroups[0]!.variantIds[2]!
+    ai.prompts = []
+    const g = (await gen.moreLikeThis(id, pickId))!
+    const s = screenOf(id)
+    expect(s.variantGroups.find((x) => x.id === first)!.status).toBe('cancelled')
+    const group = s.variantGroups.find((x) => x.id === g)!
+    expect(group.status).toBe('open')
+    expect(group.prompt.startsWith(gen.MORE_LIKE_PREFIX)).toBe(true)
+    expect(group.variantIds).toHaveLength(3)
+    for (const vid of group.variantIds) {
+      const v = s.variants.find((x) => x.id === vid)!
+      expect(v.source).toMatchObject({ kind: 'edit', parentVariantId: pickId })
+    }
+    expect(ai.prompts.every((p) => p.includes('close sibling'))).toBe(true)
+    // each sibling gets a different nudge
+    expect(new Set(ai.prompts).size).toBe(3)
+  })
+
+  it('keeps element options scoped to the element', async () => {
+    const { screenId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    await gen.generateElementVariants(screenId, btn, '')
+    const opt = screenOf(screenId).variantGroups[0]!.variantIds[0]!
+    ai.prompts = []
+    const g = (await gen.moreLikeThis(screenId, opt))!
+    const group = screenOf(screenId).variantGroups.find((x) => x.id === g)!
+    expect(group.scope).toEqual({ kind: 'element', elementId: btn })
+    expect(ai.prompts.every((p) => p.includes('More like this version'))).toBe(true)
+  })
+})
+
+describe('regenerate, dismiss, reopen, restore', () => {
+  it('regenerates with the same request and keeps the old group in history', async () => {
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const g1 = await gen.generateScreenVariants(id, 'landing')
+    const g2 = (await gen.regenerateGroup(id, g1))!
+    const s = screenOf(id)
+    expect(g2).not.toBe(g1)
+    expect(s.variantGroups.find((g) => g.id === g1)!.status).toBe('cancelled')
+    expect(s.variantGroups.find((g) => g.id === g2)!.prompt).toBe('landing')
+  })
+
+  it('regenerates element options against the current version', async () => {
+    const { screenId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const g1 = (await gen.generateElementVariants(screenId, btn, 'pill'))!
+    const g2 = (await gen.regenerateGroup(screenId, g1))!
+    const group = screenOf(screenId).variantGroups.find((g) => g.id === g2)!
+    expect(group.scope).toEqual({ kind: 'element', elementId: btn })
+    expect(group.prompt).toBe('pill')
+  })
+
+  it('dismisses, reopens and restores', async () => {
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const g1 = await gen.generateScreenVariants(id, 'one')
+    const [a, b] = screenOf(id).variantGroups[0]!.variantIds
+    gen.applyVariant(id, g1, a!)
+    gen.dismissGroup(id, g1) // picked groups stay picked
+    expect(screenOf(id).variantGroups[0]!.status).toBe('resolved')
+
+    const g2 = await gen.generateScreenVariants(id, 'two')
+    gen.dismissGroup(id, g2)
+    expect(screenOf(id).variantGroups[1]!.status).toBe('cancelled')
+
+    expect(gen.reopenGroup(id, g1)).toBe(true)
+    expect(screenOf(id).variantGroups[0]!.status).toBe('open')
+
+    expect(gen.restoreVariant(id, b!)).toBe(true)
+    expect(screenOf(id).currentVariantId).toBe(b)
+  })
+})

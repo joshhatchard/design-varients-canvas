@@ -24,3 +24,21 @@ describe('viewport math', () => {
     expect(f.zoom).toBe(1)
   })
 })
+
+describe('zoom steps', () => {
+  it('steps between stops', async () => {
+    const { nextZoomStep, MAX_ZOOM, MIN_ZOOM } = await import('./viewport')
+    expect(nextZoomStep(1, 1)).toBe(1.5)
+    expect(nextZoomStep(1, -1)).toBe(0.75)
+    expect(nextZoomStep(0.8, -1)).toBe(0.75)
+    expect(nextZoomStep(0.8, 1)).toBe(1)
+    expect(nextZoomStep(4, 1)).toBe(MAX_ZOOM)
+    expect(nextZoomStep(0.02, -1)).toBe(MIN_ZOOM)
+  })
+  it('zooms around the centre and reports the visible rect', async () => {
+    const { zoomAtCenter, visibleRect } = await import('./viewport')
+    const v = zoomAtCenter({ x: 0, y: 0, zoom: 1 }, 2, 800, 600)
+    expect(v).toEqual({ x: 200, y: 150, zoom: 2 })
+    expect(visibleRect(v, 800, 600)).toEqual({ x: 200, y: 150, width: 400, height: 300 })
+  })
+})

@@ -1,14 +1,17 @@
-import { useState } from 'react'
 import type { Screen } from '@shared/types'
 import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { ScreenFrame } from '../screens/ScreenFrame'
 import type { FrameToApp } from '../screens/protocol'
+import { useScreenDrag } from './useScreenDrag'
+import { toggleId } from './geometry'
 
 /**
  * One screen on the canvas: name label (drag handle), its current variant in a
  * frame, selection outline. Element selection comes from the iframe protocol.
+ * Dragging the label moves the screen (and the rest of the selection), with
+ * snapping; see useScreenDrag.
  * TODO(canvas workstream): resize handles, device toggle, context menu.
  */
 export function ScreenNode({
@@ -21,7 +24,6 @@ export function ScreenNode({
   onWheel: (dx: number, dy: number, zoomGesture: boolean, cx: number, cy: number) => void
 }) {
   const tokens = useProject((s) => s.project!.designSystem.tokens)
-  const updateScreen = useProject((s) => s.updateScreen)
   const selected = useUI((s) => s.selectedScreenIds.includes(screen.id))
   const selectedEl = useUI((s) =>
     s.selectedElement?.screenId === screen.id ? s.selectedElement.elementId : null,
@@ -29,12 +31,13 @@ export function ScreenNode({
   const selectScreens = useUI((s) => s.selectScreens)
   const selectElement = useUI((s) => s.selectElement)
   const variant = currentVariant(screen)
-  const [drag, setDrag] = useState<{ x: number; y: number; fx: number; fy: number } | null>(null)
+  const drag = useScreenDrag(screen.id, zoom)
 
   const onFrameMessage = (m: FrameToApp) => {
     if (m.type === 'select' && variant) {
       if (m.elementId)
         selectElement({ screenId: screen.id, variantId: variant.id, elementId: m.elementId })
+      else if (m.shift) selectScreens(toggleId(useUI.getState().selectedScreenIds, screen.id))
       else selectScreens([screen.id])
     }
     if (m.type === 'wheel')
@@ -48,27 +51,14 @@ export function ScreenNode({
     >
       <div
         className={cn(
-          'absolute -top-6 left-0 cursor-default truncate text-ui',
+          'absolute -top-6 left-0 cursor-default select-none truncate text-ui',
           selected ? 'text-brand' : 'text-ink-2',
         )}
         style={{ fontSize: 11 / zoom, top: -22 / zoom, maxWidth: screen.frame.width }}
-        onPointerDown={(e) => {
-          e.stopPropagation()
-          selectScreens([screen.id])
-          setDrag({ x: e.clientX, y: e.clientY, fx: screen.frame.x, fy: screen.frame.y })
-          ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-        }}
-        onPointerMove={(e) => {
-          if (!drag) return
-          updateScreen(screen.id, {
-            frame: {
-              ...screen.frame,
-              x: drag.fx + (e.clientX - drag.x) / zoom,
-              y: drag.fy + (e.clientY - drag.y) / zoom,
-            },
-          })
-        }}
-        onPointerUp={() => setDrag(null)}
+        onPointerDown={drag.onPointerDown}
+        onPointerMove={drag.onPointerMove}
+        onPointerUp={drag.onPointerUp}
+        onPointerCancel={drag.onPointerUp}
       >
         {screen.name}
       </div>
