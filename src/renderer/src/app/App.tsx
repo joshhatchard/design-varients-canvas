@@ -11,6 +11,7 @@ import { Workspace } from './Workspace'
 import { useAutosave } from './useAutosave'
 import { useShortcuts } from './useShortcuts'
 import { Toaster } from './Toaster'
+import { CommandPalette } from './CommandPalette'
 
 export function App() {
   const route = useUI((s) => s.route)
@@ -36,6 +37,7 @@ export function App() {
       <SettingsDialog />
       <ExportDialog />
       <InterviewDialog />
+      <CommandPalette />
       <Toaster />
     </>
   )

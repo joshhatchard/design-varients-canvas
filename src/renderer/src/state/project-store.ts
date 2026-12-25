@@ -62,7 +62,14 @@ export interface ProjectState {
     id: ScreenId,
     patch: Partial<Pick<Screen, 'name' | 'device' | 'frame' | 'brief'>>,
   ): void
+  /**
+   * Move several screens at once as one undo step. Calls with the same set of
+   * ids inside the coalesce window (a drag, held arrow keys) merge into one step.
+   */
+  moveScreens(moves: { id: ScreenId; x: number; y: number }[]): void
   removeScreen(id: ScreenId): void
+  /** Remove several screens as one undo step. */
+  removeScreens(ids: ScreenId[]): void
   duplicateScreen(id: ScreenId): ScreenId | null
 
   /** Creates a group with `count` pending variants; returns their ids. */
@@ -223,7 +230,28 @@ export const useProject = create<ProjectState>()(
           },
           { coalesce: `screen:${id}:${Object.keys(patch).sort().join(',')}` },
         ),
+      moveScreens: (moves) =>
+        mutate(
+          (p) => {
+            const now = nowIso()
+            for (const m of moves) {
+              const s = findScreen(p, m.id)
+              if (!s) continue
+              s.frame.x = m.x
+              s.frame.y = m.y
+              s.updatedAt = now
+            }
+          },
+          {
+            coalesce: `move:${moves
+              .map((m) => m.id)
+              .sort()
+              .join(',')}`,
+          },
+        ),
       removeScreen: (id) => mutate((p) => void (p.screens = p.screens.filter((s) => s.id !== id))),
+      removeScreens: (ids) =>
+        mutate((p) => void (p.screens = p.screens.filter((s) => !ids.includes(s.id)))),
       duplicateScreen(id) {
         const src = get().project && findScreen(get().project!, id)
         if (!src) return null
