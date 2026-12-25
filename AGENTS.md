@@ -41,7 +41,7 @@ store action signatures, `protocol.ts`), keep it additive and say so in the PR.
 5. Design system: `features/design-system/`, `shared/design-system/`
 6. Variants UX: `features/variants/`, `state/generation.ts`
 7. Settings, home, onboarding: `features/settings/`, `features/home/`, `components/ui/`
-8. Persistence and export: `main/storage/`, `platform/`, `shared/export/`, `features/export/`
+8. Persistence and export (undo lives in project-store, lead): `main/storage/`, `platform/`, `shared/export/`, `features/export/`
 
 - Lead (integration): `app/`, `state/project-store.ts`, `state/ui-store.ts`, configs, CI.
 
@@ -51,3 +51,9 @@ store action signatures, `protocol.ts`), keep it additive and say so in the PR.
 - No real AI calls in tests: use `createMockProvider()`.
 - Only widely used npm packages.
 - Generated screens: HTML + Tailwind token classes, no scripts, no hard-coded colours.
+- Zustand selectors must return stable values. `useProject((s) => s.project?.screens ?? [])` creates a new
+  array on every call when there is no project and loops forever (React 19 + zustand 5); use a module-level
+  `const EMPTY: Screen[] = []`, select primitives, or `useShallow` for derived objects/arrays.
+- Keep the e2e hooks working: `data-testid="new-project"`, `"chat-input"`, the interview's
+  "Skip for now" button and the variant "Pick" button (tests/e2e/smoke.spec.ts).
+- Before opening a PR: `npm run typecheck && npm run lint && npm run format:check && npm test`.

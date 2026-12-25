@@ -1,6 +1,7 @@
 import type { DvBridge } from '@shared/bridge'
 import type { AIProvider, AIStreamEvent, ProviderId } from '@shared/types/ai'
-import type { Project, ProjectSummary } from '@shared/types/project'
+import type { ProjectSummary } from '@shared/types/project'
+import { migrateProject, summarizeRaw } from '@shared/persistence/schema'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types/settings'
 import { createAnthropicProvider } from '@shared/ai/providers/anthropic'
 import { createMockProvider } from '@shared/ai/providers/mock'
@@ -35,19 +36,17 @@ export function createWebBridge(): DvBridge {
     projects: {
       async list() {
         const keys = (await idb.keys()).filter((k) => k.startsWith('project:'))
-        const rows = await Promise.all(keys.map((k) => idb.get<Project>(k)))
+        const rows = await Promise.all(keys.map((k) => idb.get<unknown>(k)))
         return rows
-          .filter((p): p is Project => !!p)
-          .map((p): ProjectSummary => ({
-            id: p.id,
-            name: p.name,
-            screenCount: p.screens.length,
-            thumbnail: p.thumbnail,
-            updatedAt: p.updatedAt,
-          }))
+          .map(summarizeRaw)
+          .filter((p): p is ProjectSummary => !!p)
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       },
-      load: async (id) => (await idb.get<Project>(`project:${id}`)) ?? null,
+      async load(id) {
+        const raw = await idb.get<unknown>(`project:${id}`)
+        // Same migrations and repair as the desktop store.
+        return raw == null ? null : migrateProject(raw)
+      },
       save: (p) => idb.set(`project:${p.id}`, p),
       delete: (id) => idb.del(`project:${id}`),
     },
