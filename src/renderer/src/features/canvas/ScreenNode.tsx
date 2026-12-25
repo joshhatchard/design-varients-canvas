@@ -12,16 +12,20 @@ import { toggleId } from './geometry'
  * frame, selection outline. Element selection comes from the iframe protocol.
  * Dragging the label moves the screen (and the rest of the selection), with
  * snapping; see useScreenDrag.
- * TODO(canvas workstream): resize handles, device toggle, context menu.
+ * Resize handles live in ResizeHandles (screen space).
+ * TODO(canvas workstream): device toggle, context menu.
  */
 export function ScreenNode({
   screen,
   zoom,
   onWheel,
+  live = true,
 }: {
   screen: Screen
   zoom: number
   onWheel: (dx: number, dy: number, zoomGesture: boolean, cx: number, cy: number) => void
+  /** False when far off-screen: render a placeholder instead of the iframe. */
+  live?: boolean
 }) {
   const tokens = useProject((s) => s.project!.designSystem.tokens)
   const selected = useUI((s) => s.selectedScreenIds.includes(screen.id))
@@ -66,7 +70,9 @@ export function ScreenNode({
         className={cn('relative bg-white shadow-lg', selected && 'outline outline-brand')}
         style={{ height: screen.frame.height, outlineWidth: 2 / zoom }}
       >
-        {variant?.html ? (
+        {variant?.html && !live ? (
+          <div className="h-full w-full bg-white" data-testid="screen-placeholder" />
+        ) : variant?.html ? (
           <ScreenFrame
             frameId={`${screen.id}:${variant.id}`}
             html={variant.html}
