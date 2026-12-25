@@ -17,6 +17,8 @@ interface UIState {
   selectedElement: ElementSelection | null
   hoveredElement: ElementSelection | null
   leftPanelOpen: boolean
+  leftPanelWidth: number
+  rightPanelWidth: number
   rightPanel: RightPanel
   settings: { open: boolean; tab: SettingsTab }
   designSystem: { open: boolean; section?: TokenSection }
@@ -31,6 +33,7 @@ interface UIState {
   hoverElement(sel: ElementSelection | null): void
   setRightPanel(p: RightPanel): void
   toggleLeftPanel(): void
+  setPanelWidth(side: 'left' | 'right', width: number): void
   openSettings(tab?: SettingsTab): void
   closeSettings(): void
   openDesignSystem(section?: TokenSection): void
@@ -46,6 +49,8 @@ export const useUI = create<UIState>()((set) => ({
   selectedElement: null,
   hoveredElement: null,
   leftPanelOpen: true,
+  leftPanelWidth: Number(localStorage.getItem('dv.leftPanelWidth')) || 240,
+  rightPanelWidth: Number(localStorage.getItem('dv.rightPanelWidth')) || 320,
   rightPanel: 'chat',
   settings: { open: false, tab: 'general' },
   designSystem: { open: false },
@@ -64,6 +69,13 @@ export const useUI = create<UIState>()((set) => ({
   hoverElement: (hoveredElement) => set({ hoveredElement }),
   setRightPanel: (rightPanel) => set({ rightPanel }),
   toggleLeftPanel: () => set((s) => ({ leftPanelOpen: !s.leftPanelOpen })),
+  setPanelWidth: (side, width) => {
+    localStorage.setItem(
+      side === 'left' ? 'dv.leftPanelWidth' : 'dv.rightPanelWidth',
+      String(width),
+    )
+    set(side === 'left' ? { leftPanelWidth: width } : { rightPanelWidth: width })
+  },
   openSettings: (tab = 'general') => set({ settings: { open: true, tab } }),
   closeSettings: () => set((s) => ({ settings: { ...s.settings, open: false } })),
   openDesignSystem: (section) => set({ designSystem: { open: true, section } }),
