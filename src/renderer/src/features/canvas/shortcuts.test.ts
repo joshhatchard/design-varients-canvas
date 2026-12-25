@@ -40,6 +40,10 @@ describe('resolveShortcut', () => {
     })
     expect(resolveShortcut(k('Escape'))?.type).toBe('escape')
   })
+  it('maps the rulers toggle', () => {
+    expect(resolveShortcut(k('R', { shiftKey: true, code: 'KeyR' }))?.type).toBe('toggle-rulers')
+    expect(resolveShortcut(k('r'))).toBeNull()
+  })
   it('maps undo and redo', () => {
     expect(resolveShortcut(k('z', { metaKey: true }))?.type).toBe('undo')
     expect(resolveShortcut(k('Z', { metaKey: true, shiftKey: true }))?.type).toBe('redo')
