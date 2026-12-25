@@ -54,8 +54,9 @@ Actions:
 {"kind":"screen-variants","screenId":"<id>","request":"what to explore"}
 {"kind":"edit-screen","screenId":"<id>","request":"the exact change"}
 {"kind":"element-variants","request":"what to explore for the selected element"}
+{"kind":"element-edit","request":"the exact change to the selected element"}
 {"kind":"design-system","section":"colors|typography|radius|spacing|shadows|components|null","request":"..."}
-Use edit-screen for a small precise change, screen-variants when they want options. Use the selected screen's id when they say "this". ${args.imageCount ? 'Put a short description of the reference images (layout, style, notable details) into the request so the designer can use it.' : ''}
+Use edit-screen or element-edit (when an element is selected) for a small precise change, variants when they want options. Use the selected screen's id when they say "this". ${args.imageCount ? 'Put a short description of the reference images (layout, style, notable details) into the request so the designer can use it.' : ''}
 No action for questions, thanks or chat.`,
   }
 }
@@ -89,6 +90,8 @@ export function toIntent(raw: unknown): ChatIntent | null {
         : null
     case 'element-variants':
       return { kind: 'element-variants', request: s('request') }
+    case 'element-edit':
+      return s('request') ? { kind: 'element-edit', request: s('request') } : null
     case 'design-system': {
       const section = SECTIONS.has(r.section as TokenSection) ? (r.section as TokenSection) : null
       return { kind: 'design-system', section, request: s('request') }
