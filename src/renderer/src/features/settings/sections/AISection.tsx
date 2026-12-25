@@ -1,19 +1,40 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ExternalLink, Eye, EyeOff, RefreshCw, XCircle, Zap } from 'lucide-react'
+import {
+  CheckCircle2,
+  Code2,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FlaskConical,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  Terminal,
+  XCircle,
+  type LucideIcon,
+} from 'lucide-react'
 import type { AppSettings, ProviderId, ProviderStatus } from '@shared/types'
 import { Badge } from '../../../components/ui/badge'
 import { Button } from '../../../components/ui/button'
-import { Input, Label } from '../../../components/ui/input'
+import { Input } from '../../../components/ui/input'
 import { Select } from '../../../components/ui/select'
 import { Spinner } from '../../../components/ui/spinner'
+import { Stepper } from '../../../components/ui/stepper'
+import { Switch } from '../../../components/ui/switch'
 import { cn } from '../../../lib/utils'
 import { getBridge } from '../../../platform'
 import { useSettings } from '../../../state/settings-store'
-import { ANTHROPIC_MODELS, ENGINE_INFO } from '../options'
+import { ANTHROPIC_MODELS, CLAUDE_CODE_MODELS, ENGINE_INFO, TIMEOUT_OPTIONS } from '../options'
 import { formatDuration, testProvider, type ProviderTestResult } from '../provider-test'
-import { SettingsRow, SettingsSection } from '../SettingsRow'
+import { SettingsNote, SettingsRow, SettingsSection } from '../SettingsRow'
 
 const ENGINE_ORDER: ProviderId[] = ['claude-code', 'codex', 'anthropic', 'mock']
+const ENGINE_ICON: Record<ProviderId, LucideIcon> = {
+  'claude-code': Terminal,
+  codex: Code2,
+  anthropic: KeyRound,
+  mock: FlaskConical,
+}
 
 type TestState = { running: true } | ({ running: false } & ProviderTestResult)
 
@@ -46,59 +67,182 @@ export function AISection() {
   }
 
   return (
-    <SettingsSection
-      title="AI engine"
-      description="Pick which AI designs your screens. Variant uses your own tools and logins and never sees your credentials."
-      actions={
-        <Button variant="ghost" size="sm" onClick={redetect} disabled={detecting}>
-          <RefreshCw className={cn('h-3.5 w-3.5', detecting && 'animate-spin')} />
-          Check again
-        </Button>
-      }
-    >
-      <div role="radiogroup" aria-label="Default AI engine" className="mt-3 space-y-2">
-        {ENGINE_ORDER.map((id) => (
-          <EngineCard
-            key={id}
-            id={id}
-            settings={settings}
-            status={statuses.find((s) => s.id === id)}
-            detecting={detecting && statuses.length === 0}
-            test={tests[id]}
-            onTest={() => void runTest(id)}
-          />
-        ))}
-      </div>
-      <FallbackRow settings={settings} />
-    </SettingsSection>
+    <>
+      <SettingsSection
+        title="Engine"
+        plain
+        actions={
+          <Button variant="ghost" size="sm" onClick={redetect} disabled={detecting}>
+            <RefreshCw className={cn('h-3.5 w-3.5', detecting && 'animate-spin')} />
+            Detect again
+          </Button>
+        }
+      >
+        <div role="radiogroup" aria-label="Default AI engine" className="space-y-2">
+          {ENGINE_ORDER.map((id) => (
+            <EngineCard
+              key={id}
+              id={id}
+              settings={settings}
+              status={statuses.find((s) => s.id === id)}
+              detecting={detecting && statuses.length === 0}
+              test={tests[id]}
+              onTest={() => void runTest(id)}
+            />
+          ))}
+        </div>
+      </SettingsSection>
+
+      <ModelAndLimits settings={settings} />
+
+      <SettingsNote icon={<Lock />}>
+        Your designs and prompts go only to the engine you pick.
+      </SettingsNote>
+    </>
   )
 }
 
-function FallbackRow({ settings }: { settings: AppSettings }) {
+function ModelAndLimits({ settings }: { settings: AppSettings }) {
   const update = useSettings((s) => s.update)
-  const main = ENGINE_INFO[settings.provider].name
-  return (
-    <SettingsRow
-      className="mt-4"
-      label="Fallback engine"
-      description={`If ${main} hits a usage limit or can't run, Variant tries this one instead.`}
-    >
-      <Select<ProviderId | 'none'>
-        aria-label="Fallback engine"
-        className="w-52"
-        value={settings.fallbackProvider ?? 'none'}
-        onValueChange={(v) =>
-          void update((s) => ({ ...s, fallbackProvider: v === 'none' ? undefined : v }))
+  const id = settings.provider
+  const parallel = settings.maxConcurrency > 1
+  const setModel = (model: string) =>
+    void update((s) => {
+      if (id === 'anthropic')
+        return {
+          ...s,
+          providers: { ...s.providers, anthropic: { ...s.providers.anthropic, model } },
         }
-        options={[
-          { value: 'none', label: 'None' },
-          ...ENGINE_ORDER.filter((id) => id !== settings.provider).map((id) => ({
-            value: id,
-            label: ENGINE_INFO[id].name,
-          })),
-        ]}
-      />
-    </SettingsRow>
+      if (id === 'claude-code' || id === 'codex')
+        return {
+          ...s,
+          providers: { ...s.providers, [id]: { ...s.providers[id], model: model || undefined } },
+        }
+      return s
+    })
+
+  const modelDescription =
+    id === 'claude-code'
+      ? 'Claude Code picks the best model for each step'
+      : id === 'codex'
+        ? 'Leave empty to use the model set in Codex'
+        : id === 'anthropic'
+          ? 'Opus gives the best designs; Sonnet and Haiku are faster and cheaper'
+          : 'The offline demo has no model'
+
+  const timeout = String(settings.generationTimeoutSec ?? 300)
+  const main = ENGINE_INFO[settings.provider].name
+
+  return (
+    <SettingsSection title="Model & limits">
+      <SettingsRow label="Model" description={modelDescription}>
+        {id === 'anthropic' ? (
+          <Select
+            aria-label="Model"
+            className="w-56"
+            value={settings.providers.anthropic.model}
+            onValueChange={setModel}
+            options={
+              ANTHROPIC_MODELS.some((m) => m.value === settings.providers.anthropic.model)
+                ? ANTHROPIC_MODELS
+                : [
+                    {
+                      value: settings.providers.anthropic.model,
+                      label: settings.providers.anthropic.model,
+                    },
+                    ...ANTHROPIC_MODELS,
+                  ]
+            }
+          />
+        ) : id === 'claude-code' ? (
+          <Select
+            aria-label="Model"
+            className="w-56"
+            value={settings.providers['claude-code'].model ?? ''}
+            onValueChange={setModel}
+            options={
+              CLAUDE_CODE_MODELS.some(
+                (m) => m.value === (settings.providers['claude-code'].model ?? ''),
+              )
+                ? CLAUDE_CODE_MODELS
+                : [
+                    {
+                      value: settings.providers['claude-code'].model!,
+                      label: settings.providers['claude-code'].model!,
+                    },
+                    ...CLAUDE_CODE_MODELS,
+                  ]
+            }
+          />
+        ) : id === 'codex' ? (
+          <div className="w-56">
+            <Input
+              aria-label="Model"
+              placeholder="Codex default"
+              value={settings.providers.codex.model ?? ''}
+              onChange={(e) => setModel(e.target.value.trim())}
+            />
+          </div>
+        ) : (
+          <span className="text-ui-md text-ink-3">None</span>
+        )}
+      </SettingsRow>
+      <SettingsRow
+        label="Run generations in parallel"
+        description="Make all variants at once instead of one after another"
+      >
+        {(labelId) => (
+          <Switch
+            aria-labelledby={labelId}
+            checked={parallel}
+            onCheckedChange={(on) =>
+              void update({ maxConcurrency: on ? Math.max(3, settings.variantCount) : 1 })
+            }
+          />
+        )}
+      </SettingsRow>
+      <SettingsRow
+        label="Max parallel jobs"
+        description="More jobs finish sooner but use up your plan limits faster"
+      >
+        <Stepper
+          aria-label="Max parallel jobs"
+          value={settings.maxConcurrency}
+          min={1}
+          max={8}
+          onValueChange={(maxConcurrency) => void update({ maxConcurrency })}
+        />
+      </SettingsRow>
+      <SettingsRow label="Timeout" description="Stop a generation that runs longer than this">
+        <Select
+          aria-label="Timeout"
+          className="w-40"
+          value={TIMEOUT_OPTIONS.some((o) => o.value === timeout) ? timeout : '300'}
+          onValueChange={(v) => void update({ generationTimeoutSec: Number(v) })}
+          options={TIMEOUT_OPTIONS}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label="Fallback engine"
+        description={`If ${main} hits a usage limit or can't run, Variant tries this one instead`}
+      >
+        <Select<ProviderId | 'none'>
+          aria-label="Fallback engine"
+          className="w-52"
+          value={settings.fallbackProvider ?? 'none'}
+          onValueChange={(v) =>
+            void update((s) => ({ ...s, fallbackProvider: v === 'none' ? undefined : v }))
+          }
+          options={[
+            { value: 'none', label: 'None' },
+            ...ENGINE_ORDER.filter((e) => e !== settings.provider).map((e) => ({
+              value: e,
+              label: ENGINE_INFO[e].name,
+            })),
+          ]}
+        />
+      </SettingsRow>
+    </SettingsSection>
   )
 }
 
@@ -119,8 +263,11 @@ function EngineCard({
 }) {
   const update = useSettings((s) => s.update)
   const info = ENGINE_INFO[id]
+  const Icon = ENGINE_ICON[id]
   const selected = settings.provider === id
   const isWeb = getBridge().platform === 'web'
+  const isCli = id === 'claude-code' || id === 'codex'
+  const showInstall = !!info.helpUrl && status && !status.available && id !== 'anthropic'
   const choose = () =>
     void update((s) => ({
       ...s,
@@ -128,11 +275,24 @@ function EngineCard({
       fallbackProvider: s.fallbackProvider === id ? undefined : s.fallbackProvider,
     }))
 
+  const testButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={onTest}
+      disabled={test?.running}
+      aria-label={`Test ${info.name}`}
+    >
+      {test?.running && <Spinner className="h-3.5 w-3.5" label="Testing" />}
+      Test
+    </Button>
+  )
+
   return (
     <div
       className={cn(
-        'rounded-xl border bg-panel transition-colors',
-        selected ? 'border-brand' : 'border-line hover:border-line-strong',
+        'rounded-xl border transition-colors',
+        selected ? 'border-brand bg-brand/10' : 'border-line bg-panel hover:border-line-strong',
       )}
     >
       <div className="flex items-start gap-3 p-3.5">
@@ -142,65 +302,68 @@ function EngineCard({
           aria-label={info.name}
           checked={selected}
           onChange={choose}
-          className="mt-1 h-3.5 w-3.5 accent-[var(--color-brand)]"
+          className="mt-2.5 h-3.5 w-3.5 accent-[var(--color-brand)]"
         />
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-panel-2 text-ink-2">
+          <Icon className="h-4 w-4" />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={choose} className="text-ui-lg font-medium text-ink">
               {info.name}
             </button>
-            <StatusBadge status={status} detecting={detecting} />
-            {selected && <Badge tone="accent">Default</Badge>}
+            <StatusBadge id={id} status={status} detecting={detecting} settings={settings} />
             {settings.fallbackProvider === id && <Badge>Fallback</Badge>}
           </div>
           <p className="mt-0.5 text-ui-md text-ink-2">{info.blurb}</p>
           {status && !status.available && status.detail && (
-            <p className="mt-1 text-ui-md text-ink-3">{status.detail}</p>
+            <p className="mt-0.5 text-ui-md text-ink-3">{status.detail}</p>
           )}
+
+          {isCli && selected && !isWeb && <CliPath id={id} settings={settings} test={testButton} />}
+          {id === 'anthropic' && <ApiKey settings={settings} />}
           <TestLine test={test} />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {info.helpUrl && status && !status.available && (
+          {showInstall && (
             <Button
-              variant="ghost"
+              variant="link"
               size="sm"
               onClick={() => void getBridge().shell.openExternal(info.helpUrl!)}
             >
               {info.helpLabel} <ExternalLink className="h-3 w-3" />
             </Button>
           )}
-          <Button
-            size="sm"
-            onClick={onTest}
-            disabled={test?.running}
-            aria-label={`Test ${info.name}`}
-          >
-            {test?.running ? (
-              <Spinner className="h-3.5 w-3.5" label="Testing" />
-            ) : (
-              <Zap className="h-3.5 w-3.5" />
-            )}
-            Test
-          </Button>
+          {!(isCli && selected && !isWeb) && !showInstall && testButton}
         </div>
       </div>
-      {(id === 'claude-code' || id === 'codex') && !isWeb && (
-        <CliOptions id={id} settings={settings} />
-      )}
-      {id === 'anthropic' && <AnthropicOptions settings={settings} />}
     </div>
   )
 }
 
-function StatusBadge({ status, detecting }: { status?: ProviderStatus; detecting: boolean }) {
+function StatusBadge({
+  id,
+  status,
+  detecting,
+  settings,
+}: {
+  id: ProviderId
+  status?: ProviderStatus
+  detecting: boolean
+  settings: AppSettings
+}) {
   if (!status) return detecting ? <Badge>Checking…</Badge> : null
+  if (id === 'anthropic' && !settings.providers.anthropic.apiKey) return <Badge>No key yet</Badge>
   if (status.available)
     return (
-      <Badge tone="success">
-        <CheckCircle2 /> Ready{status.version ? ` · ${status.version}` : ''}
-      </Badge>
+      <>
+        <Badge className="bg-ok text-white">
+          <CheckCircle2 /> {id === 'mock' ? 'Ready' : 'Connected'}
+        </Badge>
+        {status.version && <span className="text-ui text-ink-3">{status.version}</span>}
+      </>
     )
-  return <Badge tone="neutral">Not set up</Badge>
+  return <Badge>{id === 'claude-code' || id === 'codex' ? 'Not installed' : 'Not set up'}</Badge>
 }
 
 function TestLine({ test }: { test?: TestState }) {
@@ -226,72 +389,78 @@ function TestLine({ test }: { test?: TestState }) {
       )}
       <span>
         {test.ok
-          ? `Working. Answered in ${formatDuration(test.ms)}: “${test.reply}”`
+          ? `Test passed · replied in ${formatDuration(test.ms)}: “${test.reply}”`
           : `Test failed: ${test.error}`}
       </span>
     </p>
   )
 }
 
-function CliOptions({ id, settings }: { id: 'claude-code' | 'codex'; settings: AppSettings }) {
+function CliPath({
+  id,
+  settings,
+  test,
+}: {
+  id: 'claude-code' | 'codex'
+  settings: AppSettings
+  test: React.ReactNode
+}) {
   const update = useSettings((s) => s.update)
   const cfg = settings.providers[id]
-  const set = (patch: Partial<typeof cfg>) =>
-    void update((s) => ({
-      ...s,
-      providers: { ...s.providers, [id]: { ...s.providers[id], ...patch } },
-    }))
   return (
-    <div className="grid grid-cols-2 gap-3 border-t border-line px-3.5 py-3 pl-10">
-      <div className="space-y-1">
-        <Label htmlFor={`${id}-model`}>Model</Label>
-        <Input
-          id={`${id}-model`}
-          value={cfg.model ?? ''}
-          placeholder="CLI default"
-          onChange={(e) => set({ model: e.target.value || undefined })}
-        />
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor={`${id}-path`}>Command path</Label>
-        <Input
-          id={`${id}-path`}
-          className="font-mono"
-          value={cfg.binaryPath ?? ''}
-          placeholder={`Find "${id === 'codex' ? 'codex' : 'claude'}" on PATH`}
-          onChange={(e) => set({ binaryPath: e.target.value || undefined })}
-        />
-      </div>
+    <div className="mt-2.5 flex items-center gap-2">
+      <Input
+        aria-label={`${ENGINE_INFO[id].name} command path`}
+        className="font-mono"
+        leading={<Terminal />}
+        value={cfg.binaryPath ?? ''}
+        placeholder={`Find "${id === 'codex' ? 'codex' : 'claude'}" on PATH`}
+        onChange={(e) =>
+          void update((s) => ({
+            ...s,
+            providers: {
+              ...s.providers,
+              [id]: { ...s.providers[id], binaryPath: e.target.value || undefined },
+            },
+          }))
+        }
+      />
+      {test}
     </div>
   )
 }
 
-function AnthropicOptions({ settings }: { settings: AppSettings }) {
+function ApiKey({ settings }: { settings: AppSettings }) {
   const update = useSettings((s) => s.update)
   const [reveal, setReveal] = useState(false)
-  const cfg = settings.providers.anthropic
-  const set = (patch: Partial<typeof cfg>) =>
-    void update((s) => ({
-      ...s,
-      providers: { ...s.providers, anthropic: { ...s.providers.anthropic, ...patch } },
-    }))
-  const models = ANTHROPIC_MODELS.some((m) => m.value === cfg.model)
-    ? ANTHROPIC_MODELS
-    : [{ value: cfg.model, label: cfg.model }, ...ANTHROPIC_MODELS]
   return (
-    <div className="grid grid-cols-[1fr_200px] gap-3 border-t border-line px-3.5 py-3 pl-10">
-      <div className="space-y-1">
-        <Label htmlFor="anthropic-key">API key</Label>
-        <div className="relative">
+    <div className="mt-2.5 space-y-1.5">
+      <div className="flex items-center gap-2">
+        <span className="flex h-8 shrink-0 items-center rounded-[6px] border border-line-strong px-3 text-ui-md text-ink">
+          Anthropic
+        </span>
+        <div className="relative w-full">
           <Input
-            id="anthropic-key"
+            aria-label="Anthropic API key"
             type={reveal ? 'text' : 'password'}
             autoComplete="off"
             spellCheck={false}
+            leading={<KeyRound />}
             className="pr-8 font-mono"
-            value={cfg.apiKey ?? ''}
-            placeholder="sk-ant-…"
-            onChange={(e) => set({ apiKey: e.target.value.trim() || undefined })}
+            value={settings.providers.anthropic.apiKey ?? ''}
+            placeholder="sk-ant-…  paste your key"
+            onChange={(e) =>
+              void update((s) => ({
+                ...s,
+                providers: {
+                  ...s.providers,
+                  anthropic: {
+                    ...s.providers.anthropic,
+                    apiKey: e.target.value.trim() || undefined,
+                  },
+                },
+              }))
+            }
           />
           <button
             type="button"
@@ -302,18 +471,10 @@ function AnthropicOptions({ settings }: { settings: AppSettings }) {
             {reveal ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           </button>
         </div>
-        <p className="text-ui text-ink-3">Stored on this device only.</p>
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="anthropic-model">Model</Label>
-        <Select
-          id="anthropic-model"
-          className="w-full"
-          value={cfg.model}
-          onValueChange={(model) => set({ model })}
-          options={models}
-        />
-      </div>
+      <p className="flex items-center gap-1.5 text-ui text-ink-3">
+        <Lock className="h-3 w-3" /> Stored on this device only
+      </p>
     </div>
   )
 }
