@@ -27,10 +27,13 @@ export function ScreenSnapshot({
   height,
   className,
   fallback,
+  viewportHeight,
 }: {
   frameId: string
   width: number
   height: number
+  /** What 100vh meant in the live frame (its device viewport). Defaults to `height`. */
+  viewportHeight?: number
   className?: string
   fallback?: ReactNode
 }) {
@@ -76,7 +79,7 @@ export function ScreenSnapshot({
           containerType: 'inline-size',
           containerName: SNAPSHOT_CONTAINER,
           pointerEvents: 'none',
-          '--dv-vh': `${height / 100}px`,
+          '--dv-vh': `${(viewportHeight ?? height) / 100}px`,
         } as CSSProperties
       }
     />

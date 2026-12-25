@@ -14,6 +14,7 @@ export function ScaledFrame({
   width,
   cropHeight,
   highlightId,
+  scrollToId,
   streaming,
 }: {
   frameId: string
@@ -24,6 +25,8 @@ export function ScaledFrame({
   width: number
   cropHeight?: number
   highlightId?: ElementId | null
+  /** Open scrolled to this element (see ScreenFrame). */
+  scrollToId?: ElementId | null
   streaming?: boolean
 }) {
   const scale = width / frameWidth
@@ -41,6 +44,7 @@ export function ScaledFrame({
           width={frameWidth}
           height={frameHeight}
           highlightId={highlightId}
+          scrollToId={scrollToId}
           streaming={streaming}
         />
       </div>

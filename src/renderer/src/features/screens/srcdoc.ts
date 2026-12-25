@@ -18,6 +18,7 @@ export function buildSrcDoc(args: {
   html: string
   tokens: DesignTokens
   interactive: boolean
+  viewportHeight?: number | null
 }): string {
   const fonts = googleFontsUrl(args.tokens)
   return `<!doctype html><html><head><meta charset="utf-8">
@@ -26,18 +27,27 @@ ${fonts ? `<link id="dv-fonts" rel="stylesheet" href="${escapeAttr(fonts)}">` : 
 <script>${inlineScript(tailwindBrowser)}</script>
 <style type="text/tailwindcss" id="dv-theme">${tokensToThemeCss(args.tokens).replace(/<\/style/gi, '<\\/style')}</style>
 <style>
+  #dv-root { display: flow-root; }
   [data-dv-id] { scroll-margin: 24px; }
   html.dv-select, html.dv-select * { cursor: default !important; user-select: none; -webkit-user-select: none; }
 </style>
 </head><body>
 <div id="dv-root">${toRenderableHtml(args.html)}</div>
-<script>${runtimeScript(args.frameId, args.interactive)}</script>
+<script>${runtimeScript(args.frameId, args.interactive, args.viewportHeight)}</script>
 </body></html>`
 }
 
 /** The frame runtime plus the morph helper, as an inline script. */
-export function runtimeScript(frameId: string, interactive: boolean): string {
-  const config: FrameRuntimeConfig = { frameId, interactive }
+export function runtimeScript(
+  frameId: string,
+  interactive: boolean,
+  viewportHeight?: number | null,
+): string {
+  const config: FrameRuntimeConfig = {
+    frameId,
+    interactive,
+    viewportHeight: viewportHeight ?? null,
+  }
   return inlineScript(
     `(${frameRuntime.toString()})(${JSON.stringify(config)}, ${morphChildren.toString()});`,
   )

@@ -10,6 +10,7 @@ import { replayContextMenu } from './frame-events'
 import { toSnapshot } from './snapshot'
 import { setSnapshot } from './snapshot-cache'
 import { registerFrame } from './frame-registry'
+import { setContentHeight } from './frame-heights'
 
 export interface ScreenFrameProps {
   /** Unique per rendered frame (a variant can be shown twice). */
@@ -36,6 +37,15 @@ export interface ScreenFrameProps {
   scrollToSelection?: boolean
   /** Draw hover/selection outlines. Defaults to on, except in prototype mode. */
   showOutlines?: boolean
+  /**
+   * The device viewport height, when the frame is drawn taller than it (frames
+   * that grow to their content): vh units inside are pinned to this.
+   */
+  viewportHeight?: number
+  /** Record the page's measured height under this key (frame-heights.ts). */
+  measureKey?: string
+  /** Scroll so this element is at the top (e.g. a thumbnail showing what was added). */
+  scrollToId?: ElementId | null
   onMessage?: (msg: FrameToApp) => void
   className?: string
 }
@@ -59,6 +69,9 @@ export function ScreenFrame({
   streaming = false,
   showOutlines,
   scrollToSelection = true,
+  viewportHeight,
+  measureKey,
+  scrollToId = null,
   onMessage,
   className,
 }: ScreenFrameProps) {
@@ -87,6 +100,9 @@ export function ScreenFrame({
     highlightId,
     trackIds,
     scrollToSelection,
+    viewportHeight,
+    measureKey,
+    scrollToId,
     onMessage,
   })
   useEffect(() => {
@@ -97,13 +113,19 @@ export function ScreenFrame({
       highlightId,
       trackIds,
       scrollToSelection,
+      viewportHeight,
+      measureKey,
+      scrollToId,
       onMessage,
     }
   })
 
   // Build srcdoc once per frame id; deliberately ignore later html/token changes here.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const srcDoc = useMemo(() => buildSrcDoc({ frameId, html, tokens, interactive }), [frameId])
+  const srcDoc = useMemo(
+    () => buildSrcDoc({ frameId, html, tokens, interactive, viewportHeight }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [frameId],
+  )
 
   useEffect(() => {
     ready.current = false
@@ -121,6 +143,7 @@ export function ScreenFrame({
         ready.current = true
         const l = latest.current
         // Anything that changed between building the srcdoc and now.
+        send({ target: 'dv-frame', type: 'set-viewport-height', height: l.viewportHeight ?? null })
         send({ target: 'dv-frame', type: 'set-html', html: l.safeHtml })
         send({ target: 'dv-frame', type: 'set-theme', ...l.theme })
         send({ target: 'dv-frame', type: 'set-interactive', interactive: l.interactive })
@@ -128,6 +151,14 @@ export function ScreenFrame({
         send({ target: 'dv-frame', type: 'track', elementIds: l.trackIds })
         if (l.highlightId && l.scrollToSelection)
           send({ target: 'dv-frame', type: 'scroll-to', elementId: l.highlightId, smooth: false })
+        if (l.scrollToId)
+          send({
+            target: 'dv-frame',
+            type: 'scroll-to',
+            elementId: l.scrollToId,
+            block: 'start',
+            smooth: false,
+          })
         unregister?.()
         unregister = registerFrame(frameId, send)
       }
@@ -135,6 +166,8 @@ export function ScreenFrame({
         setBoxes(m.boxes)
         setFrameHover(m.hoverId)
       }
+      if ((m.type === 'ready' || m.type === 'resize') && latest.current.measureKey)
+        setContentHeight(latest.current.measureKey, m.contentHeight)
       if (m.type === 'hover') setFrameHover(m.elementId)
       if (m.type === 'contextmenu' && ref.current) replayContextMenu(ref.current, m)
       // Keep the latest static copy for when the canvas culls this frame.
@@ -160,6 +193,20 @@ export function ScreenFrame({
       send({ target: 'dv-frame', type: 'scroll-to', elementId: highlightId })
   }, [highlightId])
   useEffect(() => send({ target: 'dv-frame', type: 'track', elementIds: trackIds }), [trackIds])
+  useEffect(
+    () => send({ target: 'dv-frame', type: 'set-viewport-height', height: viewportHeight ?? null }),
+    [viewportHeight],
+  )
+  useEffect(() => {
+    if (scrollToId)
+      send({
+        target: 'dv-frame',
+        type: 'scroll-to',
+        elementId: scrollToId,
+        block: 'start',
+        smooth: false,
+      })
+  }, [scrollToId, safeHtml])
 
   const outlines = showOutlines ?? !interactive
   return (
