@@ -33,6 +33,9 @@ const bridge: DvBridge = {
     saveAs: (name, data, mime) => ipcRenderer.invoke(IPC.filesSaveAs, name, data, mime),
     pickImages: () => ipcRenderer.invoke(IPC.filesPickImages),
   },
+  net: {
+    fetchText: (url) => ipcRenderer.invoke(IPC.netFetchText, url),
+  },
   shell: {
     openExternal: (url) => ipcRenderer.invoke(IPC.shellOpenExternal, url),
   },
