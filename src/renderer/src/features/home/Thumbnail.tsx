@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { DesignTokens, FrameRect } from '@shared/types'
 import { cn } from '../../lib/utils'
-import { svgDataUrl, thumbnailSvg } from './thumbnail'
+import { svgDataUrl, thumbnailSvg } from './thumbnail-svg'
 
 /** Card thumbnail: a stored image if the project has one, else a generated map of its screens. */
 export function Thumbnail({

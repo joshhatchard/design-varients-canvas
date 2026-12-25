@@ -1,5 +1,5 @@
 import type { CanvasViewport, FrameRect } from '@shared/types'
-import { rulerTicks } from './rulers'
+import { rulerTicks } from './ruler-ticks'
 
 const RULER = 20
 

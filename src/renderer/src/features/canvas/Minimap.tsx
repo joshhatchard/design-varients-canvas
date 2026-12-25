@@ -5,7 +5,7 @@ import { useUI } from '../../state/ui-store'
 import { cn } from '../../lib/utils'
 import { boundsOf, visibleRect } from './viewport'
 import { screenRects } from './drag'
-import { MINIMAP_SIZE, minimapLayout } from './minimap'
+import { MINIMAP_SIZE, minimapLayout } from './minimap-layout'
 
 /**
  * Overview of every frame plus the visible area. Click or drag in it to move
