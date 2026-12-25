@@ -33,6 +33,7 @@ import {
 import { compareGroup, mixGroup, pickOption } from './actions'
 import { forwardFrameKey } from './forwardKey'
 import { elementCardPositions, pageCardPositions } from './layout'
+import { labelUnit } from '../canvas/layout'
 import { cycleSlot, elementName, groupVariants, variantLetter } from './model'
 import { streamStage } from './differences'
 import { LetterChip } from './parts'
@@ -155,12 +156,15 @@ function PageStrip({
   options,
   slot,
   setSlot,
-  fs,
+  fs: zoomFs,
   tokens,
   passThrough,
   diffs,
 }: SharedProps) {
-  const positions = pageCardPositions(screen, group, 1 / fs(1))
+  const positions = pageCardPositions(screen, group)
+  // Labels in the gap under the page keep their size on screen, but shrink with
+  // the canvas when zoomed far out so they never cover the page above.
+  const fs: Fs = (px) => px * labelUnit(1 / zoomFs(1))
   const kept = !!screen.currentVariantId
   const showLabels = useFrameLabels()
   const last = positions[positions.length - 1]!
@@ -249,7 +253,7 @@ function PageStrip({
               className="bg-white shadow-[var(--shadow-frame)]"
               style={{
                 height: pos.height,
-                outline: flipped ? `${fs(1)}px solid var(--color-brand)` : undefined,
+                outline: flipped ? `${zoomFs(1)}px solid var(--color-brand)` : undefined,
               }}
             >
               {v.html ? (

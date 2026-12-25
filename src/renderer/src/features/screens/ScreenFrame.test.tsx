@@ -189,4 +189,35 @@ describe('ScreenFrame', () => {
     frameMessage(iframe, { type: 'resize', contentHeight: 2900 })
     expect(getContentHeight('var_a@1440')).toBe(2900)
   })
+
+  it('passes wheel points on in app coordinates, so zoom stays about the pointer', () => {
+    const onMessage = vi.fn()
+    const { container } = render(
+      <ScreenFrame
+        frameId="scr_a:var_a"
+        html={html}
+        tokens={DEFAULT_TOKENS}
+        width={1440}
+        height={1024}
+        onMessage={onMessage}
+      />,
+    )
+    const iframe = container.querySelector('iframe')!
+    // Drawn at 25% zoom, its corner at (300, 200) in the app.
+    Object.defineProperty(iframe, 'offsetWidth', { value: 1440, configurable: true })
+    iframe.getBoundingClientRect = () =>
+      ({ left: 300, top: 200, width: 360, height: 256 }) as DOMRect
+    frameMessage(iframe, {
+      type: 'wheel',
+      deltaX: 0,
+      deltaY: -4,
+      ctrlKey: true,
+      metaKey: false,
+      clientX: 800,
+      clientY: 400,
+    })
+    expect(onMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'wheel', clientX: 500, clientY: 300, ctrlKey: true }),
+    )
+  })
 })

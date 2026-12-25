@@ -6,7 +6,7 @@ import { useProject } from '../../state/project-store'
 import { buildSrcDoc } from './srcdoc'
 import { isFrameMessage, type AppToFrame, type ElementBox, type FrameToApp } from './protocol'
 import { ScreenOverlay } from './ScreenOverlay'
-import { replayContextMenu } from './frame-events'
+import { replayContextMenu, toAppPoint } from './frame-events'
 import { toSnapshot } from './snapshot'
 import { setSnapshot } from './snapshot-cache'
 import { registerFrame } from './frame-registry'
@@ -138,7 +138,13 @@ export function ScreenFrame({
         e.data.frameId !== frameId
       )
         return
-      const m = e.data
+      let m = e.data
+      // Wheel points arrive in the frame's coordinates; zoom-about-the-pointer
+      // needs them where the pointer is in the app.
+      if (m.type === 'wheel' && ref.current) {
+        const p = toAppPoint(ref.current, m.clientX, m.clientY)
+        m = { ...m, clientX: p.x, clientY: p.y }
+      }
       if (m.type === 'ready') {
         ready.current = true
         const l = latest.current
