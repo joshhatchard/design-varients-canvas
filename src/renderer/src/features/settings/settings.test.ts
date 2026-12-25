@@ -155,6 +155,22 @@ describe('testProvider', () => {
     expect(r.error).toMatch(/No answer/)
     expect(cancelled).toHaveLength(1)
   })
+  it("uses the bridge's own test when it has one", async () => {
+    const bridge = createFakeBridge({
+      statuses: { 'claude-code': { available: true, version: '2.1' } },
+    })
+    bridge.ai.test = async (id) => ({
+      id,
+      ok: false,
+      message: 'Sign in with claude login.',
+      errorKind: 'signed-out',
+    })
+    const r = await testProvider(bridge, 'claude-code', settings)
+    expect(r).toMatchObject({ ok: false, error: 'Sign in with claude login.' })
+    bridge.ai.test = async (id) => ({ id, ok: true, message: 'Claude Code works.', latencyMs: 900 })
+    const ok = await testProvider(bridge, 'claude-code', settings)
+    expect(ok).toMatchObject({ ok: true, ms: 900, status: { available: true, version: '2.1' } })
+  })
   it('formats durations', () => {
     expect(formatDuration(640)).toBe('640 ms')
     expect(formatDuration(1234)).toBe('1.2 s')

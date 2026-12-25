@@ -389,7 +389,7 @@ function TestLine({ test }: { test?: TestState }) {
       )}
       <span>
         {test.ok
-          ? `Test passed · replied in ${formatDuration(test.ms)}: “${test.reply}”`
+          ? `Test passed · replied in ${formatDuration(test.ms)}`
           : `Test failed: ${test.error}`}
       </span>
     </p>

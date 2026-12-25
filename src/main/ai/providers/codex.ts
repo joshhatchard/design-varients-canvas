@@ -104,7 +104,6 @@ export function createCodexProvider(opts: {
         req,
         onEvent,
         signal,
-        name: 'Codex',
         bin: opts.binary(),
         parser: createCodexStreamParser(),
         prepare: async (dir) => {
