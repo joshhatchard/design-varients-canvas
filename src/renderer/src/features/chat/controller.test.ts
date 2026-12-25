@@ -137,6 +137,46 @@ describe('chat controller', () => {
     expect(last().content).toBe('Nice reference.')
   })
 
+  it('passes reference images on to page generation', async () => {
+    const mock = mockRunner()
+    const seen: unknown[] = []
+    ai.impl = async (input, options) => {
+      if (input.prompt.includes('<action>'))
+        return 'A page like that.<action>{"kind":"add-screen","name":"Pricing","request":"like the reference"}</action>'
+      if (input.prompt.includes('<screen name=')) seen.push(input.images)
+      return mock(input, options)
+    }
+    await sendChatMessage('make a pricing page like this', [
+      { kind: 'image', dataUrl: 'data:image/png;base64,iVBORw0KGgo=', name: 'ref.png' },
+    ])
+    expect(screens()[0]!.name).toBe('Pricing')
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((x) => JSON.stringify(x).includes('iVBORw0KGgo='))).toBe(true)
+  })
+
+  it('stop cancels a direct screen edit', async () => {
+    const screenId = useProject.getState().addScreen({ name: 'Home' })
+    useProject.getState().commitVariant(screenId, {
+      label: 'Base',
+      html: '<main data-dv-id="el_root01">Hi</main>',
+      source: { kind: 'manual' },
+    })
+    const base = screens()[0]!.currentVariantId
+    ai.impl = (_input, options) =>
+      new Promise((_, reject) =>
+        options?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('Cancelled', 'AbortError')),
+        ),
+      )
+    useUI.setState({ selectedScreenIds: [screenId] })
+    const p = sendChatMessage('/edit make it darker')
+    await vi.waitFor(() => expect(useChat.getState().turn).not.toBeNull())
+    stopChat()
+    await p
+    expect(last().content).toBe('Stopped.')
+    expect(screens()[0]!.currentVariantId).toBe(base)
+  })
+
   it('stop aborts the reply', async () => {
     ai.impl = (_input, options) =>
       new Promise((_, reject) => {
