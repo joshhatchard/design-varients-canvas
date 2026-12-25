@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types/settings'
 import { createAnthropicProvider } from '@shared/ai/providers/anthropic'
 import { createMockProvider } from '@shared/ai/providers/mock'
 import { fallbackChain, runWithFallback, testProvider } from '@shared/ai/fallback'
+import { trackRun, UsageLog, type UsageRecord } from '@shared/ai/usage'
 import { idb } from './idb'
 import { createKvTrash } from './trash'
 
@@ -18,6 +19,16 @@ export function createWebBridge(): DvBridge {
   const trash = createKvTrash(idb)
   const listeners = new Set<(e: AIStreamEvent) => void>()
   const runs = new Map<string, AbortController>()
+  // Per-generation usage, kept in IndexedDB on this device.
+  const usage: Promise<UsageLog> = idb
+    .get<UsageRecord[]>('ai-usage')
+    .catch(() => undefined)
+    .then(
+      (initial) =>
+        new UsageLog(Array.isArray(initial) ? initial : [], {
+          persist: (records) => void idb.set('ai-usage', records).catch(() => {}),
+        }),
+    )
   const providers: Partial<Record<ProviderId, AIProvider>> = {
     anthropic: createAnthropicProvider({
       getApiKey: () => settings.providers.anthropic.apiKey,
@@ -97,16 +108,19 @@ export function createWebBridge(): DvBridge {
         ).filter((id) => providers[id])
         const modelFor = (id: ProviderId) =>
           id === 'anthropic' ? settings.providers.anthropic.model : undefined
+        const log = await usage
         try {
-          return await runWithFallback({
-            req,
-            chain: ids.map((id, i) => ({
-              provider: providers[id]!,
-              model: i === 0 ? (req.model ?? modelFor(id)) : modelFor(id),
-            })),
-            emit: (e) => listeners.forEach((l) => l(e)),
-            signal: ac.signal,
-          })
+          return await trackRun(log, req, () =>
+            runWithFallback({
+              req,
+              chain: ids.map((id, i) => ({
+                provider: providers[id]!,
+                model: i === 0 ? (req.model ?? modelFor(id)) : modelFor(id),
+              })),
+              emit: (e) => listeners.forEach((l) => l(e)),
+              signal: ac.signal,
+            }),
+          )
         } finally {
           runs.delete(req.runId)
         }
@@ -118,6 +132,12 @@ export function createWebBridge(): DvBridge {
         return testProvider(p, {
           model: id === 'anthropic' ? settings.providers.anthropic.model : undefined,
         })
+      },
+      async usage() {
+        return (await usage).summary()
+      },
+      async clearUsage() {
+        ;(await usage).clear()
       },
       async cancel(runId) {
         runs.get(runId)?.abort()

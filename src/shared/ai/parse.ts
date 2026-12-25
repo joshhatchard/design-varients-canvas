@@ -12,6 +12,8 @@ export interface ParsedScreen {
   html: string
   /** False while the closing tag hasn't streamed in yet. */
   complete: boolean
+  /** Device the model designed for, when it said (screenshot import). */
+  device?: 'desktop' | 'laptop' | 'tablet' | 'mobile'
   /**
    * Design-system problems found in the html (hard-coded colours, fonts...).
    * Set by the engine after a run; empty or absent means clean.
@@ -97,9 +99,13 @@ function parseBlocks(text: string, tag: string): ParsedScreen[] {
     const complete = !!close
     let html = stripFences(body)
     if (!complete) html = trimPartialMarkup(html)
+    const device = readAttr(attrs, 'device')?.toLowerCase()
     out.push({
       name: readAttr(attrs, 'name'),
       rationale: readAttr(attrs, 'rationale'),
+      ...(device === 'desktop' || device === 'laptop' || device === 'tablet' || device === 'mobile'
+        ? { device }
+        : {}),
       html: sanitizeModelHtml(html).trim(),
       complete,
     })

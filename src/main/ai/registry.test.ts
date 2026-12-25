@@ -75,3 +75,29 @@ describe('AIRegistry fallback', () => {
     expect(await reg.test('mock')).toMatchObject({ id: 'mock', ok: true })
   })
 })
+
+describe('AIRegistry usage', () => {
+  it('logs each run with the engine that answered', async () => {
+    const { UsageLog } = await import('@shared/ai/usage')
+    const log = new UsageLog()
+    const reg = new AIRegistry(
+      () => settings({ fallbackProvider: 'codex' }),
+      { 'claude-code': provider('claude-code', 'Not logged in'), codex: provider('codex') },
+      log,
+    )
+    await reg.run(
+      { runId: 'u1', provider: 'claude-code', system: 's', prompt: 'p', purpose: 'screen' },
+      () => {},
+    )
+    const s = await reg.usage()
+    expect(s.total.runs).toBe(1)
+    expect(s.recent[0]).toMatchObject({
+      provider: 'codex',
+      requestedProvider: 'claude-code',
+      purpose: 'screen',
+      ok: true,
+    })
+    await reg.clearUsage()
+    expect((await reg.usage()).total.runs).toBe(0)
+  })
+})

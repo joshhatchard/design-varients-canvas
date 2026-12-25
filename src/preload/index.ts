@@ -27,6 +27,8 @@ const bridge: DvBridge = {
     run: (req) => ipcRenderer.invoke(IPC.aiRun, req),
     cancel: (runId) => ipcRenderer.invoke(IPC.aiCancel, runId),
     test: (id) => ipcRenderer.invoke(IPC.aiTest, id),
+    usage: () => ipcRenderer.invoke(IPC.aiUsage),
+    clearUsage: () => ipcRenderer.invoke(IPC.aiUsageClear),
     onEvent: (listener) => {
       const h = (_e: Electron.IpcRendererEvent, ev: AIStreamEvent) => listener(ev)
       ipcRenderer.on(IPC.aiEvent, h)
