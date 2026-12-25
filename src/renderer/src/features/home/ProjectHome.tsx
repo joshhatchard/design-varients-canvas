@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Settings,
+  Trash2,
   type LucideIcon,
 } from 'lucide-react'
 import type { Project, ProjectId, ProjectSummary } from '@shared/types'
@@ -46,9 +47,10 @@ import {
 } from './project-actions'
 import { ProjectCard } from './ProjectCard'
 import { TemplateCard } from './TemplateCard'
+import { TrashSection } from './TrashSection'
 import { createProjectFromTemplate, TEMPLATES, type ProjectTemplate } from './templates'
 
-type Section = 'recents' | 'all' | 'systems' | 'templates'
+type Section = 'recents' | 'all' | 'systems' | 'templates' | 'trash'
 
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-4'
 const EMPTY: ProjectSummary[] = []
@@ -64,15 +66,23 @@ export function ProjectHome() {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('edited')
   const [pendingDelete, setPendingDelete] = useState<ProjectSummary | null>(null)
+  const [trashCount, setTrashCount] = useState(0)
   const search = useRef<HTMLInputElement>(null)
   const details = useHomeDetails((s) => s.details)
   const ensure = useHomeDetails((s) => s.ensure)
 
+  const refreshTrashCount = useCallback(() => {
+    void getBridge()
+      .projects.listTrash()
+      .then((t) => setTrashCount(t.length))
+      .catch(() => {})
+  }, [])
   const refresh = useCallback(async () => {
     const rows = await getBridge().projects.list()
     setProjects(rows)
     void ensure(rows)
-  }, [ensure])
+    refreshTrashCount()
+  }, [ensure, refreshTrashCount])
   useEffect(() => {
     let alive = true
     void getBridge()
@@ -82,10 +92,11 @@ export function ProjectHome() {
         setProjects(rows)
         void ensure(rows)
       })
+    refreshTrashCount()
     return () => {
       alive = false
     }
-  }, [ensure])
+  }, [ensure, refreshTrashCount])
 
   /** Making a project from home counts as being past first-run setup. */
   const markOnboarded = () => {
@@ -143,7 +154,7 @@ export function ProjectHome() {
     if (!p) return
     await getBridge().projects.delete(p.id)
     useHomeDetails.getState().forget(p.id)
-    emit({ type: 'toast', level: 'info', message: `Deleted “${p.name}”.` })
+    emit({ type: 'toast', level: 'info', message: `Moved “${p.name}” to the trash.` })
     void refresh()
   }
 
@@ -216,6 +227,7 @@ export function ProjectHome() {
     { id: 'all', label: 'All projects', icon: Folder, count: rows.length || undefined },
     { id: 'systems', label: 'Design systems', icon: Palette, count: systems.length || undefined },
     { id: 'templates', label: 'Templates', icon: LayoutTemplate },
+    { id: 'trash', label: 'Trash', icon: Trash2, count: trashCount || undefined },
   ]
 
   return (
@@ -438,6 +450,10 @@ export function ProjectHome() {
               </>
             )}
 
+            {section === 'trash' && (
+              <TrashSection onChanged={() => void refresh()} onCount={setTrashCount} />
+            )}
+
             {section === 'systems' && (
               <>
                 <PageTitle
@@ -465,8 +481,8 @@ export function ProjectHome() {
       <ConfirmDialog
         open={pendingDelete !== null}
         title={`Delete “${pendingDelete?.name ?? ''}”?`}
-        description="The project and its screens are removed from your projects."
-        confirmLabel="Delete"
+        description="It moves to the trash, where you can restore it."
+        confirmLabel="Move to trash"
         danger
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => void confirmDelete()}

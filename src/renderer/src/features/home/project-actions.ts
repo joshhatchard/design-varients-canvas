@@ -113,3 +113,8 @@ export function greeting(hour: number): string {
   if (hour < 18) return 'Good afternoon'
   return 'Good evening'
 }
+
+/** "Deleted 3 hours ago", from the same relative-time helper as "Edited …". */
+export function formatDeleted(iso: string, now?: number): string {
+  return formatEdited(iso, now).replace(/^Edited/, 'Deleted')
+}

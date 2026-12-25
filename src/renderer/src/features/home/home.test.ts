@@ -7,6 +7,7 @@ import { groupDesignSystems, systemLabel, systemSummary } from './design-systems
 import {
   duplicateProject,
   filterProjects,
+  formatDeleted,
   formatEdited,
   greeting,
   projectFromDesignSystem,
@@ -164,5 +165,12 @@ describe('home helpers', () => {
     expect(groups.map((g) => g.projects.length).sort()).toEqual([1, 2])
     expect(systemLabel(a.designSystem)).toBe('SaaS website')
     expect(systemSummary(c.designSystem)).toMatch(/radius$/)
+  })
+})
+
+describe('trash', () => {
+  it('formats deletion times', () => {
+    const now = Date.parse('2026-12-25T12:00:00Z')
+    expect(formatDeleted('2026-12-25T09:00:00Z', now)).toBe('Deleted 3 hours ago')
   })
 })
