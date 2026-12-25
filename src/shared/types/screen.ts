@@ -1,0 +1,86 @@
+import type { ElementId, IsoDate, ScreenId, VariantGroupId, VariantId } from './ids'
+
+export type DevicePreset = 'desktop' | 'laptop' | 'tablet' | 'mobile'
+
+export interface FrameRect {
+  /** Canvas-space position of the frame's top-left corner. */
+  x: number
+  y: number
+  width: number
+  /** Height of the frame viewport; content may scroll inside it. */
+  height: number
+}
+
+export const DEVICE_SIZES: Record<DevicePreset, { width: number; height: number }> = {
+  desktop: { width: 1440, height: 1024 },
+  laptop: { width: 1280, height: 832 },
+  tablet: { width: 834, height: 1194 },
+  mobile: { width: 390, height: 844 },
+}
+
+/**
+ * A generated version of a screen. `html` is the screen body: a single root
+ * element of Tailwind-styled HTML where every element carries a stable
+ * `data-dv-id="el_..."` attribute (see shared/html/element-ids.ts).
+ */
+export interface Variant {
+  id: VariantId
+  screenId: ScreenId
+  label: string
+  html: string
+  /** One-line description of the idea behind this variant, from the AI. */
+  rationale?: string
+  source: VariantSource
+  status: 'pending' | 'streaming' | 'ready' | 'error'
+  error?: string
+  createdAt: IsoDate
+}
+
+export type VariantSource =
+  | { kind: 'generate'; prompt: string }
+  | { kind: 'element'; prompt: string; parentVariantId: VariantId; elementId: ElementId }
+  | { kind: 'edit'; prompt: string; parentVariantId: VariantId }
+  | { kind: 'manual'; parentVariantId?: VariantId }
+  | { kind: 'import' }
+
+export type VariantScope = { kind: 'screen' } | { kind: 'element'; elementId: ElementId }
+
+/**
+ * A batch of N alternatives produced by one request. The canvas shows an open
+ * group as a row of frames beside the screen; picking one sets it current.
+ */
+export interface VariantGroup {
+  id: VariantGroupId
+  screenId: ScreenId
+  scope: VariantScope
+  prompt: string
+  /** Variant the group was generated from (absent for a brand-new screen). */
+  baseVariantId?: VariantId
+  variantIds: VariantId[]
+  status: 'generating' | 'open' | 'resolved' | 'cancelled' | 'error'
+  chosenVariantId?: VariantId
+  createdAt: IsoDate
+}
+
+/** Answers from the per-page interview that runs before a new screen is generated. */
+export interface PageBrief {
+  purpose: string
+  sections: string[]
+  content: Record<string, string>
+  notes?: string
+}
+
+export interface Screen {
+  id: ScreenId
+  name: string
+  device: DevicePreset | 'custom'
+  frame: FrameRect
+  brief?: PageBrief
+  /** Every variant ever made for this screen, newest last. */
+  variants: Variant[]
+  /** The variant shown as "the" screen. Undefined until the first pick. */
+  currentVariantId?: VariantId
+  variantGroups: VariantGroup[]
+  createdAt: IsoDate
+  updatedAt: IsoDate
+}

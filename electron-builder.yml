@@ -1,0 +1,21 @@
+appId: com.joshhatchard.variant
+productName: Variant
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - resources/**
+mac:
+  target: [dmg, zip]
+  category: public.app-category.graphics-design
+  identity: null
+win:
+  target: [nsis]
+linux:
+  target: [AppImage]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

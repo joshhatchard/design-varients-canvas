@@ -1,0 +1,42 @@
+import { useEffect } from 'react'
+import { useProject } from '../state/project-store'
+import { useSettings } from '../state/settings-store'
+import { useUI } from '../state/ui-store'
+import { getBridge } from '../platform'
+import { ProjectHome } from '../features/home/ProjectHome'
+import { SettingsDialog } from '../features/settings/SettingsDialog'
+import { ExportDialog } from '../features/export/ExportDialog'
+import { InterviewDialog } from '../features/interview/InterviewDialog'
+import { Workspace } from './Workspace'
+import { useAutosave } from './useAutosave'
+import { useShortcuts } from './useShortcuts'
+import { Toaster } from './Toaster'
+
+export function App() {
+  const route = useUI((s) => s.route)
+  const hasProject = useProject((s) => !!s.project)
+  const theme = useSettings((s) => s.settings.theme)
+  const load = useSettings((s) => s.load)
+
+  useEffect(() => void load(), [load])
+  useEffect(() => {
+    const dark =
+      theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+    document.documentElement.classList.toggle('dark', dark)
+  }, [theme])
+  useAutosave()
+  useShortcuts()
+  useEffect(() => {
+    document.documentElement.dataset.platform = getBridge().platform
+  }, [])
+
+  return (
+    <>
+      {route.name === 'project' && hasProject ? <Workspace /> : <ProjectHome />}
+      <SettingsDialog />
+      <ExportDialog />
+      <InterviewDialog />
+      <Toaster />
+    </>
+  )
+}

@@ -1,0 +1,73 @@
+import type {
+  AIRunRequest,
+  AIRunResult,
+  AIStreamEvent,
+  ProviderId,
+  ProviderStatus,
+} from './types/ai'
+import type { Project, ProjectSummary } from './types/project'
+import type { AppSettings } from './types/settings'
+import type { ProjectId } from './types/ids'
+
+/**
+ * The one boundary between the renderer and the platform.
+ *
+ * Desktop: implemented in src/preload (exposed as `window.dv`) on top of IPC to
+ * the main process. Web: implemented in renderer/src/platform/web-bridge.ts.
+ * The renderer only ever talks to `getBridge()` (renderer/src/platform).
+ */
+export interface DvBridge {
+  platform: 'desktop' | 'web'
+  os: 'mac' | 'windows' | 'linux' | 'web'
+
+  projects: {
+    list(): Promise<ProjectSummary[]>
+    load(id: ProjectId): Promise<Project | null>
+    save(project: Project): Promise<void>
+    delete(id: ProjectId): Promise<void>
+  }
+
+  settings: {
+    load(): Promise<AppSettings>
+    save(settings: AppSettings): Promise<void>
+  }
+
+  ai: {
+    detect(): Promise<ProviderStatus[]>
+    detectOne(id: ProviderId): Promise<ProviderStatus>
+    /** Starts a run. Events for it arrive through `onEvent`. */
+    run(req: AIRunRequest): Promise<AIRunResult>
+    cancel(runId: string): Promise<void>
+    /** Subscribe to stream events for all runs. Returns an unsubscribe fn. */
+    onEvent(listener: (event: AIStreamEvent) => void): () => void
+  }
+
+  files: {
+    /** Save bytes via a native save dialog (desktop) or a download (web). Returns the path or name, or null if cancelled. */
+    saveAs(suggestedName: string, data: Uint8Array, mime: string): Promise<string | null>
+    /** Pick an image (e.g. a reference screenshot). Returns data URLs. */
+    pickImages(): Promise<string[]>
+  }
+
+  shell: {
+    openExternal(url: string): Promise<void>
+  }
+}
+
+/** IPC channel names shared by main and preload. */
+export const IPC = {
+  projectsList: 'projects:list',
+  projectsLoad: 'projects:load',
+  projectsSave: 'projects:save',
+  projectsDelete: 'projects:delete',
+  settingsLoad: 'settings:load',
+  settingsSave: 'settings:save',
+  aiDetect: 'ai:detect',
+  aiDetectOne: 'ai:detect-one',
+  aiRun: 'ai:run',
+  aiCancel: 'ai:cancel',
+  aiEvent: 'ai:event',
+  filesSaveAs: 'files:save-as',
+  filesPickImages: 'files:pick-images',
+  shellOpenExternal: 'shell:open-external',
+} as const

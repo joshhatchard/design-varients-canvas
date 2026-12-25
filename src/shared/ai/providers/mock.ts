@@ -1,0 +1,132 @@
+import type {
+  AIProvider,
+  AIRunRequest,
+  AIRunResult,
+  AIStreamEvent,
+  ProviderStatus,
+} from '../../types/ai'
+import { DEFAULT_TOKENS } from '../../design-system/defaults'
+
+/**
+ * Deterministic offline provider. Used in tests, in the web demo without an API
+ * key, and for UI work without spending tokens. It recognises the prompt
+ * contracts in prompts.ts and answers in the expected format.
+ */
+const SAMPLE_SCREENS = [
+  (title: string) => `<main class="min-h-screen bg-background text-foreground font-sans">
+  <header class="flex items-center justify-between px-10 py-6 border-b border-border">
+    <div class="font-display text-xl font-bold">${title}</div>
+    <nav class="flex gap-8 text-sm text-muted-foreground"><a>Product</a><a>Pricing</a><a>About</a></nav>
+    <button class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Get started</button>
+  </header>
+  <section class="px-10 py-24 max-w-4xl">
+    <h1 class="font-display text-6xl font-bold tracking-[var(--tracking-heading)]">Design screens at the speed of thought.</h1>
+    <p class="mt-6 text-lg text-muted-foreground">Describe a page, get three directions, pick one, refine anything.</p>
+    <div class="mt-10 flex gap-3"><button class="rounded-md bg-primary px-6 py-3 text-primary-foreground shadow-md">Start free</button><button class="rounded-md border border-border px-6 py-3">Watch demo</button></div>
+  </section>
+</main>`,
+  (
+    title: string,
+  ) => `<main class="min-h-screen bg-surface text-surface-foreground font-sans grid grid-cols-2">
+  <section class="p-16 flex flex-col justify-center gap-6">
+    <span class="w-fit rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">New</span>
+    <h1 class="font-display text-5xl font-bold">${title}</h1>
+    <p class="text-muted-foreground">A calmer, split layout with imagery on the right.</p>
+    <button class="w-fit rounded-lg bg-primary px-5 py-3 text-primary-foreground">Try it</button>
+  </section>
+  <img class="h-full w-full object-cover" src="https://picsum.photos/seed/variant/900/1000" alt="" />
+</main>`,
+  (
+    title: string,
+  ) => `<main class="min-h-screen bg-background font-sans p-20 flex flex-col items-center text-center gap-8">
+  <h1 class="font-display text-7xl font-extrabold tracking-[var(--tracking-heading)]">${title}</h1>
+  <p class="max-w-xl text-muted-foreground">Minimal and centred, lots of air.</p>
+  <div class="grid grid-cols-3 gap-6 w-full max-w-5xl mt-12">
+    <div class="rounded-xl bg-surface p-8 shadow-sm text-left"><h3 class="font-semibold">Fast</h3><p class="text-sm text-muted-foreground mt-2">Variants in seconds.</p></div>
+    <div class="rounded-xl bg-surface p-8 shadow-sm text-left"><h3 class="font-semibold">On-brand</h3><p class="text-sm text-muted-foreground mt-2">Built on your system.</p></div>
+    <div class="rounded-xl bg-surface p-8 shadow-sm text-left"><h3 class="font-semibold">Yours</h3><p class="text-sm text-muted-foreground mt-2">Export clean code.</p></div>
+  </div>
+</main>`,
+]
+
+function respond(req: AIRunRequest): string {
+  const p = req.prompt
+  const dirIndex = Math.abs(hash(p)) % SAMPLE_SCREENS.length
+  if (p.includes('<element name=')) {
+    return `<element name="Mock alternative" rationale="A mock element variant."><button class="rounded-full bg-accent px-6 py-3 font-semibold text-accent-foreground shadow-lg">Mock button ${dirIndex + 1}</button></element>`
+  }
+  if (p.includes('<screen name=')) {
+    const name = /Design the screen "([^"]+)"/.exec(p)?.[1] ?? 'Screen'
+    return `<screen name="Mock direction ${dirIndex + 1}" rationale="Mock output for offline development.">${SAMPLE_SCREENS[dirIndex]!(name)}</screen>`
+  }
+  if (p.includes('"tokens"')) {
+    const tokens = structuredClone(DEFAULT_TOKENS)
+    const hues = ['#0ea5e9', '#e11d48', '#16a34a', '#9333ea']
+    tokens.colors.primary = hues[dirIndex % hues.length]!
+    return (
+      '```json\n' +
+      JSON.stringify({ label: `Mock system ${dirIndex + 1}`, rationale: 'Mock', tokens }) +
+      '\n```'
+    )
+  }
+  if (p.includes('Asked so far')) {
+    const asked = (p.match(/Q: /g) ?? []).length
+    if (asked >= 2)
+      return JSON.stringify({
+        done: true,
+        summary: 'Mock summary',
+        brief: { productName: 'Mock', personality: ['clean'] },
+      })
+    return JSON.stringify({
+      done: false,
+      questions: [
+        {
+          id: `q${asked}`,
+          question: asked === 0 ? 'What is the product called?' : 'How should it feel?',
+          kind: asked === 0 ? 'text' : 'multi',
+          options: asked === 0 ? undefined : ['Calm', 'Bold', 'Playful', 'Premium'],
+          suggestion: asked === 0 ? 'Variant' : 'Calm',
+        },
+      ],
+    })
+  }
+  if (p.includes('Classify as json')) {
+    const msg = /User: (.*)/.exec(p)?.[1] ?? ''
+    if (/add|new|create/i.test(msg))
+      return JSON.stringify({ kind: 'add-screen', name: 'New page', request: msg })
+    return JSON.stringify({ kind: 'reply', text: `Mock reply to: ${msg}` })
+  }
+  return 'Mock response.'
+}
+
+function hash(s: string): number {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
+  return h
+}
+
+export function createMockProvider(opts: { delayMs?: number; chunk?: number } = {}): AIProvider {
+  const delay = opts.delayMs ?? 15
+  const chunk = opts.chunk ?? 80
+  return {
+    id: 'mock',
+    label: 'Offline demo (mock)',
+    async detect(): Promise<ProviderStatus> {
+      return { id: 'mock', label: 'Offline demo (mock)', available: true, version: '1' }
+    },
+    async run(req, onEvent: (e: AIStreamEvent) => void, signal): Promise<AIRunResult> {
+      const text = respond(req)
+      onEvent({ runId: req.runId, type: 'start' })
+      for (let i = 0; i < text.length; i += chunk) {
+        if (signal.aborted) {
+          onEvent({ runId: req.runId, type: 'cancelled' })
+          throw new DOMException('Cancelled', 'AbortError')
+        }
+        onEvent({ runId: req.runId, type: 'delta', text: text.slice(i, i + chunk) })
+        if (delay) await new Promise((r) => setTimeout(r, delay))
+      }
+      onEvent({ runId: req.runId, type: 'done', text })
+      return { runId: req.runId, text }
+    },
+  }
+}

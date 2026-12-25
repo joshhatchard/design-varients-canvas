@@ -1,0 +1,142 @@
+import type { DvBridge } from '@shared/bridge'
+import type { AIProvider, AIStreamEvent, ProviderId } from '@shared/types/ai'
+import type { Project, ProjectSummary } from '@shared/types/project'
+import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types/settings'
+import { createAnthropicProvider } from '@shared/ai/providers/anthropic'
+import { createMockProvider } from '@shared/ai/providers/mock'
+import { idb } from './idb'
+
+/**
+ * Browser implementation of the bridge. Local CLIs can't run in a browser, so
+ * only the user's Anthropic API key and the offline mock provider exist here.
+ */
+export function createWebBridge(): DvBridge {
+  let settings: AppSettings = structuredClone(DEFAULT_SETTINGS)
+  const listeners = new Set<(e: AIStreamEvent) => void>()
+  const runs = new Map<string, AbortController>()
+  const providers: Partial<Record<ProviderId, AIProvider>> = {
+    anthropic: createAnthropicProvider({
+      getApiKey: () => settings.providers.anthropic.apiKey,
+      defaultModel: () => settings.providers.anthropic.model,
+      browser: true,
+    }),
+    mock: createMockProvider(),
+  }
+  const unavailable = (id: ProviderId) => ({
+    id,
+    label: id === 'claude-code' ? 'Claude Code' : 'Codex',
+    available: false,
+    detail: 'Local CLIs are available in the desktop app only.',
+  })
+
+  return {
+    platform: 'web',
+    os: 'web',
+    projects: {
+      async list() {
+        const keys = (await idb.keys()).filter((k) => k.startsWith('project:'))
+        const rows = await Promise.all(keys.map((k) => idb.get<Project>(k)))
+        return rows
+          .filter((p): p is Project => !!p)
+          .map((p): ProjectSummary => ({
+            id: p.id,
+            name: p.name,
+            screenCount: p.screens.length,
+            thumbnail: p.thumbnail,
+            updatedAt: p.updatedAt,
+          }))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      },
+      load: async (id) => (await idb.get<Project>(`project:${id}`)) ?? null,
+      save: (p) => idb.set(`project:${p.id}`, p),
+      delete: (id) => idb.del(`project:${id}`),
+    },
+    settings: {
+      async load() {
+        const s = await idb.get<AppSettings>('settings')
+        settings = s
+          ? {
+              ...DEFAULT_SETTINGS,
+              ...s,
+              providers: { ...DEFAULT_SETTINGS.providers, ...s.providers },
+            }
+          : { ...structuredClone(DEFAULT_SETTINGS), provider: 'mock' }
+        return settings
+      },
+      async save(s) {
+        settings = s
+        await idb.set('settings', s)
+      },
+    },
+    ai: {
+      async detect() {
+        return Promise.all(
+          (['claude-code', 'codex', 'anthropic', 'mock'] as ProviderId[]).map((id) =>
+            providers[id] ? providers[id]!.detect() : unavailable(id),
+          ),
+        )
+      },
+      async detectOne(id) {
+        return providers[id] ? providers[id]!.detect() : unavailable(id)
+      },
+      async run(req) {
+        const p = providers[req.provider]
+        if (!p) throw new Error(`${req.provider} is only available in the desktop app`)
+        const ac = new AbortController()
+        runs.set(req.runId, ac)
+        try {
+          return await p.run(req, (e) => listeners.forEach((l) => l(e)), ac.signal)
+        } finally {
+          runs.delete(req.runId)
+        }
+      },
+      async cancel(runId) {
+        runs.get(runId)?.abort()
+      },
+      onEvent(listener) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+    files: {
+      async saveAs(name, data, mime) {
+        const url = URL.createObjectURL(new Blob([data as BlobPart], { type: mime }))
+        const a = document.createElement('a')
+        a.href = url
+        a.download = name
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        return name
+      },
+      pickImages() {
+        return new Promise((resolve) => {
+          const input = document.createElement('input')
+          input.type = 'file'
+          input.accept = 'image/*'
+          input.multiple = true
+          input.onchange = async () => {
+            const files = Array.from(input.files ?? [])
+            resolve(
+              await Promise.all(
+                files.map(
+                  (f) =>
+                    new Promise<string>((r) => {
+                      const fr = new FileReader()
+                      fr.onload = () => r(String(fr.result))
+                      fr.readAsDataURL(f)
+                    }),
+                ),
+              ),
+            )
+          }
+          input.click()
+        })
+      },
+    },
+    shell: {
+      async openExternal(url) {
+        window.open(url, '_blank', 'noopener')
+      },
+    },
+  }
+}
