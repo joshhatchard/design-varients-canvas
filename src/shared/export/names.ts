@@ -23,6 +23,8 @@ export interface NamedScreen {
  */
 export function uniqueScreenNames<T extends NamedScreen>(
   screens: T[],
+  /** Base file name per screen (no extension). Default: kebab-case slug. */
+  fileBase: (name: string) => string = (n) => fileSafeName(n, 'screen'),
 ): Map<string, { slug: string; component: string }> {
   const slugs = new Set<string>()
   const comps = new Set<string>()
@@ -34,8 +36,10 @@ export function uniqueScreenNames<T extends NamedScreen>(
     return name
   }
   for (const s of screens) {
+    const base = fileBase(s.name)
     out.set(s.id, {
-      slug: uniq(fileSafeName(s.name, 'screen'), slugs, '-'),
+      // landing-page-2, but LandingPage2.
+      slug: uniq(base, slugs, base === base.toLowerCase() ? '-' : ''),
       // App and Root clash with the starter's own components.
       component: uniq(componentName(s.name), comps.add('app').add('root'), ''),
     })

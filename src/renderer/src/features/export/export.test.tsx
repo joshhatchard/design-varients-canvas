@@ -132,6 +132,17 @@ describe('runExport', () => {
     expect(res.warnings[0]).toMatch(/couldn't be compiled/)
   })
 
+  it('names files by the naming setting', async () => {
+    const p = makeProject()
+    const res = await runExport(
+      { project: p, screenIds: [p.screens[1]!.id], format: 'html', fileNaming: 'pascal' },
+      fakeDeps(),
+    )
+    expect(res.fileName).toBe('Pricing.html')
+    const react = await runExport({ project: p, format: 'react', fileNaming: 'kebab' }, fakeDeps())
+    expect((await JSZip.loadAsync(react.data)).file('acme/src/screens/home.tsx')).toBeTruthy()
+  })
+
   it('exports PNGs', async () => {
     const p = makeProject()
     const one = await runExport(

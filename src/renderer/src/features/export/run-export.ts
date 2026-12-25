@@ -5,6 +5,7 @@ import { buildViteStarter } from '@shared/export/vite-starter'
 import { buildZip } from '@shared/export/zip'
 import type { Project, Screen, ScreenId } from '@shared/types'
 import { currentVariant } from '../../state/project-store'
+import { exportFileName } from '../settings/export-naming'
 import { bytesToBase64, embedGoogleFonts } from './fonts'
 import { screenToPng, type PngOptions } from './png'
 import { renderOffscreen, type RenderOptions, type RenderedScreen } from './render'
@@ -25,7 +26,9 @@ export interface ExportRequest {
   dark?: boolean
   html?: { embedFonts?: boolean }
   png?: Pick<PngOptions, 'scale' | 'fullPage'>
-  react?: { includePreviews?: boolean }
+  react?: { includePreviews?: boolean; includeDesignTokens?: boolean }
+  /** File names for screens (Settings → Export): LandingPage or landing-page. Default kebab for HTML/PNG, pascal for React. */
+  fileNaming?: 'pascal' | 'kebab'
   onProgress?: (done: number, total: number, label: string) => void
   signal?: AbortSignal
 }
@@ -57,10 +60,15 @@ interface Job {
   component: string
 }
 
+const fileBaseFor =
+  (naming: ExportRequest['fileNaming']) =>
+  (name: string): string =>
+    naming ? exportFileName(name, naming).replace(/\.tsx$/, '') : fileSafeName(name, 'screen')
+
 function jobsFor(req: ExportRequest, warnings: string[]): Job[] {
   const wanted = req.screenIds?.length ? new Set(req.screenIds) : null
   const screens = req.project.screens.filter((s) => !wanted || wanted.has(s.id))
-  const names = uniqueScreenNames(screens)
+  const names = uniqueScreenNames(screens, fileBaseFor(req.fileNaming))
   const jobs: Job[] = []
   for (const s of screens) {
     const v = currentVariant(s)
@@ -135,6 +143,8 @@ export async function runExport(
     const files = buildViteStarter({
       projectName: req.project.name || 'Variant export',
       tokens,
+      includeDesignTokens: req.react?.includeDesignTokens,
+      fileBase: req.fileNaming ? fileBaseFor(req.fileNaming) : undefined,
       screens: jobs.map((j) => ({ id: j.screen.id, name: j.screen.name, html: j.html })),
       extra,
     })

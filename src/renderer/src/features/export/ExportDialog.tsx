@@ -59,24 +59,14 @@ const isReady = (p: Project, id: ScreenId) => {
 
 /**
  * Export dialog: pick a format and screens, then save through the platform
- * bridge (native save dialog on desktop, a download on the web).
+ * bridge (native save dialog on desktop, a download on the web). The body
+ * mounts fresh on every open, so it starts from Settings → Export and the
+ * current selection each time.
  */
 export function ExportDialog() {
   const open = useUI((s) => s.exportOpen)
   const setOpen = useUI((s) => s.setExportOpen)
   const project = useProject((s) => s.project)
-  const defaultFormat = useSettings((s) => s.settings.export.format)
-
-  const [format, setFormat] = useState<Format>(defaultFormat === 'html' ? 'html' : 'react')
-  const [selected, setSelected] = useState<ScreenId[]>([])
-  const [embedFonts, setEmbedFonts] = useState(true)
-  const [previews, setPreviews] = useState(false)
-  const [scale, setScale] = useState<'1' | '2' | '3'>('2')
-  const [fullPage, setFullPage] = useState(true)
-  const [dark, setDark] = useState(false)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const abort = useRef<AbortController | null>(null)
   const preselect = useRef<ScreenId[] | null>(null)
 
   // Other features can open the dialog for specific screens.
@@ -85,26 +75,62 @@ export function ExportDialog() {
     setOpen(true)
   })
 
-  // Choose screens each time the dialog opens: the requested ones, the canvas
-  // selection, or every screen with a finished design.
-  useEffect(() => {
-    if (!open || !project) return
-    const ui = useUI.getState().selectedScreenIds
-    const ask = preselect.current ?? (ui.length ? ui : null)
-    preselect.current = null
-    const ready = project.screens.filter((s) => isReady(project, s.id)).map((s) => s.id)
-    setSelected(ask ? ask.filter((id) => ready.includes(id)) : ready)
-    setError(null)
-    // Only on open; later project edits shouldn't reset the user's choice.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  if (!open || !project) return null
+  return (
+    <ExportDialogBody
+      project={project}
+      takePreselect={() => {
+        const ids = preselect.current
+        preselect.current = null
+        return ids
+      }}
+      onClose={() => setOpen(false)}
+    />
+  )
+}
+
+/** Screens to start with: the requested ones, the canvas selection, or every finished screen. */
+function initialSelection(project: Project, asked: ScreenId[] | null): ScreenId[] {
+  const ui = useUI.getState().selectedScreenIds
+  const ask = asked ?? (ui.length ? ui : null)
+  const ready = project.screens.filter((s) => isReady(project, s.id)).map((s) => s.id)
+  return ask ? ask.filter((id) => ready.includes(id)) : ready
+}
+
+function ExportDialogBody({
+  project,
+  takePreselect,
+  onClose,
+}: {
+  project: Project
+  takePreselect: () => ScreenId[] | null
+  onClose: () => void
+}) {
+  // Settings → Export sets the defaults; the dialog can still change them per export.
+  const defaults = useSettings((s) => s.settings.export)
+  const [format, setFormat] = useState<Format>(defaults.format === 'html' ? 'html' : 'react')
+  const [withTokens, setWithTokens] = useState(defaults.includeDesignTokens ?? true)
+  const [selected, setSelected] = useState<ScreenId[]>(() =>
+    initialSelection(project, takePreselect()),
+  )
+  const [embedFonts, setEmbedFonts] = useState(true)
+  const [previews, setPreviews] = useState(false)
+  const [scale, setScale] = useState<'1' | '2' | '3'>('2')
+  const [fullPage, setFullPage] = useState(true)
+  const [dark, setDark] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const abort = useRef<AbortController | null>(null)
+
+  // Cancel a running export if the dialog goes away.
+  useEffect(() => () => abort.current?.abort(), [])
 
   const close = () => {
     abort.current?.abort()
-    setOpen(false)
+    onClose()
   }
+  const setOpen = (o: boolean) => !o && onClose()
 
-  if (!project) return null
   const hasDark = !!project.designSystem.tokens.darkColors
   const needsScreens = format !== 'project'
   const info = FORMATS.find((f) => f.value === format)!
@@ -137,7 +163,8 @@ export function ExportDialog() {
         dark: dark && hasDark,
         html: { embedFonts },
         png: { scale: Number(scale), fullPage },
-        react: { includePreviews: previews },
+        react: { includePreviews: previews, includeDesignTokens: withTokens },
+        fileNaming: defaults.fileNaming,
         signal: ac.signal,
         onProgress: (done, total, label) =>
           setBusy(total > 1 ? `${label} (${Math.min(done + 1, total)} of ${total})` : label),
@@ -205,7 +232,7 @@ export function ExportDialog() {
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={close}
       title="Export"
       size="sm"
@@ -290,6 +317,14 @@ export function ExportDialog() {
           </section>
         )}
 
+        {format === 'react' && (
+          <Checkbox
+            checked={withTokens}
+            onCheckedChange={setWithTokens}
+            label="Include design tokens"
+            description="Theme CSS and design-tokens.json, so the code keeps your colours, type and spacing."
+          />
+        )}
         {format === 'react' && (
           <Checkbox
             checked={previews}

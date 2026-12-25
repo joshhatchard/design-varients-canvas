@@ -1,6 +1,6 @@
 import type { DesignTokens } from '../types/design-system'
 import { fileSafeName, uniqueScreenNames } from './names'
-import { screenToReactFile, themeCssFile } from './react'
+import { componentName, screenToReactFile, themeCssFile } from './react'
 
 /**
  * A runnable Vite + React + Tailwind v4 project: one component per screen,
@@ -21,6 +21,14 @@ export interface StarterOptions {
   screens: StarterScreen[]
   /** Extra files to add (e.g. PNG previews under public/). */
   extra?: Record<string, string | Uint8Array>
+  /** Base file name per screen (no extension). Default: the component name (Home.tsx). */
+  fileBase?: (screenName: string) => string
+  /**
+   * Write the design system into src/index.css and design-tokens.json
+   * (default). Off: index.css only imports Tailwind, so token classes like
+   * bg-primary need a theme of your own.
+   */
+  includeDesignTokens?: boolean
 }
 
 /** Versions the starter is tested against. Kept in one place so they're easy to bump. */
@@ -39,8 +47,15 @@ export const STARTER_DEPENDENCIES = {
 
 export function buildViteStarter(o: StarterOptions): Record<string, string | Uint8Array> {
   const slug = fileSafeName(o.projectName, 'variant-export')
-  const names = uniqueScreenNames(o.screens)
-  const routes = o.screens.map((s) => ({ ...names.get(s.id)!, name: s.name }))
+  const files_ = uniqueScreenNames(o.screens, o.fileBase ?? componentName)
+  const paths = uniqueScreenNames(o.screens)
+  const routes: Route[] = o.screens.map((s) => ({
+    file: files_.get(s.id)!.slug,
+    path: paths.get(s.id)!.slug,
+    component: files_.get(s.id)!.component,
+    name: s.name,
+  }))
+  const withTokens = o.includeDesignTokens !== false
 
   const files: Record<string, string | Uint8Array> = {
     'package.json': `${JSON.stringify(
@@ -111,30 +126,39 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 `,
-    'src/index.css': themeCssFile(o.tokens),
+    'src/index.css': withTokens
+      ? themeCssFile(o.tokens)
+      : "@import 'tailwindcss';\n\n/* Add your @theme here: screens use classes like bg-primary and text-muted-foreground. */\n",
     'src/App.tsx': appFile(routes),
-    'design-tokens.json': `${JSON.stringify(o.tokens, null, 2)}\n`,
-    'README.md': readme(o.projectName, routes),
+    ...(withTokens ? { 'design-tokens.json': `${JSON.stringify(o.tokens, null, 2)}\n` } : {}),
+    'README.md': readme(o.projectName, routes, withTokens),
     '.gitignore': 'node_modules\ndist\n.DS_Store\n',
     ...o.extra,
   }
-  for (const s of o.screens) {
-    const n = names.get(s.id)!
-    files[`src/screens/${n.component}.tsx`] = screenToReactFile(s.name, s.html, n.component)
-  }
+  o.screens.forEach((s, i) => {
+    const r = routes[i]!
+    files[`src/screens/${r.file}.tsx`] = screenToReactFile(s.name, s.html, r.component)
+  })
   return files
 }
 
-function appFile(routes: { slug: string; component: string; name: string }[]): string {
+interface Route {
+  file: string
+  path: string
+  component: string
+  name: string
+}
+
+function appFile(routes: Route[]): string {
   if (routes.length === 0)
     return `export default function App() {
   return <main className="p-8 font-sans">No screens were exported.</main>
 }
 `
-  const imports = routes.map((r) => `import ${r.component} from './screens/${r.component}'`)
+  const imports = routes.map((r) => `import ${r.component} from './screens/${r.file}'`)
   const table = routes.map(
     (r) =>
-      `  { path: ${JSON.stringify(r.slug)}, name: ${JSON.stringify(r.name)}, Component: ${r.component} },`,
+      `  { path: ${JSON.stringify(r.path)}, name: ${JSON.stringify(r.name)}, Component: ${r.component} },`,
   )
   return `import { useEffect, useState } from 'react'
 ${imports.join('\n')}
@@ -189,12 +213,16 @@ function ScreenSwitcher({ current }: { current: string }) {
 `
 }
 
-function readme(projectName: string, routes: { slug: string; component: string; name: string }[]) {
+function readme(projectName: string, routes: Route[], withTokens: boolean) {
   const list = routes.length
-    ? routes
-        .map((r) => `- ${r.name}: \`src/screens/${r.component}.tsx\`, at \`#/${r.slug}\``)
-        .join('\n')
+    ? routes.map((r) => `- ${r.name}: \`src/screens/${r.file}.tsx\`, at \`#/${r.path}\``).join('\n')
     : '- (none)'
+  const tokensLines = withTokens
+    ? [
+        '- `src/index.css`: your design system as a Tailwind `@theme` (colours, fonts, type scale, radius, spacing, shadows, component classes). Change a token here and every screen follows.',
+        '- `design-tokens.json`: the same tokens as JSON, for other tools.',
+      ].join('\n')
+    : '- `src/index.css`: imports Tailwind. The design tokens were left out of this export, so add your own `@theme` for classes like bg-primary.'
   return `# ${projectName}
 
 Exported from Variant as a Vite + React + Tailwind CSS v4 project.
@@ -210,8 +238,7 @@ Then open the URL Vite prints. \`npm run build\` makes a production build in \`d
 
 ## What's inside
 
-- \`src/index.css\`: your design system as a Tailwind \`@theme\` (colours, fonts, type scale, radius, spacing, shadows). Change a token here and every screen follows.
-- \`design-tokens.json\`: the same tokens as JSON, for other tools.
+${tokensLines}
 - \`src/screens/\`: one component per screen:
 ${list}
 - \`src/App.tsx\`: a tiny hash router and, in dev only, a screen switcher in the corner.

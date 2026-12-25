@@ -99,6 +99,33 @@ describe('buildViteStarter', () => {
     expect(app).toContain('path: "pricing-page"')
     expect(files['README.md']).toContain('#/pricing-page')
   })
+  it('follows the file naming setting and keeps URLs kebab-case', () => {
+    const kebab = buildViteStarter({
+      projectName: 'x',
+      tokens: DEFAULT_TOKENS,
+      screens: [
+        { id: 'a', name: 'Pricing page', html },
+        { id: 'b', name: 'Pricing page', html },
+      ],
+      fileBase: (n) => fileSafeName(n),
+    })
+    expect(kebab['src/screens/pricing-page.tsx']).toContain('function PricingPage()')
+    expect(kebab['src/screens/pricing-page-2.tsx']).toContain('function PricingPage2()')
+    expect(kebab['src/App.tsx']).toContain("import PricingPage2 from './screens/pricing-page-2'")
+    expect(kebab['src/App.tsx']).toContain('path: "pricing-page-2"')
+  })
+  it('can leave the design tokens out', () => {
+    const bare = buildViteStarter({
+      projectName: 'x',
+      tokens: DEFAULT_TOKENS,
+      screens: [{ id: 'a', name: 'Home', html }],
+      includeDesignTokens: false,
+    })
+    expect(bare['design-tokens.json']).toBeUndefined()
+    expect(bare['src/index.css']).toContain("@import 'tailwindcss'")
+    expect(bare['src/index.css']).not.toContain('--color-primary')
+    expect(bare['README.md']).toContain('left out of this export')
+  })
   it('handles a project with no screens', () => {
     const empty = buildViteStarter({ projectName: 'x', tokens: DEFAULT_TOKENS, screens: [] })
     expect(empty['src/App.tsx']).toContain('No screens were exported')
