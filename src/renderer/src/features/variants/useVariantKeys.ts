@@ -44,6 +44,8 @@ export function useVariantKeys(): void {
     }
     const h = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return
+      // The mix dialog handles its own keys (and keeps them from the app).
+      if (useVariantUI.getState().mix) return
       const project = useProject.getState().project
       const compare = useVariantUI.getState().compare
 

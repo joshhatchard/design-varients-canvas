@@ -66,3 +66,13 @@ export function pickFromCompare(variantId: VariantId) {
 export function pickableColumns(screen: Screen, variantIds: VariantId[]): VariantId[] {
   return variantIds.filter((id) => id !== screen.currentVariantId)
 }
+
+/** Open the mix dialog for a group's ready options (needs at least two). */
+export function mixGroup(screen: Screen, group: VariantGroup) {
+  const ids = groupVariants(screen, group)
+    .filter((v) => v.status === 'ready')
+    .map((v) => v.id)
+  if (ids.length < 2) return false
+  useVariantUI.getState().openMix({ screenId: screen.id, groupId: group.id, variantIds: ids })
+  return true
+}

@@ -21,6 +21,7 @@ import type {
   VariantScope,
   VariantSource,
 } from '@shared/types'
+import { listSections, mixSections } from '../features/variants/mix'
 import { runAI } from './ai-runner'
 import { currentVariant, useProject } from './project-store'
 import { useSettings } from './settings-store'
@@ -556,6 +557,67 @@ export function keepAllAsPages(screenId: ScreenId, groupId: VariantGroupId): Scr
   })
   if (ids.length) store.setGroupStatus(screenId, groupId, 'resolved')
   return ids
+}
+
+/** One section picked for a mix: section `index` of variant `variantId`. */
+export interface MixPick {
+  variantId: VariantId
+  index: number
+}
+
+/**
+ * "Mix": a new version of the screen built from sections of several versions
+ * (hero from A, pricing from B…). The first pick's version is the base, so its
+ * page-level styling stays. The mix becomes the current version; the group it
+ * came from, if any, closes as resolved. With `smooth`, the AI then evens out
+ * spacing and styling between the borrowed sections (one direct edit).
+ */
+export async function mixVariants(
+  screenId: ScreenId,
+  picks: MixPick[],
+  opts: GenerationOptions & {
+    groupId?: VariantGroupId
+    smooth?: boolean
+    /** Names for the label, e.g. { var_a: 'A' }. */
+    letters?: Partial<Record<VariantId, string>>
+  } = {},
+): Promise<VariantId | null> {
+  const screen = findScreen(screenId)
+  if (!screen || !picks.length) return null
+  const versions = new Map(screen.variants.map((v) => [v.id, v]))
+  const parts: string[] = []
+  const used: string[] = []
+  for (const p of picks) {
+    const v = versions.get(p.variantId)
+    const section = v?.status === 'ready' ? listSections(v.html)[p.index] : undefined
+    if (!section) return null
+    parts.push(section.html)
+    used.push(`${section.name} from ${opts.letters?.[p.variantId] ?? v!.label}`)
+  }
+  const base = versions.get(picks[0]!.variantId)!
+  const sources = [
+    ...new Set(picks.map((p) => opts.letters?.[p.variantId] ?? versions.get(p.variantId)!.label)),
+  ]
+  const store = useProject.getState()
+  const id = store.commitVariant(screenId, {
+    label: `Mix of ${sources.join(' + ')}`,
+    html: mixSections(base.html, parts),
+    rationale: used.join(', '),
+    source: { kind: 'manual', parentVariantId: base.id },
+  })
+  if (opts.groupId) {
+    const g = findGroup(findScreen(screenId), opts.groupId)
+    if (g && g.status !== 'resolved') store.setGroupStatus(screenId, opts.groupId, 'resolved')
+  }
+  if (opts.smooth) {
+    await editScreen(
+      screenId,
+      'These sections were combined from different designs. Make them feel like one page: consistent spacing, heading sizes, corner radii and colour use. Keep every section, its content and its order.',
+      opts,
+    )
+    return currentVariant(findScreen(screenId))?.id ?? id
+  }
+  return id
 }
 
 /** Direct edit of the current variant (no choice): becomes a new current variant. */

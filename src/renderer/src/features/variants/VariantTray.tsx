@@ -1,4 +1,5 @@
 import {
+  Blend,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -18,7 +19,7 @@ import { emit } from '../../lib/event-bus'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { dismissGroup, moreLikeThis, regenerateGroup } from '../../state/generation'
-import { compareGroup, pickOption } from './actions'
+import { compareGroup, mixGroup, pickOption } from './actions'
 import { activeGroupFor, cycleSlot, elementName, groupVariants, variantLetter } from './model'
 import { LetterChip } from './parts'
 import { ScaledFrame } from './ScaledFrame'
@@ -183,6 +184,17 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
         >
           <Columns2 className="h-3.5 w-3.5" /> Compare
         </Button>
+        {group.scope.kind === 'screen' &&
+          options.filter((v) => v.status === 'ready').length > 1 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              title="Build a page from sections of these options"
+              onClick={() => mixGroup(screen, group)}
+            >
+              <Blend className="h-3.5 w-3.5" /> Mix
+            </Button>
+          )}
         <span className="ml-auto flex items-center gap-1">
           {shown?.status === 'ready' && (
             <>

@@ -1,4 +1,4 @@
-import { Check, Columns2, Copy, Monitor, Smartphone, Sparkles, X } from 'lucide-react'
+import { Blend, Check, Columns2, Copy, Monitor, Smartphone, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DEVICE_SIZES } from '@shared/types'
@@ -9,7 +9,7 @@ import { SegmentedControl } from '../../components/ui/segmented'
 import { cn } from '../../lib/utils'
 import { useProject } from '../../state/project-store'
 import { keepAllAsPages, moreLikeThis } from '../../state/generation'
-import { pickableColumns, pickFromCompare } from './actions'
+import { mixGroup, pickableColumns, pickFromCompare } from './actions'
 import { describeDifferences } from './differences'
 import { variantLetter } from './model'
 import { LetterChip } from './parts'
@@ -106,6 +106,16 @@ export function CompareView() {
           />
         </div>
         <div className="ml-auto flex items-center gap-2">
+          {group?.scope.kind === 'screen' && (
+            <Button
+              size="sm"
+              variant="ghost"
+              title="Build a page from sections of these options"
+              onClick={() => mixGroup(screen, group)}
+            >
+              <Blend className="h-3.5 w-3.5" /> Mix
+            </Button>
+          )}
           {group?.scope.kind === 'screen' && (
             <Button
               size="sm"

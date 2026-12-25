@@ -7,6 +7,7 @@ import type {
   VariantId,
 } from '@shared/types'
 import {
+  Blend,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +24,7 @@ import { dismissGroup, moreLikeThis, regenerateGroup, retryVariant } from '../..
 import { ScreenFrame } from '../screens/ScreenFrame'
 import type { FrameToApp } from '../screens/protocol'
 import { groupFramePositions } from '../canvas/layout'
-import { compareGroup, pickOption } from './actions'
+import { compareGroup, mixGroup, pickOption } from './actions'
 import { forwardFrameKey } from './forwardKey'
 import { elementCardPositions } from './layout'
 import { cycleSlot, elementName, groupVariants, variantLetter } from './model'
@@ -513,6 +514,15 @@ function GroupActions({
   const icon = { width: fs(12), height: fs(12) }
   return (
     <span className="flex items-center" style={{ gap: fs(2), marginLeft: fs(6) }}>
+      {group.scope.kind === 'screen' && (
+        <CanvasButton
+          fs={fs}
+          title="Mix: build a page from sections of these options"
+          onClick={() => mixGroup(screen, group)}
+        >
+          <Blend style={icon} />
+        </CanvasButton>
+      )}
       {!noCompare && (
         <CanvasButton
           fs={fs}

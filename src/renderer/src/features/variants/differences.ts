@@ -18,8 +18,8 @@ const classes = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/)
 const has = (el: Element, re: RegExp) =>
   [el, ...Array.from(el.querySelectorAll('*'))].some((x) => classes(x).some((c) => re.test(c)))
 
-/** Top-level blocks of a screen, unwrapping plain single-child wrapper divs. */
-export function contentBlocks(root: Element): Element[] {
+/** The element whose children are a screen's sections: the root, minus plain single-child wrapper divs. */
+export function blockContainer(root: Element): Element {
   let el = root
   while (
     el.children.length === 1 &&
@@ -27,7 +27,12 @@ export function contentBlocks(root: Element): Element[] {
     el.firstElementChild!.children.length > 0
   )
     el = el.firstElementChild!
-  return Array.from(el.children)
+  return el
+}
+
+/** Top-level blocks (sections) of a screen. */
+export function contentBlocks(root: Element): Element[] {
+  return Array.from(blockContainer(root).children)
 }
 
 function layoutOf(el: Element): string | null {

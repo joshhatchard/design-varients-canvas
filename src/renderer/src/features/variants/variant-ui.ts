@@ -18,20 +18,33 @@ export interface CompareState {
   device?: 'desktop' | 'mobile'
 }
 
+/** The mix dialog: build a page from sections of these versions. */
+export interface MixState {
+  screenId: ScreenId
+  /** Versions to take sections from, in the order shown (A, B, C…). */
+  variantIds: VariantId[]
+  /** Set when mixing an open group's options, so the group closes after. */
+  groupId?: VariantGroupId
+}
+
 interface VariantUIState {
   /** groupId → flip slot (0 = original, 1..N = option). Missing = default slot. */
   slots: Record<VariantGroupId, number>
   compare: CompareState | null
+  mix: MixState | null
   setSlot(groupId: VariantGroupId, slot: number): void
   clearSlot(groupId: VariantGroupId): void
   openCompare(c: CompareState): void
   updateCompare(patch: Partial<CompareState>): void
   closeCompare(): void
+  openMix(m: MixState): void
+  closeMix(): void
 }
 
 export const useVariantUI = create<VariantUIState>()((set) => ({
   slots: {},
   compare: null,
+  mix: null,
   setSlot: (groupId, slot) => set((s) => ({ slots: { ...s.slots, [groupId]: slot } })),
   clearSlot: (groupId) =>
     set((s) => {
@@ -42,4 +55,6 @@ export const useVariantUI = create<VariantUIState>()((set) => ({
   openCompare: (compare) => set({ compare }),
   updateCompare: (patch) => set((s) => (s.compare ? { compare: { ...s.compare, ...patch } } : s)),
   closeCompare: () => set({ compare: null }),
+  openMix: (mix) => set({ mix, compare: null }),
+  closeMix: () => set({ mix: null }),
 }))
