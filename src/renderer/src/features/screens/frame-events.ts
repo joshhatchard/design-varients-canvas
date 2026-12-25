@@ -10,20 +10,34 @@ export function replayContextMenu(
   iframe: HTMLIFrameElement,
   m: Extract<FrameToApp, { type: 'contextmenu' }>,
 ): void {
-  const r = iframe.getBoundingClientRect()
-  const scale = iframe.offsetWidth ? r.width / iframe.offsetWidth : 1
+  const p = toAppPoint(iframe, m.clientX, m.clientY)
   iframe.dispatchEvent(
     new MouseEvent('contextmenu', {
       bubbles: true,
       cancelable: true,
       button: 2,
       buttons: 2,
-      clientX: r.left + m.clientX * scale,
-      clientY: r.top + m.clientY * scale,
+      clientX: p.x,
+      clientY: p.y,
       shiftKey: m.shiftKey,
       metaKey: m.metaKey,
       ctrlKey: m.ctrlKey,
       altKey: m.altKey,
     }),
   )
+}
+
+/**
+ * A point in the frame's own viewport (CSS px, before canvas zoom) as app
+ * client coordinates: the iframe's on-screen corner plus the point scaled by
+ * however much the canvas (or a thumbnail) scales the iframe.
+ */
+export function toAppPoint(
+  iframe: HTMLIFrameElement,
+  x: number,
+  y: number,
+): { x: number; y: number } {
+  const r = iframe.getBoundingClientRect()
+  const scale = iframe.offsetWidth ? r.width / iframe.offsetWidth : 1
+  return { x: r.left + x * scale, y: r.top + y * scale }
 }

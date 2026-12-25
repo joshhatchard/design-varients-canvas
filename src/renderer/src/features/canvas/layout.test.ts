@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Screen, VariantGroup } from '@shared/types'
-import { GROUP_GAP, groupFramePositions, rowGap, VARIANT_GAP } from './layout'
+import { GROUP_GAP, groupFramePositions, LABEL_ROOM, labelUnit, VARIANT_GAP } from './layout'
 
 const screen = { frame: { x: 10, y: 20, width: 1440, height: 1024 } } as Screen
 const group = { variantIds: ['var_a', 'var_b'] } as unknown as VariantGroup
@@ -22,8 +22,11 @@ describe('variant row layout', () => {
     expect(b!.height).toBe(1024)
   })
 
-  it('widens the gap when zoomed out so labels clear the page above', () => {
-    expect(rowGap(1)).toBe(GROUP_GAP)
-    expect(rowGap(0.18)).toBeGreaterThan(58 / 0.18)
+  it('never moves with zoom; labels shrink instead when zoomed far out', () => {
+    expect(labelUnit(1)).toBe(1)
+    expect(labelUnit(0.5)).toBe(2)
+    // At any zoom the labels' room fits in the gap under the page.
+    for (const z of [1, 0.5, 0.3, 0.18, 0.05])
+      expect(LABEL_ROOM * labelUnit(z)).toBeLessThanOrEqual(GROUP_GAP)
   })
 })

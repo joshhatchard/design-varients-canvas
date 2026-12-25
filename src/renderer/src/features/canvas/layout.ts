@@ -1,7 +1,7 @@
 import type { Screen, VariantGroup, VariantId } from '@shared/types'
 
 /** Where an open variant group's frames sit: a row under the screen. */
-export const GROUP_GAP = 120
+export const GROUP_GAP = 160
 export const VARIANT_GAP = 80
 
 export function openGroup(screen: Screen): VariantGroup | undefined {
@@ -11,14 +11,17 @@ export function openGroup(screen: Screen): VariantGroup | undefined {
 }
 
 /**
- * Room the row's labels need above it, in screen px: the group header and each
- * option's name sit above the cards at a fixed on-screen size, so when zoomed
- * out the gap (in canvas units) grows to keep them clear of the page above.
+ * Room the row's labels need above it, in screen px (the group header and each
+ * option's name sit above the cards). The layout never moves with zoom, so the
+ * pointer stays on the same spot while zooming; below LABEL_MIN_ZOOM the labels
+ * shrink with the canvas instead, so they never draw over the page above.
  */
 export const LABEL_ROOM = 72
+export const LABEL_MIN_ZOOM = LABEL_ROOM / GROUP_GAP
 
-export function rowGap(zoom = 1): number {
-  return Math.max(GROUP_GAP, LABEL_ROOM / Math.max(zoom, 0.01))
+/** Canvas units per screen px for labels in the gap (like 1/zoom, capped). */
+export function labelUnit(zoom: number): number {
+  return 1 / Math.max(zoom, LABEL_MIN_ZOOM)
 }
 
 export interface GroupLayoutOptions {
@@ -26,7 +29,6 @@ export interface GroupLayoutOptions {
   screenHeight?: number
   /** Each option's height on the canvas. Default: frame height. */
   heightOf?: (variantId: VariantId) => number
-  zoom?: number
 }
 
 export function groupFramePositions(
@@ -34,7 +36,7 @@ export function groupFramePositions(
   group: VariantGroup,
   opts: GroupLayoutOptions = {},
 ) {
-  const top = screen.frame.y + (opts.screenHeight ?? screen.frame.height) + rowGap(opts.zoom)
+  const top = screen.frame.y + (opts.screenHeight ?? screen.frame.height) + GROUP_GAP
   return group.variantIds.map((id, i) => ({
     variantId: id,
     x: screen.frame.x + i * (screen.frame.width + VARIANT_GAP),

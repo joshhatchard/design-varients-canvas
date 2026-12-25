@@ -39,6 +39,7 @@ const { useVariantUI } = await import('./variant-ui')
 const { VariantsLayer } = await import('./VariantsLayer')
 const { VariantGroupNodes } = await import('./VariantGroupNodes')
 const heightsStore = await import('../screens/frame-heights')
+const { GROUP_GAP } = await import('../canvas/layout')
 const { InspectPanel } = await import('./InspectPanel')
 const generation = await import('../../state/generation')
 
@@ -479,14 +480,14 @@ describe('pages longer than the viewport', () => {
     const group = s.variantGroups.find((g) => g.id === groupId)!
     const view = render(<VariantGroupNodes screen={s} group={group} zoom={1} onWheel={() => {}} />)
     const cardTop = () => parseFloat(rtl.getAllByTestId('variant-card')[0]!.style.top)
-    expect(cardTop()).toBe(y + height + 120)
+    expect(cardTop()).toBe(y + height + GROUP_GAP)
 
     // The current page and option A report pages taller than the device.
     act(() => {
       heightsStore.setContentHeight(heightsStore.contentKey(baseId, width), height + 900)
       heightsStore.setContentHeight(heightsStore.contentKey(variantIds[0]!, width), height + 1500)
     })
-    expect(cardTop()).toBe(y + height + 900 + 120)
+    expect(cardTop()).toBe(y + height + 900 + GROUP_GAP)
     const cards = rtl.getAllByTestId('variant-card')
     expect(cards[0]!.querySelector('[data-testid="frame"]')!.getAttribute('data-height')).toBe(
       String(height + 1500),
@@ -501,17 +502,18 @@ describe('pages longer than the viewport', () => {
     view.unmount()
   })
 
-  it('leaves room for the labels when zoomed far out', () => {
+  it('keeps the row in place and the labels clear of the page at any zoom', () => {
     const { screenId, groupId } = setup('screen')
     const s = scr(screenId)
     const group = s.variantGroups.find((g) => g.id === groupId)!
-    render(<VariantGroupNodes screen={s} group={group} zoom={0.18} onWheel={() => {}} />)
-    const card = rtl.getAllByTestId('variant-card')[0]!
-    const header = rtl.getByTestId('variant-strip-header')
     const bottom = s.frame.y + s.frame.height
-    // Header (58px above the cards on screen) still sits below the page.
-    expect(parseFloat(header.style.top)).toBeGreaterThan(bottom)
-    expect(parseFloat(card.style.top) - 28 / 0.18).toBeGreaterThan(bottom)
+    const view = render(<VariantGroupNodes screen={s} group={group} zoom={1} onWheel={() => {}} />)
+    const top1 = rtl.getAllByTestId('variant-card')[0]!.style.top
+    view.rerender(<VariantGroupNodes screen={s} group={group} zoom={0.18} onWheel={() => {}} />)
+    // Zooming doesn't move the options, so the pointer stays on the same spot.
+    expect(rtl.getAllByTestId('variant-card')[0]!.style.top).toBe(top1)
+    // The header still sits below the page.
+    expect(parseFloat(rtl.getByTestId('variant-strip-header').style.top)).toBeGreaterThan(bottom)
     // The flip hint is dropped when the frame is narrow on screen.
     expect(rtl.getByTestId('flip-bar').textContent).not.toContain('to flip')
   })

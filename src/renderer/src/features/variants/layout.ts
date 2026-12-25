@@ -42,9 +42,8 @@ export function elementCardPositions(
 }
 
 /** Page options in a row under the screen, each as tall as its page (frame-heights.ts). */
-export function pageCardPositions(screen: Screen, group: VariantGroup, zoom = 1): OptionRect[] {
+export function pageCardPositions(screen: Screen, group: VariantGroup): OptionRect[] {
   return groupFramePositions(screen, group, {
-    zoom,
     screenHeight: screenDisplayHeight(screen),
     heightOf: (id) => variantDisplayHeight(id, screen.frame.width, screen.frame.height),
   })
