@@ -67,7 +67,7 @@ const MEDIA_ATTRS = new Set(['src', 'poster', 'background', 'lowsrc', 'dynsrc'])
 
 const SAFE_DATA_IMAGE = /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)[;,]/i
 const UNSAFE_STYLE =
-  /expression\s*\(|javascript\s*:|vbscript\s*:|@import|behavior\s*:|-moz-binding/i
+  /expression\s*\(|javascript\s*:|vbscript\s*:|@import|(?<![\w-])behavior\s*:|-moz-binding/i
 
 /** Strip control characters and whitespace that browsers ignore inside URLs. */
 function cleanUrl(value: string): string {

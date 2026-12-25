@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { Screen } from '@shared/types'
 import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
@@ -6,7 +7,8 @@ import { ScreenFrame } from '../screens/ScreenFrame'
 import type { FrameToApp } from '../screens/protocol'
 import { useScreenDrag } from './useScreenDrag'
 import { toggleId } from './geometry'
-import { replayFrameKey } from './frame-keys'
+import { useCanvas } from './canvas-store'
+import { forwardFrameKey } from '../variants/forwardKey'
 import { ScreenDeviceToggle } from '../screens/DeviceToggle'
 
 /**
@@ -42,6 +44,19 @@ export function ScreenNode({
   const selectScreens = useUI((s) => s.selectScreens)
   const selectElement = useUI((s) => s.selectElement)
   const variant = currentVariant(screen)
+  const updateScreen = useProject((s) => s.updateScreen)
+  const renaming = useCanvas((s) => s.renamingScreenId === screen.id)
+  const openMenu = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const ids = useUI.getState().selectedScreenIds
+    if (!ids.includes(screen.id)) selectScreens([screen.id])
+    useCanvas.getState().openContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      target: { kind: 'screen', screenId: screen.id },
+    })
+  }
   const drag = useScreenDrag(screen.id, zoom)
 
   const onFrameMessage = (m: FrameToApp) => {
@@ -51,7 +66,8 @@ export function ScreenNode({
       else if (m.shift) selectScreens(toggleId(useUI.getState().selectedScreenIds, screen.id))
       else selectScreens([screen.id])
     }
-    if (m.type === 'keydown') replayFrameKey(m)
+    // Space is held back: the frame sends no keyup, so hand mode would stick.
+    if (m.type === 'keydown' && m.code !== 'Space' && m.key !== ' ') forwardFrameKey(m)
     if (m.type === 'wheel')
       onWheel(m.deltaX, m.deltaY, m.ctrlKey || m.metaKey, m.clientX, m.clientY)
   }
@@ -61,25 +77,52 @@ export function ScreenNode({
       className="absolute"
       style={{ left: screen.frame.x, top: screen.frame.y, width: screen.frame.width }}
     >
-      <div
-        className={cn(
-          'absolute -top-6 left-0 cursor-default select-none truncate text-ui',
-          selected ? 'text-brand' : 'text-ink-2',
-        )}
-        style={{ fontSize: 11 / zoom, top: -22 / zoom, maxWidth: screen.frame.width - 56 / zoom }}
-        onPointerDown={drag.onPointerDown}
-        onPointerMove={drag.onPointerMove}
-        onPointerUp={drag.onPointerUp}
-        onPointerCancel={drag.onPointerUp}
-      >
-        {screen.name}
-      </div>
+      {renaming ? (
+        <LabelRename
+          name={screen.name}
+          zoom={zoom}
+          width={screen.frame.width - 56 / zoom}
+          onDone={(name) => {
+            useCanvas.getState().setRenaming(null)
+            if (name && name !== screen.name) updateScreen(screen.id, { name })
+          }}
+        />
+      ) : (
+        <div
+          data-testid={`screen-label-${screen.id}`}
+          className={cn(
+            'absolute left-0 cursor-default select-none truncate',
+            // Spec: selected frame gets an accent chip with white 11px text.
+            selected ? 'rounded-xs bg-select text-brand-ink' : 'text-ink-2',
+          )}
+          style={{
+            fontSize: 11 / zoom,
+            lineHeight: `${16 / zoom}px`,
+            padding: selected ? `0 ${4 / zoom}px` : 0,
+            top: -20 / zoom,
+            maxWidth: screen.frame.width - 56 / zoom,
+          }}
+          onPointerDown={drag.onPointerDown}
+          onPointerMove={drag.onPointerMove}
+          onPointerUp={drag.onPointerUp}
+          onPointerCancel={drag.onPointerUp}
+          onDoubleClick={() => useCanvas.getState().setRenaming(screen.id)}
+          onContextMenu={openMenu}
+        >
+          {screen.name}
+        </div>
+      )}
       <div className="absolute right-0" style={{ top: -26 / zoom }}>
         <ScreenDeviceToggle screen={screen} zoom={zoom} />
       </div>
       <div
-        className={cn('relative bg-white shadow-lg', selected && 'outline outline-brand')}
-        style={{ height: screen.frame.height, outlineWidth: 2 / zoom }}
+        className={cn('relative bg-white', selected && 'outline outline-select')}
+        style={{
+          height: screen.frame.height,
+          outlineWidth: 1 / zoom,
+          boxShadow: 'var(--shadow-frame)',
+        }}
+        onContextMenu={openMenu}
       >
         {variant?.html && !live ? (
           <div className="h-full w-full bg-white" data-testid="screen-placeholder" />
@@ -106,5 +149,53 @@ export function ScreenNode({
         )}
       </div>
     </div>
+  )
+}
+
+/** Inline rename on the canvas label: Enter saves, Escape cancels, blur saves. */
+function LabelRename({
+  name,
+  zoom,
+  width,
+  onDone,
+}: {
+  name: string
+  zoom: number
+  width: number
+  onDone(name: string | null): void
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  const done = useRef(false)
+  useEffect(() => {
+    ref.current?.focus()
+    ref.current?.select()
+  }, [])
+  const finish = (v: string | null) => {
+    if (done.current) return
+    done.current = true
+    onDone(v)
+  }
+  return (
+    <input
+      ref={ref}
+      aria-label="Screen name"
+      defaultValue={name}
+      className="absolute left-0 rounded-xs border-select bg-panel-2 text-ink outline-none"
+      style={{
+        top: -22 / zoom,
+        fontSize: 11 / zoom,
+        height: 18 / zoom,
+        width,
+        borderWidth: 1 / zoom,
+        padding: `0 ${4 / zoom}px`,
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') finish(e.currentTarget.value.trim())
+        else if (e.key === 'Escape') finish(null)
+      }}
+      onBlur={(e) => finish(e.currentTarget.value.trim())}
+    />
   )
 }

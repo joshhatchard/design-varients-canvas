@@ -9,10 +9,10 @@ import { Input, Textarea } from '../../../components/ui/input'
 import { emit } from '../../../lib/event-bus'
 import { cn } from '../../../lib/utils'
 import {
-  applyDesignFile,
-  applyPreset,
-  applyTokens,
   importFromPastedSource,
+  importProposal,
+  presetProposal,
+  showProposal,
   importFromUrl,
   parseDesignFile,
   saveDesignMd,
@@ -20,7 +20,6 @@ import {
   saveTokensJson,
   setGuidelines,
 } from '../actions'
-import { useDsEditor } from '../editor-store'
 import { SectionTitle } from './fields'
 
 function Swatches({ tokens, className }: { tokens: DesignTokens; className?: string }) {
@@ -36,30 +35,22 @@ function Swatches({ tokens, className }: { tokens: DesignTokens; className?: str
 /* ---------------- Presets ---------------- */
 
 export function PresetsPanel() {
-  const preview = useDsEditor((s) => s.previewDraft)
-  const draft = useDsEditor((s) => s.draft)
   return (
     <div>
       <p className="mb-3 text-ui-md text-ink-2">
-        Start from a preset, then tune it. Click one to preview it on your screens.
+        Start from a preset, then tune it. Pick one to compare it with your system on a real screen
+        before applying.
       </p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
         {PRESETS.map((p) => {
-          const active = draft?.label === `${p.name} preset`
           return (
             <button
               key={p.id}
-              onClick={() =>
-                preview({
-                  label: `${p.name} preset`,
-                  tokens: p.tokens,
-                  apply: () => applyPreset(p.id),
-                })
-              }
-              className={cn(
-                'rounded-lg border bg-panel-2 p-2 text-left hover:bg-panel-hover',
-                active ? 'border-brand' : 'border-transparent',
-              )}
+              onClick={() => {
+                const proposal = presetProposal(p.id)
+                if (proposal) showProposal(proposal)
+              }}
+              className="rounded-xl border border-line bg-panel-2/40 p-2.5 text-left hover:border-brand/60 hover:bg-panel-hover"
             >
               <Swatches tokens={p.tokens} />
               <div className="mt-2 text-ui-lg font-medium text-ink">{p.name}</div>
@@ -107,7 +98,6 @@ function SiteReport({ result }: { result: SiteImportResult }) {
 }
 
 export function ImportPanel() {
-  const preview = useDsEditor((s) => s.previewDraft)
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -118,7 +108,7 @@ export function ImportPanel() {
 
   const showSite = (r: SiteImportResult, label: string) => {
     setSite(r)
-    preview({ label, tokens: r.tokens, apply: () => applyTokens(r.tokens) })
+    showProposal(importProposal(label, r.tokens, r.report.notes[0] ?? 'Read from the site'))
   }
 
   const runUrl = async () => {
@@ -143,11 +133,14 @@ export function ImportPanel() {
           ? `Read ${r.found.length} colours${r.guidelines.length ? ` and ${r.guidelines.length} guidelines` : ''}; other values kept.`
           : 'Found no tokens in that text.',
     )
-    preview({
-      label: r.name ? `Imported ${r.name}` : 'Imported file',
-      tokens: r.tokens,
-      apply: () => applyDesignFile(r),
-    })
+    showProposal(
+      importProposal(
+        r.name ? `Imported ${r.name}` : 'Imported file',
+        r.tokens,
+        r.source === 'tokens' ? 'From a token file' : 'From DESIGN.md',
+        r.guidelines,
+      ),
+    )
   }
 
   const loadFile = async (file: File | undefined) => {

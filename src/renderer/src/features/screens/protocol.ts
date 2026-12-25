@@ -94,6 +94,23 @@ export type FrameToApp =
   | {
       source: 'dv-frame'
       frameId: string
+      /**
+       * The frame's current DOM and compiled CSS, for a static stand-in when
+       * the canvas culls the frame (see snapshot.ts). Sent a moment after the
+       * html or theme settles, and on `request-snapshot`.
+       */
+      type: 'snapshot'
+      html: string
+      css: string
+      fontsUrl: string | null
+      viewportWidth: number
+      viewportHeight: number
+      scrollY: number
+      contentHeight: number
+    }
+  | {
+      source: 'dv-frame'
+      frameId: string
       type: 'wheel'
       deltaX: number
       deltaY: number
@@ -112,6 +129,8 @@ export type AppToFrame =
   | { target: 'dv-frame'; type: 'request-rect'; elementId: ElementId }
   /** Elements whose boxes the frame should keep reporting (e.g. hovered in the layers panel). */
   | { target: 'dv-frame'; type: 'track'; elementIds: ElementId[] }
+  /** Ask for a `snapshot` now. */
+  | { target: 'dv-frame'; type: 'request-snapshot' }
   /** Scroll the frame so the element is visible. `block` defaults to 'nearest' (no move if already visible), `smooth` to true. */
   | {
       target: 'dv-frame'

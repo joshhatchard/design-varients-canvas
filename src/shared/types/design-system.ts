@@ -127,6 +127,17 @@ export interface DesignGuideline {
   text: string
 }
 
+/** A saved version of the tokens, recorded each time a change is applied (for rollback). */
+export interface DesignSystemVersion {
+  id: string
+  label: string
+  source: 'initial' | 'preset' | 'variant' | 'prompt' | 'import' | 'restore' | 'manual'
+  /** Sections that differ from the version before it. */
+  sections: TokenSection[]
+  tokens: DesignTokens
+  createdAt: IsoDate
+}
+
 export interface DesignSystem {
   id: DesignSystemId
   name: string
@@ -135,6 +146,8 @@ export interface DesignSystem {
   guidelines: DesignGuideline[]
   /** Open and past variant groups for the whole system or one section. */
   variantGroups: DesignSystemVariantGroup[]
+  /** Applied versions, oldest first (design-system workstream; older projects lack it). */
+  history?: DesignSystemVersion[]
   updatedAt: IsoDate
 }
 

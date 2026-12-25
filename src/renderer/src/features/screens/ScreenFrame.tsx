@@ -7,6 +7,8 @@ import { buildSrcDoc } from './srcdoc'
 import { isFrameMessage, type AppToFrame, type ElementBox, type FrameToApp } from './protocol'
 import { ScreenOverlay } from './ScreenOverlay'
 import { replayContextMenu } from './frame-events'
+import { toSnapshot } from './snapshot'
+import { setSnapshot } from './snapshot-cache'
 import { registerFrame } from './frame-registry'
 
 export interface ScreenFrameProps {
@@ -135,6 +137,8 @@ export function ScreenFrame({
       }
       if (m.type === 'hover') setFrameHover(m.elementId)
       if (m.type === 'contextmenu' && ref.current) replayContextMenu(ref.current, m)
+      // Keep the latest static copy for when the canvas culls this frame.
+      if (m.type === 'snapshot') setSnapshot(frameId, toSnapshot(m))
       latest.current.onMessage?.(m)
     }
     window.addEventListener('message', handler)

@@ -1,4 +1,3 @@
-import type { DvBridge } from '@shared/bridge'
 import { extractStylesheetUrls, type SiteSource } from '@shared/design-system/site-import'
 import { getBridge } from '../../platform'
 
@@ -12,12 +11,6 @@ import { getBridge } from '../../platform'
 const MAX_STYLESHEETS = 6
 const MAX_BYTES = 1_500_000
 
-type NetBridge = DvBridge & {
-  net?: {
-    fetchText(url: string): Promise<{ ok: boolean; status: number; text: string; url: string }>
-  }
-}
-
 export class SiteFetchError extends Error {}
 
 export function normalizeUrl(input: string): string {
@@ -30,7 +23,7 @@ export function normalizeUrl(input: string): string {
 }
 
 async function getText(url: string): Promise<{ text: string; url: string }> {
-  const bridge = getBridge() as NetBridge
+  const bridge = getBridge()
   if (bridge.net?.fetchText) {
     const r = await bridge.net.fetchText(url)
     if (!r.ok) throw new SiteFetchError(`The site answered ${r.status}`)

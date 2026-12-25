@@ -147,6 +147,14 @@ describe('normalizeProject', () => {
     expect(p.screens[0]!.currentVariantId).toBeUndefined()
   })
 
+  it('keeps component recipes and dark colours', () => {
+    const raw = project()
+    raw.designSystem.tokens.darkColors = { background: '#000000' }
+    const p = migrateProject(raw)
+    expect(p.designSystem.tokens.darkColors?.background).toBe('#000000')
+    expect(p.designSystem.tokens.components?.buttonPrimary).toBeTruthy()
+  })
+
   it('summarises raw JSON cheaply', () => {
     expect(summarizeRaw(project())).toMatchObject({ id: 'prj_test', screenCount: 1 })
     expect(summarizeRaw({ id: 'x' })).toBeNull()

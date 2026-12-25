@@ -91,6 +91,42 @@ describe('frame runtime', () => {
   })
 })
 
+describe('frame runtime snapshots', () => {
+  it('captures the DOM and compiled CSS, not the raw theme source', () => {
+    const theme = document.createElement('style')
+    theme.id = 'dv-theme'
+    theme.type = 'text/tailwindcss'
+    theme.textContent = '@theme { --color-primary: red; }'
+    const compiled = document.createElement('style')
+    compiled.textContent = '.bg-primary{background:var(--color-primary)}'
+    document.head.append(theme, compiled)
+    try {
+      frameRuntime({ frameId, interactive: false }, morphChildren)
+      fromApp({ type: 'request-snapshot' })
+      const snap = ofType('snapshot').at(-1)!
+      expect(snap.html).toContain('data-dv-id="el_btn001"')
+      expect(snap.css).toContain('.bg-primary')
+      expect(snap.css).not.toContain('@theme')
+    } finally {
+      theme.remove()
+      compiled.remove()
+    }
+  })
+
+  it('takes a snapshot on its own once new html settles', async () => {
+    vi.useFakeTimers()
+    try {
+      frameRuntime({ frameId, interactive: false }, morphChildren)
+      fromApp({ type: 'set-html', html: '<main data-dv-id="el_main01">New</main>' })
+      expect(ofType('snapshot')).toHaveLength(0)
+      vi.advanceTimersByTime(700)
+      expect(ofType('snapshot').at(-1)!.html).toContain('New')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('frame runtime scrolling', () => {
   it('scrolls an element into view on scroll-to', () => {
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
