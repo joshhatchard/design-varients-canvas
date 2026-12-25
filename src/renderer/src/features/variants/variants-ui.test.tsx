@@ -4,12 +4,27 @@ import { normalizeScreenHtml } from '@shared/html/element-ids'
 import type { ElementId, ScreenId, VariantGroupId, VariantId } from '@shared/types'
 
 // Iframes aren't needed to test the variants UI; a plain box stands in for a screen frame.
+const frames = vi.hoisted(() => new Map<string, (m: unknown) => void>())
 vi.mock('../screens/ScreenFrame', () => ({
-  ScreenFrame: (p: { frameId: string; html: string; highlightId?: string | null }) => (
-    <div data-testid="frame" data-frame={p.frameId} data-highlight={p.highlightId ?? ''}>
-      {p.html.replace(/<[^>]+>/g, ' ')}
-    </div>
-  ),
+  ScreenFrame: (p: {
+    frameId: string
+    html: string
+    highlightId?: string | null
+    streaming?: boolean
+    onMessage?: (m: unknown) => void
+  }) => {
+    if (p.onMessage) frames.set(p.frameId, p.onMessage)
+    return (
+      <div
+        data-testid="frame"
+        data-frame={p.frameId}
+        data-highlight={p.highlightId ?? ''}
+        data-streaming={p.streaming ? 'yes' : 'no'}
+      >
+        {p.html.replace(/<[^>]+>/g, ' ')}
+      </div>
+    )
+  },
 }))
 // No AI in these tests; generation calls that would run AI are spied on.
 vi.mock('../../state/ai-runner', () => ({ runAI: vi.fn(async () => '') }))
@@ -66,6 +81,7 @@ const scr = (id: ScreenId) => useProject.getState().project!.screens.find((s) =>
 const press = (code: string, key = code) => act(() => void fireEvent.keyDown(window, { code, key }))
 
 beforeEach(() => {
+  frames.clear()
   useProject.getState().close()
   useUI.setState({ selectedScreenIds: [], selectedElement: null })
   useVariantUI.setState({ slots: {}, compare: null })
@@ -121,6 +137,38 @@ describe('keyboard', () => {
     expect(scr(screenId).frame.x).toBe(x)
   })
 
+  it('keys pressed inside a variant frame still work', () => {
+    const { screenId, groupId, variantIds } = setup()
+    const s = scr(screenId)
+    render(
+      <>
+        <VariantsLayer />
+        <VariantGroupNodes
+          screen={s}
+          group={s.variantGroups.find((g) => g.id === groupId)!}
+          zoom={1}
+          onWheel={() => {}}
+        />
+      </>,
+    )
+    const send = frames.get(`${screenId}:${groupId}:flip`)!
+    act(() =>
+      send({
+        source: 'dv-frame',
+        frameId: `${screenId}:${groupId}:flip`,
+        type: 'keydown',
+        key: '3',
+        code: 'Digit3',
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        repeat: false,
+      }),
+    )
+    expect(scr(screenId).currentVariantId).toBe(variantIds[2])
+  })
+
   it('ignores keys while typing', () => {
     const { screenId, baseId } = setup()
     render(
@@ -135,6 +183,22 @@ describe('keyboard', () => {
 })
 
 describe('flip in place and the strip', () => {
+  it('marks options that are still streaming', () => {
+    const { screenId, groupId, variantIds } = setup()
+    useProject.getState().updateVariant(screenId, variantIds[0]!, { status: 'streaming' })
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    const card = rtl.getAllByTestId('variant-card')[0]!
+    expect(card.querySelector('[data-testid="frame"]')!.getAttribute('data-streaming')).toBe('yes')
+  })
+
   it('draws the flipped option over the screen with the element outlined', () => {
     const { screenId, groupId, btn } = setup()
     const s = scr(screenId)
@@ -150,6 +214,7 @@ describe('flip in place and the strip', () => {
     expect(flip.textContent).toContain('Start 1')
     expect(flip.querySelector('[data-testid="frame"]')!.getAttribute('data-highlight')).toBe(btn)
     expect(rtl.getAllByTestId('variant-card')).toHaveLength(3)
+    expect(flip.querySelector('[data-testid="frame"]')!.getAttribute('data-streaming')).toBe('no')
     fireEvent.click(rtl.getByRole('button', { name: 'Original' }))
     expect(rtl.queryByTestId('variant-flip')).toBeNull()
   })

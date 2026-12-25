@@ -17,6 +17,7 @@ import { ScreenFrame } from '../screens/ScreenFrame'
 import type { FrameToApp } from '../screens/protocol'
 import { groupFramePositions } from '../canvas/layout'
 import { compareGroup, pickOption } from './actions'
+import { forwardFrameKey } from './forwardKey'
 import { cycleSlot, groupTitle, groupVariants, variantLetter } from './model'
 import { useFlipSlot } from './useVariantKeys'
 
@@ -51,9 +52,11 @@ export function VariantGroupNodes({
   const fs: Fs = (px) => px / zoom
   const elementId = group.scope.kind === 'element' ? group.scope.elementId : null
 
+  /** Wheel pans/zooms the canvas; keys pressed in the frame reach the app's shortcuts. */
   const wheelOnly = (m: FrameToApp) => {
     if (m.type === 'wheel')
       onWheel(m.deltaX, m.deltaY, m.ctrlKey || m.metaKey, m.clientX, m.clientY)
+    else if (m.type === 'keydown') forwardFrameKey(m)
   }
 
   return (
@@ -78,6 +81,7 @@ export function VariantGroupNodes({
             width={screen.frame.width}
             height={screen.frame.height}
             highlightId={elementId}
+            streaming={shown.status === 'streaming'}
             onMessage={wheelOnly}
           />
         </div>
@@ -230,6 +234,7 @@ function OptionBody(props: {
         width={props.width}
         height={props.height}
         highlightId={props.highlightId}
+        streaming={v.status === 'streaming'}
         onMessage={props.onMessage}
       />
     )

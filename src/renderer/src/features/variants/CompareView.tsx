@@ -111,6 +111,7 @@ export function CompareView() {
                       frameHeight={screen.frame.height}
                       width={colWidth}
                       highlightId={group?.scope.kind === 'element' ? group.scope.elementId : null}
+                      streaming={v.status === 'streaming'}
                     />
                   ) : (
                     <div className="flex h-40 items-center justify-center bg-panel-2 text-ui text-ink-3">

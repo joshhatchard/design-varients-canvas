@@ -125,6 +125,7 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
                     width={THUMB_W}
                     cropHeight={THUMB_H}
                     highlightId={elementId}
+                    streaming={v.status === 'streaming'}
                   />
                 ) : (
                   <div
