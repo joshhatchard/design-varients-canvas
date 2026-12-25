@@ -35,6 +35,8 @@ export function registerIpc(deps: {
   )
   ipcMain.handle(IPC.aiCancel, (_e, runId: string) => ai.cancel(runId))
   ipcMain.handle(IPC.aiTest, (_e, id: ProviderId) => ai.test(id))
+  ipcMain.handle(IPC.aiUsage, () => ai.usage())
+  ipcMain.handle(IPC.aiUsageClear, () => ai.clearUsage())
 
   ipcMain.handle(IPC.filesSaveAs, async (e, name: string, data: Uint8Array) => {
     const win = BrowserWindow.fromWebContents(e.sender) ?? undefined

@@ -90,6 +90,10 @@ function respond(req: AIRunRequest): string {
     )
     return `<${kind} name="Repaired" rationale="Mock repair.">${html}</${kind}>`
   }
+  if (/is a screenshot|are screenshots/.test(p)) {
+    const name = /editable screen called "([^"]+)"/.exec(p)?.[1] ?? 'Imported'
+    return `<screen name="${name}" rationale="Mock rebuild of the screenshot." device="mobile">${SAMPLE_SCREENS[2]!(name)}</screen>`
+  }
   if (p.includes('<element name=')) {
     return `<element name="Mock alternative" rationale="A mock element variant."><button class="rounded-full bg-accent px-6 py-3 font-semibold text-accent-foreground shadow-lg">Mock button ${dirIndex + 1}</button></element>`
   }

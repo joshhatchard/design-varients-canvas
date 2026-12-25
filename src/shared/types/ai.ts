@@ -30,6 +30,22 @@ export interface ProviderStatus {
   signedIn?: boolean
 }
 
+/** What a run is for; used for usage tracking and per-task tuning. */
+export type AIPurpose =
+  | 'plan'
+  | 'screen'
+  | 'screenshot'
+  | 'edit'
+  | 'element'
+  | 'element-edit'
+  | 'design-system'
+  | 'repair'
+  | 'interview'
+  | 'intent'
+  | 'chat'
+  | 'test'
+  | 'other'
+
 /** How hard the model should think. Providers map it to their own knob. */
 export type AIEffort = 'low' | 'medium' | 'high'
 
@@ -51,6 +67,8 @@ export interface AIRunRequest {
   maxTokens?: number
   /** Reasoning effort hint (planner and routing use 'low'). */
   effort?: AIEffort
+  /** What the run is for (usage tracking). */
+  purpose?: AIPurpose
   /**
    * Providers to try, in order, if `provider` fails before writing anything
    * (missing CLI, signed out, usage limit, outage). Omit to use the fallback
