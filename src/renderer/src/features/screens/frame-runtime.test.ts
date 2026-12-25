@@ -91,6 +91,42 @@ describe('frame runtime', () => {
   })
 })
 
+describe('frame runtime snapshots', () => {
+  it('captures the DOM and compiled CSS, not the raw theme source', () => {
+    const theme = document.createElement('style')
+    theme.id = 'dv-theme'
+    theme.type = 'text/tailwindcss'
+    theme.textContent = '@theme { --color-primary: red; }'
+    const compiled = document.createElement('style')
+    compiled.textContent = '.bg-primary{background:var(--color-primary)}'
+    document.head.append(theme, compiled)
+    try {
+      frameRuntime({ frameId, interactive: false }, morphChildren)
+      fromApp({ type: 'request-snapshot' })
+      const snap = ofType('snapshot').at(-1)!
+      expect(snap.html).toContain('data-dv-id="el_btn001"')
+      expect(snap.css).toContain('.bg-primary')
+      expect(snap.css).not.toContain('@theme')
+    } finally {
+      theme.remove()
+      compiled.remove()
+    }
+  })
+
+  it('takes a snapshot on its own once new html settles', async () => {
+    vi.useFakeTimers()
+    try {
+      frameRuntime({ frameId, interactive: false }, morphChildren)
+      fromApp({ type: 'set-html', html: '<main data-dv-id="el_main01">New</main>' })
+      expect(ofType('snapshot')).toHaveLength(0)
+      vi.advanceTimersByTime(700)
+      expect(ofType('snapshot').at(-1)!.html).toContain('New')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('frame runtime scrolling', () => {
   it('scrolls an element into view on scroll-to', () => {
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
@@ -103,5 +139,32 @@ describe('frame runtime scrolling', () => {
     const before = spy.mock.calls.length
     fromApp({ type: 'scroll-to', elementId: 'el_nothere' })
     expect(spy.mock.calls.length).toBe(before)
+  })
+})
+
+describe('frame runtime right-click', () => {
+  it('posts contextmenu with the element in select mode and blocks the browser menu', () => {
+    frameRuntime({ frameId, interactive: false }, morphChildren)
+    const ev = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 12,
+      clientY: 34,
+    })
+    document.querySelector('button')!.dispatchEvent(ev)
+    expect(ev.defaultPrevented).toBe(true)
+    expect(ofType('contextmenu').at(-1)).toMatchObject({
+      elementId: 'el_btn001',
+      clientX: 12,
+      clientY: 34,
+    })
+  })
+
+  it('leaves right-clicks to the page in prototype mode', () => {
+    frameRuntime({ frameId, interactive: true }, morphChildren)
+    document
+      .querySelector('button')!
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    expect(ofType('contextmenu')).toHaveLength(0)
   })
 })

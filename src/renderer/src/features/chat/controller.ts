@@ -1,12 +1,10 @@
-import { editElement, type ChatIntent } from '@shared/ai/engine'
+import type { ChatIntent } from '@shared/ai/engine'
 import { describeElement } from '@shared/html/element-ids'
 import type {
-  AIImageInput,
   ChatAttachment,
   ChatContext,
   ChatMessage,
   ChatMessageId,
-  ElementId,
   PageBrief,
   ScreenId,
   TokenSection,
@@ -16,6 +14,7 @@ import { emit } from '../../lib/event-bus'
 import { runAI } from '../../state/ai-runner'
 import {
   cancelGroup,
+  editElement,
   editScreen,
   generateDesignSystemVariants,
   generateElementVariants,
@@ -327,6 +326,8 @@ function actionPreface(a: ChatIntent): string {
 
 /** Run an action (from the AI or a slash command). */
 async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Promise<void> {
+  const images = attachments.map(toImageInput).filter((x) => !!x)
+  const opts = (signal: AbortSignal) => ({ signal, images: images.length ? images : undefined })
   switch (a.kind) {
     case 'add-screen':
       return startPage(a.name, a.request || a.name, attachments)
@@ -340,8 +341,8 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
         `Making ${variantCount()} variants of **${screen.name}**.`,
         [`Designing ${variantCount()} variants`],
         screen.id,
-        (msgId) =>
-          generateScreenVariants(screen.id, a.request).then(
+        (msgId, signal) =>
+          generateScreenVariants(screen.id, a.request, opts(signal)).then(
             finishGroup(msgId, screen.id, screen.name),
           ),
       )
@@ -352,12 +353,20 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
         say('Select an element on the canvas first, then ask again.')
         return
       }
-      const images = attachments.map(toImageInput).filter((x) => !!x)
+      const screenName = project().screens.find((x) => x.id === sel.screenId)?.name
       return runGeneration(
         'Changing that element.',
         ['Editing the element'],
         sel.screenId,
-        (msgId) => editSelectedElement(sel.screenId, sel.elementId, a.request, images, msgId),
+        async (msgId, signal) => {
+          const id = await editElement(sel.screenId, sel.elementId, a.request, opts(signal))
+          if (signal.aborted) return
+          update(msgId, {
+            content: id
+              ? `Updated that element on **${screenName ?? 'the screen'}**.`
+              : 'I couldn’t find that element any more. Select it again and retry.',
+          })
+        },
       )
     }
     case 'element-variants': {
@@ -370,8 +379,8 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
         `Making ${variantCount()} options for that element.`,
         [`Designing ${variantCount()} options`],
         sel.screenId,
-        (msgId) =>
-          generateElementVariants(sel.screenId, sel.elementId, a.request).then((g) =>
+        (msgId, signal) =>
+          generateElementVariants(sel.screenId, sel.elementId, a.request, opts(signal)).then((g) =>
             g ? finishGroup(msgId, sel.screenId, 'that element')(g) : undefined,
           ),
       )
@@ -386,8 +395,8 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
         `Updating **${screen.name}**.`,
         ['Editing the screen'],
         screen.id,
-        async (msgId) => {
-          await editScreen(screen.id, a.request)
+        async (msgId, signal) => {
+          await editScreen(screen.id, a.request, opts(signal))
           update(msgId, { content: `Updated **${screen.name}**.` })
         },
       )
@@ -398,10 +407,11 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
         `Exploring ${section ? `${sectionLabel(section)} ` : 'design system '}options.`,
         [`Designing ${variantCount()} options`],
         undefined,
-        async (msgId) => {
+        async (msgId, signal) => {
           const groupId = await generateDesignSystemVariants(
             a.request || 'Explore design system options for this product.',
             section,
+            opts(signal),
           )
           useUI.getState().openDesignSystem(section)
           update(msgId, {
@@ -425,44 +435,6 @@ const SECTION_LABELS: Record<TokenSection, string> = {
   components: 'component',
 }
 
-/**
- * A small direct edit of one element: no variants, the edited screen becomes
- * the current version (undoable like any commit).
- * TODO(variants workstream): move into state/generation.ts beside editScreen.
- */
-async function editSelectedElement(
-  screenId: ScreenId,
-  elementId: ElementId,
-  request: string,
-  images: AIImageInput[],
-  msgId: ChatMessageId,
-): Promise<void> {
-  const screen = project().screens.find((s) => s.id === screenId)
-  const base = currentVariant(screen)
-  if (!screen || !base) throw new Error('That screen has no design yet')
-  const signal = useChat.getState().turn?.controller.signal
-  const result = await editElement({
-    runner: runAI,
-    project: project(),
-    screenHtml: base.html,
-    elementId,
-    request,
-    signal,
-    images: images.length ? images : undefined,
-  })
-  if (signal?.aborted) return
-  useProject.getState().commitVariant(screenId, {
-    label: 'Edited',
-    html: result.html,
-    source: { kind: 'edit', prompt: request, parentVariantId: base.id },
-  })
-  update(msgId, {
-    content: result.violations.length
-      ? `Done. Heads up: ${result.violations[0]}`
-      : `Updated that element on **${screen.name}**.`,
-  })
-}
-
 function sectionLabel(s: TokenSection): string {
   return SECTION_LABELS[s] ?? s
 }
@@ -472,7 +444,7 @@ async function runGeneration(
   intro: string,
   labels: string[],
   screenId: ScreenId | undefined,
-  work: (messageId: ChatMessageId) => Promise<unknown>,
+  work: (messageId: ChatMessageId, signal: AbortSignal) => Promise<unknown>,
   existingMessageId?: ChatMessageId,
 ): Promise<void> {
   const msgId = existingMessageId ?? say(intro, { status: 'streaming' })
@@ -482,7 +454,7 @@ async function runGeneration(
   const turn = beginTurn(msgId)
   if (screenId) turn.screenIds.add(screenId)
   try {
-    await work(msgId)
+    await work(msgId, turn.controller.signal)
     useChat.getState().finishSteps(msgId)
     if (turn.controller.signal.aborted)
       update(msgId, { content: 'Stopped. Anything that finished is on the canvas.' })
@@ -548,7 +520,7 @@ async function startPage(
   attachments: ChatAttachment[],
 ): Promise<void> {
   const depth = engineDepth('page', useSettings.getState().settings.interviewDepth)
-  if (!depth) return generatePage(name, request, undefined)
+  if (!depth) return generatePage(name, request, undefined, attachments)
   const session = createSession({
     kind: 'page',
     depth,
@@ -597,21 +569,23 @@ async function continuePageInterview(
     pageName: pending.name,
     request: pending.request,
   })
-  await generatePage(pending.name, pending.request, brief, msgId)
+  await generatePage(pending.name, pending.request, brief, pending.attachments, msgId)
 }
 
 async function generatePage(
   name: string,
   request: string,
   brief: PageBrief | undefined,
+  attachments: ChatAttachment[],
   messageId?: ChatMessageId,
 ): Promise<void> {
   const n = variantCount()
+  const images = attachments.map(toImageInput).filter((x) => !!x)
   await runGeneration(
     `Designing **${name}** with ${n} variants.`,
     ['Adding the page', `Designing ${n} variants`],
     undefined,
-    async (msgId) => {
+    async (msgId, signal) => {
       const screenId = useProject.getState().addScreen({
         name,
         device: useSettings.getState().settings.defaultDevice,
@@ -620,7 +594,10 @@ async function generatePage(
       useChat.getState().turn?.screenIds.add(screenId)
       emit({ type: 'canvas/focus-screen', screenId })
       useChat.getState().advanceStep(msgId, 1)
-      const groupId = await generateScreenVariants(screenId, request)
+      const groupId = await generateScreenVariants(screenId, request, {
+        signal,
+        images: images.length ? images : undefined,
+      })
       finishGroup(msgId, screenId, name)(groupId)
     },
     messageId,

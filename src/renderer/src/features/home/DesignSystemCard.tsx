@@ -1,87 +1,83 @@
-import { Palette, Plus } from 'lucide-react'
+import { MoreHorizontal, Palette, Plus } from 'lucide-react'
 import type { DesignSystem } from '@shared/types'
-import { Button } from '../../components/ui/button'
+import { IconButton } from '../../components/ui/button'
+import { Menu } from '../../components/ui/menu'
+import { systemLabel, systemSummary } from './design-systems'
 
-const SWATCHES = ['primary', 'accent', 'secondary', 'surface', 'background', 'foreground'] as const
+const SWATCHES = ['primary', 'foreground', 'background', 'secondary', 'muted-foreground'] as const
 
+/** Design system card (Figma 1.1): five swatches, the display font, name and summary. */
 export function DesignSystemCard({
   system,
-  projectName,
+  projectCount,
   onOpen,
   onStartProject,
 }: {
   system: DesignSystem
-  projectName: string
+  projectCount: number
   onOpen(): void
   onStartProject(): void
 }) {
   const t = system.tokens
-  const display = t.typography.fonts.display.family
-  const sans = t.typography.fonts.sans.family
+  const name = systemLabel(system)
   return (
     <div
       data-testid="design-system-card"
-      className="flex flex-col overflow-hidden rounded-2xl border border-line bg-panel"
+      className="group relative rounded-xl border border-line bg-panel p-4 transition-colors hover:border-line-strong"
     >
-      <div
-        className="flex h-[168px] flex-col justify-between border-b border-line p-4"
-        style={{ background: t.colors.background, color: t.colors.foreground }}
-      >
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Open ${name}`}
+        className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-brand"
+      />
+      <div className="pointer-events-none flex items-start justify-between">
         <div className="flex gap-1.5">
           {SWATCHES.map((k) => (
             <span
               key={k}
               title={`${k} ${t.colors[k]}`}
-              className="h-6 w-6 rounded-full"
-              style={{ background: t.colors[k], boxShadow: `inset 0 0 0 1px ${t.colors.border}` }}
+              className="h-6 w-6 rounded-md"
+              style={{
+                background: t.colors[k],
+                boxShadow: 'inset 0 0 0 1px rgb(127 127 127 / 0.25)',
+              }}
             />
           ))}
         </div>
-        <div>
-          <div
-            style={{ fontFamily: `'${display}', sans-serif` }}
-            className="text-[28px] leading-8 font-semibold"
-          >
-            Aa
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <span
-              className="px-3 py-1 text-[12px] font-medium"
-              style={{
-                background: t.colors.primary,
-                color: t.colors['primary-foreground'],
-                borderRadius: t.radius.md,
-                fontFamily: `'${sans}', sans-serif`,
-              }}
-            >
-              Button
-            </span>
-            <span
-              className="px-3 py-1 text-[12px]"
-              style={{
-                border: `1px solid ${t.colors.border}`,
-                borderRadius: t.radius.md,
-                fontFamily: `'${sans}', sans-serif`,
-              }}
-            >
-              Secondary
-            </span>
+        <span
+          className="text-[28px] leading-7 font-semibold text-ink"
+          style={{ fontFamily: `'${t.typography.fonts.display.family}', var(--font-sans)` }}
+        >
+          Aa
+        </span>
+      </div>
+      <div className="pointer-events-none mt-4 flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-ui-lg font-medium text-ink">{name}</div>
+          <div className="mt-0.5 truncate text-ui text-ink-3">
+            {systemSummary(system)} · {projectCount} {projectCount === 1 ? 'project' : 'projects'}
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-2 px-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-ui-lg font-medium text-ink">{system.name}</div>
-          <div className="truncate text-ui text-ink-3">
-            {display === sans ? display : `${display} / ${sans}`} · in {projectName}
-          </div>
-        </div>
-        <Button size="sm" variant="ghost" onClick={onOpen} aria-label={`Open ${system.name}`}>
-          <Palette className="h-3.5 w-3.5" /> Open
-        </Button>
-        <Button size="sm" onClick={onStartProject} aria-label={`New project with ${system.name}`}>
-          <Plus className="h-3.5 w-3.5" /> Use
-        </Button>
+      <div className="absolute right-3 bottom-3">
+        <Menu
+          align="end"
+          trigger={(p) => (
+            <IconButton
+              {...p}
+              size="sm"
+              label={`More actions for ${name}`}
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+            >
+              <MoreHorizontal />
+            </IconButton>
+          )}
+          items={[
+            { label: 'Open in project', icon: <Palette />, onSelect: onOpen },
+            { label: 'New project with this system', icon: <Plus />, onSelect: onStartProject },
+          ]}
+        />
       </div>
     </div>
   )

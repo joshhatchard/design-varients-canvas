@@ -4,7 +4,8 @@ import { normalizeTokens } from './normalize'
 import { PRESETS } from './presets'
 
 describe('presets', () => {
-  it('have unique ids and are already normalised', () => {
+  it('have 16 unique ids and are already normalised', () => {
+    expect(PRESETS).toHaveLength(16)
     expect(new Set(PRESETS.map((p) => p.id)).size).toBe(PRESETS.length)
     for (const p of PRESETS) expect(normalizeTokens(p.tokens, p.tokens)).toEqual(p.tokens)
   })

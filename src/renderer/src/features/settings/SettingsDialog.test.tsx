@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '@shared/types'
 import { setBridge } from '../../platform'
 import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
+import { useCheatSheet } from './cheat-sheet-store'
 import { SettingsDialog } from './SettingsDialog'
 import { createFakeBridge } from './test-utils'
 
@@ -18,21 +19,25 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  useCheatSheet.setState({ open: false })
   setBridge(null)
 })
 
 describe('SettingsDialog', () => {
   it('renders nothing when closed', () => {
     useUI.setState({ settings: { open: false, tab: 'general' } })
+    useCheatSheet.setState({ open: false })
     render(<SettingsDialog />)
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('switches sections and closes on Escape', () => {
     render(<SettingsDialog />)
-    expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Variants' }))
-    expect(screen.getByRole('heading', { name: 'Variants', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Appearance', level: 2 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Generation' }))
+    expect(screen.getByRole('heading', { name: 'Generation', level: 2 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Data & privacy' }))
+    expect(screen.getByRole('heading', { name: 'Data & privacy', level: 2 })).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(useUI.getState().settings.open).toBe(false)
   })
@@ -56,9 +61,12 @@ describe('SettingsDialog', () => {
     render(<SettingsDialog />)
     await screen.findByText(/Ready/)
     fireEvent.click(screen.getByRole('button', { name: 'Test Offline demo' }))
-    expect(await screen.findByText(/Working\. Answered in/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Test Codex' }))
-    expect(await screen.findByText(/Test failed: codex is not installed/)).toBeInTheDocument()
+    expect(await screen.findByText(/Test passed · replied in/)).toBeInTheDocument()
+    // Codex isn't installed, so its card offers the install guide instead of a test.
+    expect(screen.queryByRole('button', { name: 'Test Codex' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /Install/ }).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Test Claude Code' }))
+    expect(await screen.findByText(/Test failed: claude-code is not installed/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: 'Offline demo' }))
     await waitFor(() => expect(useSettings.getState().settings.provider).toBe('mock'))
   })
@@ -73,6 +81,50 @@ describe('SettingsDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Anthropic API key' }))
     await waitFor(() => expect(useSettings.getState().settings.provider).toBe('anthropic'))
     expect(useSettings.getState().settings.fallbackProvider).toBeUndefined()
+  })
+
+  it('applies the accent colour and density to the page', async () => {
+    render(<SettingsDialog />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Violet' }))
+    await waitFor(() => expect(useSettings.getState().settings.ui?.accent).toBe('violet'))
+    await waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue('--color-brand')).not.toBe(''),
+    )
+    fireEvent.click(screen.getByRole('radio', { name: 'Comfortable' }))
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute('data-density')).toBe('comfortable'),
+    )
+    fireEvent.click(screen.getByRole('radio', { name: 'Blue' }))
+    await waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue('--color-brand')).toBe(''),
+    )
+  })
+
+  it('sets parallel jobs and timeout', async () => {
+    useUI.setState({ settings: { open: true, tab: 'ai' } })
+    render(<SettingsDialog />)
+    fireEvent.click(screen.getByRole('button', { name: 'Increase Max parallel jobs' }))
+    await waitFor(() => expect(useSettings.getState().settings.maxConcurrency).toBe(4))
+    fireEvent.change(screen.getByLabelText('Timeout'), { target: { value: '600' } })
+    await waitFor(() => expect(useSettings.getState().settings.generationTimeoutSec).toBe(600))
+    fireEvent.click(screen.getByRole('switch', { name: 'Run generations in parallel' }))
+    await waitFor(() => expect(useSettings.getState().settings.maxConcurrency).toBe(1))
+  })
+
+  it('shows the changelog and opens the shortcut cheat sheet', async () => {
+    useUI.setState({ settings: { open: true, tab: 'about' } })
+    render(<SettingsDialog />)
+    expect(screen.getByText(/Version 0\.1\.0/, { selector: 'span' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
+    expect(screen.getByText('Zoom to fit')).toBeInTheDocument()
+  })
+
+  it('opens the cheat sheet with ? when closed', async () => {
+    useUI.setState({ settings: { open: false, tab: 'general' } })
+    render(<SettingsDialog />)
+    fireEvent.keyDown(window, { key: '?', code: 'Slash', shiftKey: true })
+    expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
   })
 
   it('records a new shortcut', async () => {
@@ -103,7 +155,7 @@ describe('SettingsDialog', () => {
 
   it('resets settings after confirming', async () => {
     useSettings.setState((s) => ({ settings: { ...s.settings, variantCount: 6 } }))
-    useUI.setState({ settings: { open: true, tab: 'about' } })
+    useUI.setState({ settings: { open: true, tab: 'privacy' } })
     render(<SettingsDialog />)
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
     fireEvent.click(screen.getAllByRole('button', { name: 'Reset' }).at(-1)!)

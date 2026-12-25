@@ -1,4 +1,4 @@
-import type { AIImageInput } from '../types/ai'
+import type { AIImageInput, AIPurpose } from '../types/ai'
 import type { DesignSystemCandidate, TokenSection } from '../types/design-system'
 import type { InterviewQuestion } from '../types/chat'
 import type { ElementId, ScreenId } from '../types/ids'
@@ -20,6 +20,8 @@ import {
   planVariantsPrompt,
   repairTokensPrompt,
   screenVariantPrompt,
+  screenshotToScreenPrompt,
+  type ScreenshotMode,
   sharedChrome,
   type PlanTarget,
   type VariantPlan,
@@ -53,6 +55,11 @@ export interface VariantOptions {
   repair?: boolean
   /** Reference images from the user; sent to the planner and every generation. */
   images?: AIImageInput[]
+}
+
+/** Tag every run made through `runner` with what it is for (usage tracking). */
+export function forPurpose(runner: AIRunner, purpose: AIPurpose): AIRunner {
+  return (input, opts) => runner({ purpose, ...input }, opts)
 }
 
 const withImages = <T extends object>(input: T, images?: AIImageInput[]) =>
@@ -115,7 +122,7 @@ export async function planVariants(args: {
   if (args.count <= 1) return { plans: fallbackPlans(args.count), planned: false }
   try {
     const p = planVariantsPrompt({ ...args, imageCount: args.images?.length })
-    const text = await args.runner(
+    const text = await forPurpose(args.runner, 'plan')(
       withImages({ ...p, effort: 'low' as const, maxTokens: 4000 }, args.images),
       { signal: args.signal },
     )
@@ -143,7 +150,7 @@ async function enforceTokens(
   if (!violations.length) return { ...result, violations: [] }
   if (!repair) return { ...result, violations }
   try {
-    const text = await runner(
+    const text = await forPurpose(runner, 'repair')(
       repairTokensPrompt({ project, kind, html: result.html, violations }),
       {
         signal,
@@ -219,7 +226,7 @@ export async function generateScreenVariants(
         imageCount: args.images?.length,
       })
       try {
-        const text = await runner(withImages(p, args.images), {
+        const text = await forPurpose(runner, 'screen')(withImages(p, args.images), {
           signal,
           onDelta: (t) => args.onProgress?.({ index, partial: parseScreens(t)[0] ?? null }),
         })
@@ -242,7 +249,7 @@ export async function editScreen(args: {
   repair?: boolean
   images?: AIImageInput[]
 }): Promise<ParsedScreen> {
-  const text = await args.runner(
+  const text = await forPurpose(args.runner, 'edit')(
     withImages(editScreenPrompt({ ...args, imageCount: args.images?.length }), args.images),
     { signal: args.signal },
   )
@@ -256,6 +263,72 @@ export async function editScreen(args: {
     args.repair !== false,
     args.signal,
   )
+}
+
+export interface ScreenshotOptions {
+  runner: AIRunner
+  project: Project
+  /** Screenshots; the first is the screen to rebuild, any others add context. */
+  images: AIImageInput[]
+  /** Name for the new screen. */
+  name?: string
+  /** Extra instructions ("make it dark", "skip the cookie banner"). */
+  request?: string
+  /**
+   * How many versions. 1 gives a faithful rebuild; 2 adds one restyled fully
+   * in the design system; 3 adds one with an improved layout.
+   */
+  count?: number
+  signal?: AbortSignal
+  onProgress?: (p: VariantProgress) => void
+  repair?: boolean
+}
+
+const SCREENSHOT_ORDER: ScreenshotMode[] = ['faithful', 'restyled', 'improved']
+
+/**
+ * Screenshot → editable screen. Returns one result per version (an Error for
+ * a version that failed), each with the device the model judged the
+ * screenshot to be, so the caller can size the frame.
+ */
+export async function screenFromScreenshot(
+  args: ScreenshotOptions,
+): Promise<(ParsedScreen | Error)[]> {
+  if (!args.images.length) throw new Error('Paste or attach a screenshot first')
+  const count = Math.min(Math.max(args.count ?? 1, 1), SCREENSHOT_ORDER.length)
+  const runner = forPurpose(args.runner, 'screenshot')
+  return Promise.all(
+    SCREENSHOT_ORDER.slice(0, count).map(async (mode, index) => {
+      try {
+        const p = screenshotToScreenPrompt({
+          project: args.project,
+          name: args.name || 'Imported screen',
+          mode,
+          request: args.request,
+          imageCount: args.images.length,
+        })
+        const text = await runner(
+          { ...p, images: args.images },
+          {
+            signal: args.signal,
+            onDelta: (t) => args.onProgress?.({ index, partial: parseScreens(t)[0] ?? null }),
+          },
+        )
+        const parsed = pickScreen(text)
+        if (!parsed?.html) throw new Error('Model returned no <screen> block')
+        return await enforceTokens(
+          args.runner,
+          args.project,
+          'screen',
+          parsed,
+          args.repair !== false,
+          args.signal,
+        )
+      } catch (e) {
+        return toError(e)
+      }
+    }),
+  ).then(throwIfAborted(args.signal))
 }
 
 export async function generateElementVariants(
@@ -288,7 +361,7 @@ export async function generateElementVariants(
   return Promise.all(
     plans.map(async (plan, index) => {
       try {
-        const text = await runner(
+        const text = await forPurpose(runner, 'element')(
           withImages(
             elementVariantPrompt({
               project,
@@ -346,7 +419,7 @@ export async function editElement(args: {
 }): Promise<ElementEditResult> {
   const elementHtml = getElementHtml(args.screenHtml, args.elementId)
   if (!elementHtml) throw new Error(`Element ${args.elementId} not found`)
-  const text = await args.runner(
+  const text = await forPurpose(args.runner, 'element-edit')(
     withImages(
       {
         ...directEditPrompt({
@@ -401,7 +474,7 @@ export async function generateDesignSystemCandidates(args: {
   return Promise.all(
     plans.map(async (plan) => {
       try {
-        const text = await args.runner(
+        const text = await forPurpose(args.runner, 'design-system')(
           withImages(
             designSystemPrompt({
               project: args.project,
@@ -434,7 +507,10 @@ export async function nextInterviewStep(
   args: Parameters<typeof interviewPrompt>[0],
   signal?: AbortSignal,
 ): Promise<InterviewStep> {
-  const text = await runner({ ...interviewPrompt(args), effort: 'low' }, { signal })
+  const text = await forPurpose(runner, 'interview')(
+    { ...interviewPrompt(args), effort: 'low' },
+    { signal },
+  )
   return parseJson<InterviewStep>(text)
 }
 
@@ -463,7 +539,10 @@ export async function classifyIntent(
   args: Parameters<typeof intentPrompt>[0],
   signal?: AbortSignal,
 ): Promise<ChatIntent> {
-  const text = await runner({ ...intentPrompt(args), effort: 'low' }, { signal })
+  const text = await forPurpose(runner, 'intent')(
+    { ...intentPrompt(args), effort: 'low' },
+    { signal },
+  )
   let intent: ChatIntent
   try {
     intent = parseJson<ChatIntent>(text)

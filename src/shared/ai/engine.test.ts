@@ -9,6 +9,7 @@ import {
   generateScreenVariants,
   nextInterviewStep,
   planVariants,
+  screenFromScreenshot,
 } from './engine'
 import type { AIRunInput, AIRunner } from './runner'
 import { chatTurnPrompt } from './prompts'
@@ -483,5 +484,49 @@ describe('component classes', () => {
     expect(calls[0]!.system).toContain('ds-btn')
     expect(calls[0]!.system).toContain('ds-card')
     expect(calls[0]!.system).toContain('ds-nav-link')
+  })
+})
+
+describe('screenshot to screen', () => {
+  const images = [{ data: 'aGk=', mediaType: 'image/png' as const }]
+
+  it('rebuilds a screenshot with its device and tags the run', async () => {
+    const { runner, calls } = recordingRunner()
+    const [r] = await screenFromScreenshot({ runner, project, images, name: 'Inbox' })
+    if (r instanceof Error) throw r
+    expect(r!.device).toBe('mobile')
+    expect(r!.name).toBe('Inbox')
+    expect(r!.violations).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ purpose: 'screenshot', images })
+    expect(calls[0]!.prompt).toContain('Rebuild it as closely as possible')
+  })
+
+  it('makes faithful, restyled and improved versions', async () => {
+    const { runner, calls } = recordingRunner()
+    const out = await screenFromScreenshot({ runner, project, images, count: 3 })
+    expect(out).toHaveLength(3)
+    expect(
+      calls.map((c) => /Rebuild it|restyle it fully|improve the layout/.exec(c.prompt)?.[0]),
+    ).toEqual(['Rebuild it', 'restyle it fully', 'improve the layout'])
+  })
+
+  it('needs an image', async () => {
+    const { runner } = recordingRunner()
+    await expect(screenFromScreenshot({ runner, project, images: [] })).rejects.toThrow(
+      /screenshot/,
+    )
+  })
+})
+
+describe('run purposes', () => {
+  it('tags planner, generation and repair runs', async () => {
+    const { runner, calls } = recordingRunner((i) =>
+      i.prompt.startsWith('Design the screen')
+        ? '<screen name="x"><main class="bg-white"><h1>x</h1></main></screen>'
+        : undefined,
+    )
+    await generateScreenVariants({ runner, project, screen, request: 'x', count: 2 })
+    expect(calls.map((c) => c.purpose)).toEqual(['plan', 'screen', 'screen', 'repair', 'repair'])
   })
 })

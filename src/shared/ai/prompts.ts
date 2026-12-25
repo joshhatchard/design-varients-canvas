@@ -23,12 +23,23 @@ export interface Prompt {
 }
 
 const MARKUP_RULES = `Markup rules:
-- Output HTML only (no <html>, <head>, <body>, no <script>, no <style>). One root element per screen.
+- Output HTML only (no <html>, <head>, <body>, no <script>, no <style>). One root element per screen, filling the full viewport width.
 - Style ONLY with Tailwind v4 utility classes, following the design-system rules below.
-- Images: use https://picsum.photos/seed/<word>/<w>/<h> or inline SVG. Icons: inline SVG (lucide style, stroke="currentColor", fill="none").
-- Realistic, specific copy for this product. No lorem ipsum.
+- Use semantic structure: header/nav, main, section, footer, h1-h3 in order, ul/li for lists, form/label/input for forms, button for actions, a for navigation.
+- Accessible by default: every img has a specific alt, icon-only buttons have aria-label, inputs have labels, text sits on its paired token (bg-primary + text-primary-foreground), tap targets at least 40px tall.
+- Images: use https://picsum.photos/seed/<word>/<w>/<h> or inline SVG. Icons: inline SVG (lucide style, 24x24 viewBox, stroke="currentColor", fill="none", stroke-width="2"), sized with size-4/size-5.
+- Realistic, specific copy and data for this product (names, numbers, dates). No lorem ipsum, no "Feature 1", no empty placeholder boxes.
+- Craft: one clear focal point per screen, a consistent spacing rhythm, aligned edges, generous section padding, and a readable line length (max-w-prose for long text).
 - Preserve every existing data-dv-id attribute you keep. New elements need no id.
 - Do not use tools, run commands or read files. Answer directly in the requested format.`
+
+/** Extra guidance that depends on the frame size. */
+export function deviceNote(width: number): string {
+  if (width <= 480)
+    return 'This is a phone screen: single column, px-4 side padding, sticky top bar or bottom tab bar where it fits, thumb-friendly controls, no hover-only interactions.'
+  if (width <= 900) return 'This is a tablet screen: up to two columns, comfortable touch targets.'
+  return 'This is a desktop screen: use the width with a centred max-w container (max-w-6xl or max-w-7xl) and multi-column layouts where they help.'
+}
 
 export function describeDesignSystem(ds: DesignSystem): string {
   const b = ds.brief
@@ -221,6 +232,7 @@ export function screenVariantPrompt(args: {
     system: systemPrompt(args.project),
     prompt: [
       `Design the screen "${args.screen.name}" for a ${size.width}px-wide viewport.`,
+      deviceNote(size.width),
       briefText(args.screen.brief),
       `Request: ${args.request}`,
       referenceNote(args.imageCount),
@@ -322,6 +334,51 @@ Make the smallest change that does this, touching only the selected element and 
 {"op":"replace","id":"el_…","html":"<…>"}               replace an element with new markup (one root)
 {"op":"insert","id":"el_…","position":"prepend|append|before|after","html":"<…>"}  add new markup (before/after only for descendants)
 {"op":"remove","id":"el_…"}                              remove a descendant`,
+  }
+}
+
+export type ScreenshotMode = 'faithful' | 'restyled' | 'improved'
+
+const SCREENSHOT_MODES: Record<ScreenshotMode, string> = {
+  faithful:
+    'Rebuild it as closely as possible: same layout, structure, order, proportions and content. Only colours and fonts change, mapped to the closest design-system tokens.',
+  restyled:
+    'Keep the structure and content, but restyle it fully in this design system (its colours, type, radius, density and component classes).',
+  improved:
+    'Keep the content and purpose, but improve the layout and hierarchy where the original is weak, in this design system.',
+}
+
+/**
+ * Screenshot → editable screen: the model reads the attached image and writes
+ * the screen as HTML in the design system. It also reports the device.
+ */
+export function screenshotToScreenPrompt(args: {
+  project: Project
+  name: string
+  mode: ScreenshotMode
+  request?: string
+  imageCount: number
+}): Prompt {
+  const many = args.imageCount > 1
+  return {
+    system: systemPrompt(args.project),
+    prompt: [
+      `The attached ${many ? `${args.imageCount} images are screenshots` : 'image is a screenshot'} of an app or website. Turn ${many ? 'the first one (the others show more of the same product)' : 'it'} into an editable screen called "${args.name}".`,
+      SCREENSHOT_MODES[args.mode],
+      'Copy all visible text exactly. Recreate icons as inline SVG, logos as simple text or SVG, and photos as picsum.photos images with similar framing. Use the design-system tokens for every colour, even where the screenshot uses other colours.',
+      args.request && `Also: ${args.request}`,
+      `Decide whether the screenshot is a phone, tablet or desktop screen and design for that width (${Object.entries(
+        DEVICE_SIZES,
+      )
+        .map(([k, v]) => `${k} ${v.width}px`)
+        .join(', ')}).`,
+      `Respond with exactly one block:
+<screen name="2-4 word name" rationale="one sentence on what the screen is" device="desktop|laptop|tablet|mobile">
+...html...
+</screen>`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
   }
 }
 

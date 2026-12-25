@@ -156,3 +156,38 @@ export function timeAgo(iso: string, now = Date.now()): string {
 }
 
 export type { VariantGroupId }
+
+const TAG_NAMES: Record<string, string> = {
+  header: 'Header',
+  nav: 'Nav',
+  footer: 'Footer',
+  aside: 'Sidebar',
+  form: 'Form',
+  button: 'Button',
+  a: 'Link',
+  img: 'Image',
+  ul: 'List',
+  ol: 'List',
+  table: 'Table',
+  h1: 'Heading',
+  h2: 'Heading',
+  h3: 'Heading',
+  p: 'Text',
+}
+
+/**
+ * A short human name for an element, for option labels ("Hero · A"): a
+ * section holding the page's h1 is the Hero; otherwise a name from its tag.
+ */
+export function elementName(html: string, elementId: ElementId): string {
+  const body = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body
+  const el = body.querySelector(`[${DV_ID_ATTR}="${elementId}"]`)
+  if (!el) return 'Element'
+  const tag = el.tagName.toLowerCase()
+  if ((tag === 'section' || tag === 'div' || tag === 'main') && el.querySelector('h1'))
+    return 'Hero'
+  if (TAG_NAMES[tag]) return TAG_NAMES[tag]
+  const heading = el.querySelector('h2, h3')?.textContent?.trim()
+  if (heading) return heading.length > 24 ? `${heading.slice(0, 23)}…` : heading
+  return tag === 'section' ? 'Section' : tag.charAt(0).toUpperCase() + tag.slice(1)
+}

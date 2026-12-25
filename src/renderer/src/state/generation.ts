@@ -449,6 +449,115 @@ export async function regenerateGroup(
   return generateScreenVariants(screenId, g.prompt)
 }
 
+/**
+ * Run one option of a group again, in place (the per-option Regenerate). The
+ * new take is asked to differ from its siblings. Cancelled with the group.
+ */
+export async function retryVariant(
+  screenId: ScreenId,
+  groupId: VariantGroupId,
+  variantId: VariantId,
+): Promise<boolean> {
+  const screen = findScreen(screenId)
+  const g = findGroup(screen, groupId)
+  const v = screen?.variants.find((x) => x.id === variantId)
+  if (!screen || !g || !v || !g.variantIds.includes(variantId) || controllers.has(groupId))
+    return false
+  const siblings = g.variantIds
+    .filter((id) => id !== variantId)
+    .map((id) => screen.variants.find((x) => x.id === id))
+    .filter((x) => x?.status === 'ready')
+    .map((x) => `“${x!.label}”`)
+  const request = `${g.prompt || 'A fresh alternative'}${
+    siblings.length ? `. Make it clearly different from these options: ${siblings.join(', ')}` : ''
+  }`
+  const store = useProject.getState()
+  const update = (patch: Partial<Omit<Variant, 'id' | 'screenId'>>) =>
+    useProject.getState().updateVariant(screenId, variantId, patch)
+  const ac = new AbortController()
+  controllers.set(groupId, ac)
+  store.setGroupStatus(screenId, groupId, 'generating')
+  update({ status: 'pending', error: undefined })
+  try {
+    let html: string
+    let r: ParsedScreen | Error | undefined
+    if (g.scope.kind === 'element') {
+      const elementId = g.scope.elementId
+      const parent = v.source.kind === 'element' ? v.source.parentVariantId : undefined
+      const base = screen.variants.find((x) => x.id === parent) ?? currentVariant(screen)
+      if (!base?.html) throw new Error('The version these options came from is gone')
+      r = (
+        await engine.generateElementVariants({
+          runner: runAI,
+          project: project(),
+          screenHtml: base.html,
+          elementId,
+          request,
+          count: 1,
+          signal: ac.signal,
+        })
+      )[0]
+      if (!r || r instanceof Error) throw r ?? new Error('No result came back')
+      html = replaceElement(base.html, elementId, r.html)
+    } else {
+      r = (
+        await engine.generateScreenVariants({
+          runner: runAI,
+          project: project(),
+          screen: findScreen(screenId)!,
+          request,
+          count: 1,
+          signal: ac.signal,
+          onProgress: ({ partial }) => {
+            if (partial?.html && !ac.signal.aborted)
+              update({ status: 'streaming', html: partial.html })
+          },
+        })
+      )[0]
+      if (!r || r instanceof Error) throw r ?? new Error('No result came back')
+      html = normalizeScreenHtml(r.html)
+    }
+    if (ac.signal.aborted) throw new DOMException('Cancelled', 'AbortError')
+    update({ status: 'ready', html, label: r.name ?? v.label, rationale: r.rationale })
+    return true
+  } catch (e) {
+    update({ status: 'error', error: ac.signal.aborted ? 'Cancelled' : toError(e).message })
+    return false
+  } finally {
+    controllers.delete(groupId)
+    useProject.getState().setGroupStatus(screenId, groupId, 'open')
+  }
+}
+
+/**
+ * "Keep all as pages": every ready option of a page group becomes its own
+ * screen ("Pricing A", "Pricing B"…). The group is closed as resolved.
+ */
+export function keepAllAsPages(screenId: ScreenId, groupId: VariantGroupId): ScreenId[] {
+  const screen = findScreen(screenId)
+  const g = findGroup(screen, groupId)
+  if (!screen || !g || g.scope.kind !== 'screen') return []
+  const store = useProject.getState()
+  const ids: ScreenId[] = []
+  g.variantIds.forEach((id, i) => {
+    const v = screen.variants.find((x) => x.id === id)
+    if (v?.status !== 'ready') return
+    const newId = store.addScreen({
+      name: `${screen.name} ${'ABCDEFGH'[i] ?? i + 1}`,
+      device: screen.device === 'custom' ? undefined : screen.device,
+    })
+    store.commitVariant(newId, {
+      label: v.label,
+      html: v.html,
+      rationale: v.rationale,
+      source: { kind: 'manual', parentVariantId: v.id },
+    })
+    ids.push(newId)
+  })
+  if (ids.length) store.setGroupStatus(screenId, groupId, 'resolved')
+  return ids
+}
+
 /** Direct edit of the current variant (no choice): becomes a new current variant. */
 export async function editScreen(
   screenId: ScreenId,

@@ -12,6 +12,10 @@ export interface CompareState {
   /** Set when comparing an open group, so picking resolves that group. */
   groupId?: VariantGroupId
   title: string
+  /** Index into the pickable columns (not the current version) that ← → move and Enter picks. */
+  focus?: number
+  /** Render every column at this device's size instead of the screen's own. */
+  device?: 'desktop' | 'mobile'
 }
 
 interface VariantUIState {
@@ -21,6 +25,7 @@ interface VariantUIState {
   setSlot(groupId: VariantGroupId, slot: number): void
   clearSlot(groupId: VariantGroupId): void
   openCompare(c: CompareState): void
+  updateCompare(patch: Partial<CompareState>): void
   closeCompare(): void
 }
 
@@ -35,5 +40,6 @@ export const useVariantUI = create<VariantUIState>()((set) => ({
       return { slots: rest }
     }),
   openCompare: (compare) => set({ compare }),
+  updateCompare: (patch) => set((s) => (s.compare ? { compare: { ...s.compare, ...patch } } : s)),
   closeCompare: () => set({ compare: null }),
 }))

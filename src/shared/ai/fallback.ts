@@ -136,6 +136,7 @@ export async function testProvider(
         runId: `test-${id}-${started}`,
         provider: id,
         system: TEST_SYSTEM,
+        purpose: 'test',
         prompt: TEST_PROMPT,
         model: opts.model,
         effort: 'low',
