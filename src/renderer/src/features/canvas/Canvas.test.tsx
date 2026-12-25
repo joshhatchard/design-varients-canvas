@@ -4,6 +4,7 @@ import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { Canvas } from './Canvas'
 import { useCanvas } from './canvas-store'
+import { clearSnapshots, setSnapshot } from '../screens/snapshot-cache'
 
 afterEach(cleanup)
 
@@ -142,6 +143,38 @@ describe('Canvas resize, rulers and culling', () => {
     expect(screen.getAllByTestId('screen-placeholder')).toHaveLength(1)
     act(() => useUI.getState().selectScreens([far]))
     expect(screen.queryByTestId('screen-placeholder')).toBeNull()
+  })
+})
+
+describe('Canvas culled frames', () => {
+  it('shows the last static copy of a culled frame, white before it was ever live', () => {
+    const st = useProject.getState()
+    st.newProject('Demo')
+    const far = st.addScreen({ name: 'Far', device: 'mobile', at: { x: 20000, y: 0 } })
+    const v = st.commitVariant(far, {
+      label: 'V',
+      html: '<main data-dv-id="el_main01"></main>',
+      source: { kind: 'import' },
+    })
+    st.setViewport({ x: 0, y: 0, zoom: 1 })
+    render(<Canvas />)
+    expect(screen.getByTestId('dv-snapshot-fallback')).toBeTruthy()
+    cleanup()
+    clearSnapshots()
+    setSnapshot(`${far}:${v}`, {
+      html: '<main data-dv-id="el_main01">Hello</main>',
+      css: '',
+      fontsUrl: null,
+      width: 390,
+      height: 844,
+      scrollY: 0,
+      contentHeight: 844,
+      takenAt: Date.now(),
+    })
+    render(<Canvas />)
+    expect(screen.getByTestId('dv-snapshot')).toBeTruthy()
+    expect(screen.queryByTestId('dv-snapshot-fallback')).toBeNull()
+    clearSnapshots()
   })
 })
 
