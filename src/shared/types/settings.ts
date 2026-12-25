@@ -11,10 +11,23 @@ export interface ProviderSettings {
   mock: Record<string, never>
 }
 
+export interface ExportSettings {
+  format: 'react-tailwind' | 'html'
+  /** Also write the design tokens (theme CSS + tokens.json) into the export. */
+  includeDesignTokens?: boolean
+  /** File names for exported screens: LandingPage.tsx or landing-page.tsx. */
+  fileNaming?: 'pascal' | 'kebab'
+}
+
 export interface AppSettings {
   /** How many variants each generation produces (1..8). */
   variantCount: number
   provider: ProviderId
+  /**
+   * Engine to retry with when the main one hits a usage limit or can't run
+   * (e.g. Claude Code first, then the API key). Undefined = no fallback.
+   */
+  fallbackProvider?: ProviderId
   providers: ProviderSettings
   /** Max parallel AI runs (each variant can be its own run). */
   maxConcurrency: number
@@ -28,8 +41,23 @@ export interface AppSettings {
     /** Zoom with plain scroll (Figma style) vs. pinch / ctrl+scroll only. */
     scrollToZoom: boolean
   }
-  export: { format: 'react-tailwind' | 'html' }
+  export: ExportSettings
   autosave: boolean
+  /** Set once the first-run onboarding is finished or skipped. */
+  onboardingCompleted?: boolean
+  /**
+   * User overrides for keyboard shortcuts: command id -> binding such as
+   * "mod+shift+k" ("mod" is Cmd on macOS, Ctrl elsewhere). Missing ids use the
+   * default from renderer/src/features/settings/shortcuts.ts.
+   */
+  shortcuts?: Record<string, string>
+  /** App chrome preferences. */
+  ui?: {
+    /** Attach panels to the window edges instead of floating them (Figma UI3 "dock"). */
+    dockPanels?: boolean
+    /** Turn off non-essential animation. */
+    reduceMotion?: boolean
+  }
   /** Send anonymous nothing: no telemetry exists. Kept for clarity in the UI. */
   telemetry: false
 }
@@ -40,7 +68,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   providers: {
     'claude-code': {},
     codex: {},
-    anthropic: { model: 'claude-sonnet-5-6' },
+    anthropic: { model: 'claude-opus-5-6' },
     mock: {},
   },
   maxConcurrency: 3,
@@ -48,7 +76,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   interviewDepth: 'standard',
   defaultDevice: 'desktop',
   canvas: { showGrid: true, snapToGrid: true, gridSize: 8, scrollToZoom: false },
-  export: { format: 'react-tailwind' },
+  export: { format: 'react-tailwind', includeDesignTokens: true, fileNaming: 'pascal' },
   autosave: true,
+  onboardingCompleted: false,
+  shortcuts: {},
+  ui: { dockPanels: false, reduceMotion: false },
   telemetry: false,
 }
