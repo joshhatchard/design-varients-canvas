@@ -7,6 +7,37 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // If the app fails before React mounts (a bad import, a syntax error),
+      // show the error instead of a blank window. React errors after mount are
+      // handled by the ErrorBoundary in src/app/ErrorBoundary.tsx.
+      ;(function () {
+        function show(message) {
+          var root = document.getElementById('root')
+          if (!root || root.childElementCount > 0) return
+          var box = document.createElement('div')
+          box.setAttribute('role', 'alert')
+          box.style.cssText =
+            'font:13px/1.5 system-ui,sans-serif;color:#f0f0f0;background:#181818;padding:32px;height:100vh;box-sizing:border-box;overflow:auto'
+          var h = document.createElement('div')
+          h.textContent = 'Variant could not start'
+          h.style.cssText = 'font-size:20px;font-weight:600;margin-bottom:12px'
+          var pre = document.createElement('pre')
+          pre.textContent = String(message)
+          pre.style.cssText =
+            'white-space:pre-wrap;color:#f24822;font:12px/1.5 ui-monospace,monospace'
+          box.appendChild(h)
+          box.appendChild(pre)
+          root.appendChild(box)
+        }
+        window.addEventListener('error', function (e) {
+          show((e.error && e.error.stack) || e.message)
+        })
+        window.addEventListener('unhandledrejection', function (e) {
+          show((e.reason && e.reason.stack) || e.reason)
+        })
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
