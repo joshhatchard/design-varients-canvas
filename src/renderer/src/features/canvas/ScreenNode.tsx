@@ -32,6 +32,10 @@ export function ScreenNode({
   const selectedEl = useUI((s) =>
     s.selectedElement?.screenId === screen.id ? s.selectedElement.elementId : null,
   )
+  // Hovering a layer row highlights the element when nothing is selected here.
+  const hoveredEl = useUI((s) =>
+    s.hoveredElement?.screenId === screen.id ? s.hoveredElement.elementId : null,
+  )
   const selectScreens = useUI((s) => s.selectScreens)
   const selectElement = useUI((s) => s.selectElement)
   const variant = currentVariant(screen)
@@ -79,7 +83,7 @@ export function ScreenNode({
             tokens={tokens}
             width={screen.frame.width}
             height={screen.frame.height}
-            highlightId={selectedEl}
+            highlightId={selectedEl ?? hoveredEl}
             onMessage={onFrameMessage}
           />
         ) : (
