@@ -9,6 +9,7 @@ import {
   nextZoomStep,
   panBy,
   screenToCanvas,
+  visibleRect,
   zoomAt,
   zoomAtCenter,
 } from './viewport'
@@ -20,6 +21,9 @@ import { useCanvas } from './canvas-store'
 import { ScreenNode } from './ScreenNode'
 import { CanvasOverlay } from './CanvasOverlay'
 import { Minimap } from './Minimap'
+import { SelectionHandles } from './ResizeHandles'
+import { Rulers } from './Rulers'
+import { isNearViewport } from './culling'
 import { ZoomMenu } from './ZoomMenu'
 import { VariantGroupNodes } from '../variants/VariantGroupNodes'
 
@@ -32,7 +36,10 @@ import { VariantGroupNodes } from '../variants/VariantGroupNodes'
  * in screen space on top. Zoom commands are registered for shortcuts/menus
  * (see commands.ts).
  *
- * TODO(canvas workstream): rulers, culling/snapshots for off-screen frames.
+ * The one selected screen gets resize handles; rulers toggle with ⇧R; frames
+ * far outside the view render a light placeholder instead of an iframe.
+ *
+ * TODO(canvas workstream): cached snapshots for culled/low-zoom frames.
  */
 const DEFAULT_VIEWPORT: CanvasViewport = { x: 0, y: 0, zoom: 1 }
 const NO_SCREENS: Screen[] = []
@@ -48,6 +55,8 @@ export function Canvas() {
   const selectScreens = useUI((s) => s.selectScreens)
   const setMarquee = useCanvas((s) => s.setMarquee)
   const showMinimap = useCanvas((s) => s.showMinimap)
+  const showRulers = useCanvas((s) => s.showRulers)
+  const selectedIds = useUI((s) => s.selectedScreenIds)
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [spaceDown, setSpaceDown] = useState(false)
@@ -166,6 +175,14 @@ export function Canvas() {
   })
 
   const handMode = tool === 'hand' || spaceDown
+  // Off-screen frames drop their iframe (selected ones stay live). With no
+  // measured size yet (first paint, tests) everything is live.
+  const visible = size.width > 0 ? visibleRect(viewport, size.width, size.height) : null
+  const isLive = (s: Screen) =>
+    !visible || selectedIds.includes(s.id) || isNearViewport(s.frame, visible)
+  const selectionBounds = boundsOf(
+    screens.filter((s) => selectedIds.includes(s.id)).map((s) => s.frame),
+  )
 
   const localPoint = (clientX: number, clientY: number) => {
     const r = ref.current!.getBoundingClientRect()
@@ -244,7 +261,13 @@ export function Canvas() {
         }}
       >
         {screens.map((s) => (
-          <ScreenNode key={s.id} screen={s} zoom={viewport.zoom} onWheel={onWheel} />
+          <ScreenNode
+            key={s.id}
+            screen={s}
+            zoom={viewport.zoom}
+            onWheel={onWheel}
+            live={isLive(s)}
+          />
         ))}
         {screens.map((s) => {
           const g = openGroup(s)
@@ -260,6 +283,10 @@ export function Canvas() {
         })}
       </div>
       <CanvasOverlay viewport={viewport} />
+      {!handMode && <SelectionHandles viewport={viewport} />}
+      {showRulers && size.width > 0 && (
+        <Rulers viewport={viewport} size={size} selection={selectionBounds} />
+      )}
       {screens.length === 0 && <EmptyCanvasHint />}
       <div
         className="absolute bottom-3 right-3 flex flex-col items-end gap-2"

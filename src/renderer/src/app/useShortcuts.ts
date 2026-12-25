@@ -4,14 +4,15 @@ import { emit } from '../lib/event-bus'
 import { useProject } from '../state/project-store'
 import { useUI } from '../state/ui-store'
 import { runCanvasCommand } from '../features/canvas/commands'
+import { useCanvas } from '../features/canvas/canvas-store'
 import { resolveShortcut, type ShortcutAction } from '../features/canvas/shortcuts'
 
 /**
  * Global keyboard shortcuts (key map in features/canvas/shortcuts.ts):
  * V / H tools · ⇧1 fit · ⇧2 selection · ⇧0 / ⌘0 100% · ⌘+ / ⌘- zoom ·
  * ⌘A select all screens · ⌘D duplicate · Delete/Backspace remove screens ·
- * arrows nudge (⇧ = 10) · Esc clear · ⌘\ layers panel · ⌘K chat · ⌘, settings ·
- * ⌘Z undo · ⇧⌘Z / ⌘Y redo (project-store history, lead PR #1).
+ * arrows nudge (⇧ = 10) · ⇧R rulers · Esc clear · ⌘\ layers panel · ⌘K chat · ⌘, settings ·
+ * ⌘Z undo · ⇧⌘Z / ⌘Y redo (project-store history).
  */
 export function useShortcuts(): void {
   useEffect(() => {
@@ -89,13 +90,14 @@ export function perform(action: ShortcutAction): boolean {
     case 'toggle-left-panel':
       ui.toggleLeftPanel()
       return true
-    case 'undo':
-    case 'redo': {
-      // undo/redo arrive with the lead's history PR; call them only if present.
-      const fn = (project as Partial<Record<'undo' | 'redo', () => void>>)[action.type]
-      if (!fn) return false
-      fn()
+    case 'toggle-rulers':
+      useCanvas.getState().toggleRulers()
       return true
-    }
+    case 'undo':
+      project.undo()
+      return true
+    case 'redo':
+      project.redo()
+      return true
   }
 }
