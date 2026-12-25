@@ -13,6 +13,7 @@ import { ProjectHome } from './ProjectHome'
 
 function fakeBridge(initial: Project[]) {
   const store = new Map(initial.map((p) => [p.id, structuredClone(p)]))
+  const trash = new Map<string, Project>()
   const bridge: DvBridge = {
     platform: 'web',
     os: 'web',
@@ -23,10 +24,27 @@ function fakeBridge(initial: Project[]) {
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
       load: async (id) => structuredClone(store.get(id) ?? null),
       save: async (p) => void store.set(p.id, structuredClone(p)),
-      delete: async (id) => void store.delete(id),
-      listTrash: async () => [],
-      restore: async () => null,
-      deleteForever: async () => {},
+      delete: async (id) => {
+        const p = store.get(id)
+        if (p) trash.set(`t-${id}`, p)
+        store.delete(id)
+      },
+      listTrash: async () =>
+        [...trash.entries()].map(([trashId, p]) => ({
+          trashId,
+          id: p.id,
+          name: p.name,
+          screenCount: p.screens.length,
+          deletedAt: '2026-12-25T10:00:00.000Z',
+        })),
+      restore: async (trashId) => {
+        const p = trash.get(trashId)
+        if (!p) return null
+        trash.delete(trashId)
+        store.set(p.id, p)
+        return structuredClone(p)
+      },
+      deleteForever: async (trashId) => void trash.delete(trashId),
     },
     settings: { load: async () => DEFAULT_SETTINGS, save: async () => {} },
     ai: {
@@ -39,7 +57,7 @@ function fakeBridge(initial: Project[]) {
     files: { saveAs: async () => null, pickImages: async () => [], openText: async () => null },
     shell: { openExternal: async () => {} },
   }
-  return { bridge, store }
+  return { bridge, store, trash }
 }
 
 function project(name: string, updatedAt: string): Project {
@@ -47,6 +65,7 @@ function project(name: string, updatedAt: string): Project {
 }
 
 let store: Map<string, Project>
+let trash: Map<string, Project>
 
 beforeEach(() => {
   const f = fakeBridge([
@@ -54,6 +73,7 @@ beforeEach(() => {
     project('Agency site', '2026-12-24T10:00:00.000Z'),
   ])
   store = f.store
+  trash = f.trash
   setBridge(f.bridge)
   useHomeDetails.setState({ details: {} })
   useProject.setState({ project: null })
@@ -143,9 +163,40 @@ describe('ProjectHome', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Agency site' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Move to trash' }),
+    )
     await waitFor(() => expect(screen.queryByText('Agency site')).toBeNull())
     expect([...store.values()].map((p) => p.name).sort()).toEqual(['Wallet app', 'Wallet app copy'])
+  })
+
+  it('restores from the trash and deletes for good', async () => {
+    render(<ProjectHome />)
+    await screen.findByText('Banking app')
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Banking app' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Move to trash' }),
+    )
+    await waitFor(() => expect(screen.queryByText('Banking app')).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: /^Trash/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore Banking app' }))
+    await waitFor(() => expect(screen.getByText('Trash is empty')).toBeInTheDocument())
+    expect([...store.values()].map((p) => p.name)).toContain('Banking app')
+
+    fireEvent.click(screen.getByRole('button', { name: /^All projects/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Agency site' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Move to trash' }),
+    )
+    await waitFor(() => expect(trash.size).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: /^Trash/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Empty trash' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Empty trash' }))
+    await waitFor(() => expect(trash.size).toBe(0))
+    expect(await screen.findByText('Trash is empty')).toBeInTheDocument()
   })
 
   it('shows design systems and starts a project from one', async () => {
