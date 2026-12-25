@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
+import type { Screen } from '@shared/types'
 import { cn } from '../lib/utils'
 import { emit } from '../lib/event-bus'
 import { useProject } from '../state/project-store'
@@ -15,6 +16,9 @@ interface Command {
   when?: () => boolean
 }
 
+/** Stable empty list: a new [] from a zustand selector would re-render forever. */
+const NO_SCREENS: Screen[] = []
+
 const inProject = () => useUI.getState().route.name === 'project' && !!useProject.getState().project
 
 /** Figma-style quick actions (Cmd/Ctrl+/ or Cmd/Ctrl+P). */
@@ -23,7 +27,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
-  const screens = useProject((s) => s.project?.screens ?? [])
+  const screens = useProject((s) => s.project?.screens ?? NO_SCREENS)
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
