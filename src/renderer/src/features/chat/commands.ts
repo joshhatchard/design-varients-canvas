@@ -44,7 +44,7 @@ export const COMMANDS: CommandInfo[] = [
   },
   {
     name: 'system',
-    args: '[colors|typography|radius|spacing|shadows] [idea]',
+    args: '[colors|typography|radius|spacing|shadows|components] [idea]',
     description: 'Design system options',
     example: '/system colors warmer',
   },
@@ -74,6 +74,9 @@ const SECTION_ALIASES: Record<string, TokenSection> = {
   density: 'spacing',
   shadow: 'shadows',
   shadows: 'shadows',
+  component: 'components',
+  components: 'components',
+  buttons: 'components',
 }
 
 /** "sign up" → "Sign up", "about us" → "About us". */
