@@ -1,149 +1,110 @@
-import { useEffect } from 'react'
-import type { ProviderId, SettingsTab } from '@shared/types'
-import { Dialog } from '../../components/ui/dialog'
-import { Input, Label } from '../../components/ui/input'
+import { useEffect, useRef } from 'react'
+import { X } from 'lucide-react'
+import { IconButton } from '../../components/ui/button'
+import { useAppEvent } from '../../lib/event-bus'
 import { cn } from '../../lib/utils'
-import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
-
-const TABS: { id: SettingsTab; label: string }[] = [
-  { id: 'general', label: 'General' },
-  { id: 'ai', label: 'AI engine' },
-  { id: 'generation', label: 'Generation' },
-  { id: 'canvas', label: 'Canvas' },
-  { id: 'export', label: 'Export' },
-  { id: 'about', label: 'About' },
-]
+import { AboutSection } from './sections/AboutSection'
+import { AISection } from './sections/AISection'
+import { CanvasSection } from './sections/CanvasSection'
+import { ExportSection } from './sections/ExportSection'
+import { GeneralSection } from './sections/GeneralSection'
+import { GenerationSection } from './sections/GenerationSection'
+import { ShortcutsSection } from './sections/ShortcutsSection'
+import { SETTINGS_TABS } from './tabs'
 
 /**
- * Settings. The basics are wired (provider, variant count, theme, interview depth).
- * TODO(settings workstream): every AppSettings field, provider test run,
- * per-task models, keyboard shortcuts list, reset to defaults, About.
+ * Settings: a full-window view (UI spec: left nav 220px, content up to 720px).
+ * Opened through ui-store `openSettings(tab)` or the `settings/open` event.
+ * Kept under its old name so App.tsx needs no change.
  */
 export function SettingsDialog() {
   const { open, tab } = useUI((s) => s.settings)
   const openSettings = useUI((s) => s.openSettings)
   const close = useUI((s) => s.closeSettings)
-  const { settings, update, providers, detectProviders } = useSettings()
+  const content = useRef<HTMLDivElement>(null)
+
+  useAppEvent('settings/open', (e) => openSettings(e.tab))
 
   useEffect(() => {
-    if (open && tab === 'ai') void detectProviders()
-  }, [open, tab, detectProviders])
+    if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    const h = (e: KeyboardEvent) => {
+      // Shortcut recorder and menus stop Escape themselves.
+      if (e.key === 'Escape' && !e.defaultPrevented) close()
+    }
+    window.addEventListener('keydown', h)
+    return () => {
+      window.removeEventListener('keydown', h)
+      previous?.focus?.()
+    }
+  }, [open, close])
+
+  useEffect(() => {
+    content.current?.scrollTo({ top: 0 })
+  }, [tab])
+
+  if (!open) return null
+  const current = SETTINGS_TABS.find((t) => t.id === tab) ?? SETTINGS_TABS[0]!
 
   return (
-    <Dialog open={open} onClose={close} title="Settings" className="h-[560px]">
-      <div className="flex h-full">
-        <nav className="w-44 border-r border-line p-2">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => openSettings(t.id)}
-              className={cn(
-                'block w-full rounded px-2 py-1.5 text-left text-ui-md',
-                tab === t.id ? 'bg-panel-2 text-ink' : 'text-ink-2 hover:text-ink',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        <div className="flex-1 space-y-5 p-5">
-          {tab === 'general' && (
-            <Row label="Theme">
-              <select
-                className="h-7 rounded bg-panel-2 px-2"
-                value={settings.theme}
-                onChange={(e) => void update({ theme: e.target.value as typeof settings.theme })}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
+      className="fixed inset-0 z-40 flex flex-col bg-app text-ink"
+    >
+      <header className="drag-region flex h-10 shrink-0 items-center justify-between border-b border-line bg-panel pr-2 pl-20">
+        <div className="text-ui-lg font-semibold">Settings</div>
+        <IconButton
+          label="Close settings"
+          shortcut="escape"
+          className="no-drag"
+          onClick={close}
+          autoFocus
+        >
+          <X className="h-4 w-4" />
+        </IconButton>
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <nav aria-label="Settings sections" className="w-[220px] shrink-0 border-r border-line p-2">
+          {SETTINGS_TABS.map((t) => {
+            const Icon = t.icon
+            const selected = t.id === current.id
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-current={selected ? 'page' : undefined}
+                onClick={() => openSettings(t.id)}
+                className={cn(
+                  'flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left text-ui-lg transition-colors focus-visible:outline-2 focus-visible:outline-brand',
+                  selected
+                    ? 'bg-panel-2 font-medium text-ink'
+                    : 'text-ink-2 hover:bg-panel-2/60 hover:text-ink',
+                )}
               >
-                <option value="dark">Dark</option>
-                <option value="light">Light</option>
-                <option value="system">System</option>
-              </select>
-            </Row>
-          )}
-          {tab === 'ai' && (
-            <>
-              {providers.map((p) => (
-                <label
-                  key={p.id}
-                  className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 hover:border-line-strong"
-                >
-                  <input
-                    type="radio"
-                    name="provider"
-                    checked={settings.provider === p.id}
-                    onChange={() => void update({ provider: p.id as ProviderId })}
-                    className="mt-0.5"
-                  />
-                  <div className="flex-1">
-                    <div className="text-ui-lg">{p.label}</div>
-                    <div className={cn('text-ui', p.available ? 'text-ok' : 'text-ink-3')}>
-                      {p.available ? `Ready ${p.version ?? ''}` : p.detail}
-                    </div>
-                  </div>
-                </label>
-              ))}
-              <Row label="Anthropic API key">
-                <Input
-                  type="password"
-                  value={settings.providers.anthropic.apiKey ?? ''}
-                  placeholder="sk-ant-…"
-                  onChange={(e) =>
-                    void update((s) => ({
-                      ...s,
-                      providers: {
-                        ...s.providers,
-                        anthropic: { ...s.providers.anthropic, apiKey: e.target.value },
-                      },
-                    }))
-                  }
-                />
-              </Row>
-            </>
-          )}
-          {tab === 'generation' && (
-            <>
-              <Row label={`Variants per generation: ${settings.variantCount}`}>
-                <input
-                  type="range"
-                  min={1}
-                  max={8}
-                  value={settings.variantCount}
-                  onChange={(e) => void update({ variantCount: Number(e.target.value) })}
-                />
-              </Row>
-              <Row label="Interview depth">
-                <select
-                  className="h-7 rounded bg-panel-2 px-2"
-                  value={settings.interviewDepth}
-                  onChange={(e) =>
-                    void update({
-                      interviewDepth: e.target.value as typeof settings.interviewDepth,
-                    })
-                  }
-                >
-                  <option value="off">Off</option>
-                  <option value="quick">Quick</option>
-                  <option value="standard">Standard</option>
-                  <option value="deep">Deep</option>
-                </select>
-              </Row>
-            </>
-          )}
-          {tab !== 'general' && tab !== 'ai' && tab !== 'generation' && (
-            <div className="text-ink-3">Coming soon.</div>
-          )}
+                <Icon className={cn('h-4 w-4', selected ? 'text-ink' : 'text-ink-3')} />
+                {t.label}
+              </button>
+            )
+          })}
+        </nav>
+        <div ref={content} className="min-w-0 flex-1 overflow-auto">
+          <div className="mx-auto max-w-[720px] px-8 pt-8 pb-16">
+            <h2 className="mb-6 text-[20px] leading-7 font-semibold tracking-[-0.01em]">
+              {current.label}
+            </h2>
+            {current.id === 'general' && <GeneralSection />}
+            {current.id === 'ai' && <AISection />}
+            {current.id === 'generation' && <GenerationSection />}
+            {current.id === 'canvas' && <CanvasSection />}
+            {current.id === 'shortcuts' && <ShortcutsSection />}
+            {current.id === 'export' && <ExportSection />}
+            {current.id === 'about' && <AboutSection />}
+          </div>
         </div>
       </div>
-    </Dialog>
-  )
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label>{label}</Label>
-      {children}
     </div>
   )
 }

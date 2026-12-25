@@ -1,0 +1,149 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMockProvider } from '@shared/ai/providers/mock'
+import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
+import type { DvBridge } from '@shared/bridge'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setBridge } from '../../platform'
+import { useProject } from '../../state/project-store'
+import { useUI } from '../../state/ui-store'
+import {
+  applyCandidate,
+  applyDesignFile,
+  applyPreset,
+  changeByPrompt,
+  designMdText,
+  exploreVariants,
+  importFromUrl,
+  parseDesignFile,
+} from './actions'
+import { DesignSystemPanel } from './DesignSystemPanel'
+import { useDsEditor } from './editor-store'
+import { ColorEditor } from './editors/ColorEditor'
+import { ComponentEditor } from './editors/ShapeEditors'
+
+// Offline AI: the mock provider answers the design-system prompt contracts.
+vi.mock('../../state/ai-runner', () => ({
+  runAI: vi.fn(async (input: { system: string; prompt: string }) => {
+    const r = await createMockProvider({ delayMs: 0 }).run(
+      { runId: 't', provider: 'mock', ...input },
+      () => {},
+      new AbortController().signal,
+    )
+    return r.text
+  }),
+}))
+
+// Screen iframes are covered by the screens workstream; keep these tests DOM-only.
+vi.mock('../screens/ScreenFrame', () => ({
+  ScreenFrame: () => <div data-testid="screen-frame" />,
+}))
+
+const tokens = () => useProject.getState().project!.designSystem.tokens
+
+beforeEach(() => {
+  useProject.getState().close()
+  useProject.getState().newProject('Demo')
+  useUI.getState().closeDesignSystem()
+  useDsEditor.setState({ tab: 'colors', draft: null })
+})
+
+afterEach(() => setBridge(null))
+
+describe('design-system actions', () => {
+  it('applies a preset to every screen via the tokens', () => {
+    applyPreset('brutalist')
+    expect(tokens().radius.md).toBe('0px')
+    expect(tokens().components?.buttonPrimary).toContain('uppercase')
+  })
+
+  it('changes one section by prompt and leaves the rest alone', async () => {
+    const before = structuredClone(tokens())
+    const summary = await changeByPrompt('bolder colours', 'colors')
+    expect(summary).toBeTruthy()
+    expect(tokens().colors.primary).not.toBe(before.colors.primary)
+    expect(tokens().radius).toEqual(before.radius)
+  })
+
+  it('makes system options and applies a candidate safely', async () => {
+    const groupId = await exploreVariants('warmer', 'colors')
+    const group = useProject
+      .getState()
+      .project!.designSystem.variantGroups.find((g) => g.id === groupId)!
+    expect(group.status).toBe('open')
+    expect(group.candidates.length).toBeGreaterThan(0)
+
+    // A candidate with junk (as an AI might write) is sanitised on apply.
+    const junk = structuredClone(DEFAULT_TOKENS)
+    junk.colors.primary = 'red; } body { display: none'
+    useProject.getState().updateDesignSystemGroup(groupId, {
+      candidates: [{ id: 'cand_x', label: 'Junk', tokens: junk }],
+    })
+    applyCandidate(groupId, 'cand_x')
+    expect(tokens().colors.primary).toMatch(/^#[0-9a-f]{6}$/)
+    const resolved = useProject
+      .getState()
+      .project!.designSystem.variantGroups.find((g) => g.id === groupId)!
+    expect(resolved.status).toBe('resolved')
+  })
+
+  it('imports a DESIGN.md with guidelines and exports one', () => {
+    const r = parseDesignFile(
+      '# Acme\n\n## Colors\n- Primary: #e11d48\n\n## Guidelines\n- No stock photos\n',
+    )
+    applyDesignFile(r)
+    expect(tokens().colors.primary).toBe('#e11d48')
+    expect(useProject.getState().project!.designSystem.guidelines.map((g) => g.text)).toEqual([
+      'No stock photos',
+    ])
+    expect(designMdText()).toContain('No stock photos')
+  })
+
+  it('imports a website through the bridge, stylesheets included', async () => {
+    const fetchText = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: url.endsWith('.css')
+        ? ':root{--primary:#0f766e} body{background:#fdfcf9;color:#1c1917}'
+        : '<html><head><link rel="stylesheet" href="/site.css"></head></html>',
+    }))
+    setBridge({ net: { fetchText } } as unknown as DvBridge)
+    const r = await importFromUrl('example.com')
+    expect(fetchText).toHaveBeenCalledWith('https://example.com/')
+    expect(fetchText).toHaveBeenCalledWith('https://example.com/site.css')
+    expect(r.tokens.colors.primary).toBe('#0f766e')
+    expect(r.tokens.colors.background).toBe('#fdfcf9')
+  })
+})
+
+describe('design-system editors', () => {
+  it('edits a colour and shows its contrast', () => {
+    render(<ColorEditor tokens={tokens()} />)
+    const input = screen.getByLabelText('primary hex')
+    fireEvent.change(input, { target: { value: '#000000' } })
+    fireEvent.blur(input)
+    expect(tokens().colors.primary).toBe('#000000')
+    expect(screen.getAllByTitle(/Contrast/).length).toBeGreaterThan(3)
+  })
+
+  it('warns about component classes that will be dropped', () => {
+    render(<ComponentEditor tokens={tokens()} />)
+    const box = screen.getByLabelText('Card classes')
+    fireEvent.change(box, { target: { value: 'rounded-lg bg-surface bg-red-500' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('bg-red-500')
+    fireEvent.blur(box)
+    expect(tokens().components?.card).toBe('rounded-lg bg-surface')
+  })
+
+  it('opens the full editor from the panel and previews a preset before applying', async () => {
+    render(<DesignSystemPanel />)
+    fireEvent.click(screen.getByLabelText('Open design system editor'))
+    const dialog = await screen.findByRole('dialog', { name: 'Design system' })
+    fireEvent.click(within(dialog).getByRole('button', { name: /Presets/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Midnight/ }))
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Midnight preset')
+    expect(tokens().colors.background).toBe(DEFAULT_TOKENS.colors.background)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply to all screens' }))
+    await waitFor(() => expect(tokens().colors.background).toBe('#0b0d12'))
+  })
+})

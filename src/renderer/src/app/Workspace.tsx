@@ -1,4 +1,5 @@
 import { Canvas } from '../features/canvas/Canvas'
+import { VariantsLayer } from '../features/variants/VariantsLayer'
 import { useUI } from '../state/ui-store'
 import { LayersPanel } from './LayersPanel'
 import { ResizeHandle } from './ResizeHandle'
@@ -32,6 +33,7 @@ export function Workspace() {
         )}
         <main className="relative min-w-0 flex-1">
           <Canvas />
+          <VariantsLayer />
           <ToolPill />
         </main>
         <ResizeHandle
