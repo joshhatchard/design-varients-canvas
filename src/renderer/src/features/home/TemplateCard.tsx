@@ -18,7 +18,7 @@ export function TemplateCard({
       type="button"
       onClick={onUse}
       data-testid={`template-${template.id}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-panel text-left transition-colors hover:border-line-strong focus-visible:border-brand focus-visible:outline-none"
+      className="group flex flex-col overflow-hidden rounded-xl border border-line bg-panel text-left transition-colors hover:border-line-strong focus-visible:border-brand focus-visible:outline-none"
     >
       <Thumbnail tokens={template.tokens} frames={frames} className="border-b border-line" />
       <div className="px-3 py-2.5">

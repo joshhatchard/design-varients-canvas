@@ -6,6 +6,7 @@ import { Switch } from '../../../components/ui/switch'
 import { cn } from '../../../lib/utils'
 import { useSettings } from '../../../state/settings-store'
 import { useUI } from '../../../state/ui-store'
+import { openEngineSetup } from '../../home/onboarding-store'
 import { ACCENTS } from '../appearance'
 import { SettingsRow, SettingsSection } from '../SettingsRow'
 
@@ -109,16 +110,14 @@ export function AppearanceSection() {
             />
           )}
         </SettingsRow>
-        <SettingsRow
-          label="Welcome tour"
-          description="Show the first-run setup again on the projects page"
-        >
+        <SettingsRow label="Welcome tour" description="Show the first-run engine setup again">
           <Button
             size="sm"
             onClick={() => {
               void update({ onboardingCompleted: false })
               useUI.getState().closeSettings()
               useUI.getState().goHome()
+              openEngineSetup()
             }}
           >
             Show again

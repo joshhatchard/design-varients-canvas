@@ -23,14 +23,7 @@ export type AppEvent =
   | { type: 'toast'; level: 'info' | 'success' | 'error'; message: string }
 
 export type SettingsTab =
-  | 'general'
-  | 'ai'
-  | 'generation'
-  | 'canvas'
-  | 'shortcuts'
-  | 'export'
-  | 'privacy'
-  | 'about'
+  'general' | 'ai' | 'generation' | 'canvas' | 'shortcuts' | 'export' | 'privacy' | 'about'
 
 export type AppEventType = AppEvent['type']
 export type AppEventOf<T extends AppEventType> = Extract<AppEvent, { type: T }>
