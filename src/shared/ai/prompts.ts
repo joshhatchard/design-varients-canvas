@@ -131,7 +131,7 @@ export function planText(plan: VariantPlan): string {
   return `${plan.name}: ${plan.idea}\nLayout: ${plan.layout}\nWhat sets it apart: ${plan.distinct}`
 }
 
-export type PlanTarget = 'screen' | 'element' | 'design-system'
+export type PlanTarget = 'screen' | 'element' | 'design-system' | 'sections'
 
 /**
  * Planner: one small call that writes N genuinely different briefs before the
@@ -151,6 +151,8 @@ export function planVariantsPrompt(args: {
     screen: 'whole-screen layouts',
     element: 'alternatives for one element of a screen',
     'design-system': 'design-system directions (palette, type, shape, depth)',
+    sections:
+      'new sections to add below the existing content of a page (the existing sections stay as they are)',
   }[args.target]
   return {
     system: `You are a design director planning ${what}. You make each option a genuinely different idea (structure, hierarchy, composition, emphasis), not a recolour or a reshuffle of the same parts. Every option must still satisfy the request and stay on the product's design system.
@@ -249,6 +251,49 @@ export function screenVariantPrompt(args: {
 <screen name="2-4 word name for this variant" rationale="one sentence on the idea">
 ...html...
 </screen>`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  }
+}
+
+/**
+ * Extend a screen: design only the NEW sections the user asked for. The app
+ * inserts them into the current page (shared/html/sections.ts), so the
+ * existing sections can't change.
+ */
+export function extendScreenPrompt(args: {
+  project: Project
+  screen: Screen
+  currentHtml: string
+  request: string
+  direction: string | VariantPlan
+  siblings?: string[]
+  imageCount?: number
+}): Prompt {
+  const size =
+    args.screen.device === 'custom' ? args.screen.frame : DEVICE_SIZES[args.screen.device]
+  const direction =
+    typeof args.direction === 'string'
+      ? `Direction for this option: ${args.direction}.`
+      : `Brief for this option:\n${planText(args.direction)}`
+  return {
+    system: systemPrompt(args.project),
+    prompt: [
+      `The screen "${args.screen.name}" (${size.width}px wide) already exists. Here it is:\n${args.currentHtml}`,
+      `Add new sections to it. Request: ${args.request}`,
+      referenceNote(args.imageCount),
+      direction,
+      args.siblings?.length &&
+        `Other options are being made in parallel (${args.siblings.join(', ')}); make yours clearly different from them.`,
+      `Rules:
+- Output ONLY the new sections, as one or more top-level elements (usually <section>). Do not repeat, restyle or rewrite anything that is already on the page: no navigation, no hero, no footer. They stay exactly as they are and your sections are inserted after the existing content (before the footer, if there is one).
+- Match the existing page's visual language: the same container widths, spacing rhythm, type styles and token classes, so the new sections look like they belong.
+- Write real copy that continues the page's story.`,
+      `Respond with exactly one block:
+<sections name="2-4 word name for this option" rationale="one sentence on the idea">
+...the new sections' html...
+</sections>`,
     ]
       .filter(Boolean)
       .join('\n\n'),
@@ -467,10 +512,12 @@ User: ${args.message}
 Classify as json, one of:
 {"kind":"add-screen","name":"...","request":"..."}
 {"kind":"screen-variants","screenId":"...","request":"..."}
+{"kind":"extend-screen","screenId":"...","request":"..."}
 {"kind":"edit-screen","screenId":"...","request":"..."}
 {"kind":"element-variants","request":"..."}
 ${edit ? '{"kind":"element-edit","request":"..."}\n' : ''}{"kind":"design-system","section":"colors|typography|radius|spacing|shadows|null","request":"..."}
-{"kind":"reply","text":"..."}${edit ? '\nUse element-edit for a small, specific change to the selected element (size, colour token, text, spacing); element-variants when the user wants options for it.' : ''}`,
+{"kind":"reply","text":"..."}
+Use extend-screen when they want to add sections or content to an existing page (more sections, the rest of the page, below the hero, a pricing or FAQ section on this page); screen-variants only to rethink the whole page.${edit ? '\nUse element-edit for a small, specific change to the selected element (size, colour token, text, spacing); element-variants when the user wants options for it.' : ''}`,
   }
 }
 
@@ -524,10 +571,11 @@ Then, only if something should be made or changed, add exactly one action on its
 Actions:
 {"kind":"add-screen","name":"2-3 word page name","request":"what the page needs"}
 {"kind":"screen-variants","screenId":"<id>","request":"what to explore"}
+{"kind":"extend-screen","screenId":"<id>","request":"which sections to add to the page"}
 {"kind":"edit-screen","screenId":"<id>","request":"the exact change"}
 {"kind":"element-variants","request":"what to explore for the selected element"}
 ${edit ? '{"kind":"element-edit","request":"the exact change to the selected element"}\n' : ''}{"kind":"design-system","section":"colors|typography|radius|spacing|shadows|null","request":"..."}
-Use edit-screen for a small precise change, screen-variants when they want options.${edit ? ' Use element-edit for a small precise change to the selected element, element-variants when they want options for it.' : ''} Use the selected screen's id when they say "this". ${args.imageCount ? 'Put a short description of the reference images (layout, style, notable details) into the request so the designer can use it.' : ''}
+Use edit-screen for a small precise change. Use extend-screen when they want to add sections or content to an existing page (the rest of the page, sections below the hero, a features or pricing section on this page): it keeps what's there and makes options for the new sections only. Use screen-variants only when they want to rethink the whole page.${edit ? ' Use element-edit for a small precise change to the selected element, element-variants when they want options for it.' : ''} Use the selected screen's id when they say "this". ${args.imageCount ? 'Put a short description of the reference images (layout, style, notable details) into the request so the designer can use it.' : ''}
 No action for questions, thanks or chat.`,
   }
 }

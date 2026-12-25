@@ -8,6 +8,7 @@ import {
   replaceElement,
 } from '@shared/html/element-ids'
 import { mergeSection } from '@shared/design-system/css'
+import { appendSections } from '@shared/html/sections'
 import type {
   AIImageInput,
   ElementId,
@@ -203,6 +204,53 @@ export async function generateScreenVariants(
         ...engineExtras(opts),
       }),
     toScreenHtml: (r) => normalizeScreenHtml(r.html),
+  })
+}
+
+/**
+ * Add new sections to an existing screen, as N options. The current page stays
+ * exactly as it is; each option is the page plus a different take on the new
+ * sections, so picking one keeps the hero (and everything else) unchanged.
+ * With no current version yet, falls back to whole-screen variants.
+ */
+export async function extendScreenVariants(
+  screenId: ScreenId,
+  request: string,
+  opts: GenerationOptions = {},
+): Promise<VariantGroupId> {
+  const screen = findScreen(screenId)
+  const base = currentVariant(screen)
+  if (!screen || !base?.html) return generateScreenVariants(screenId, request, opts)
+  const count = variantCount()
+  const withNew = (fragment: string) => {
+    try {
+      return appendSections(base.html, fragment)
+    } catch {
+      return base.html
+    }
+  }
+  return runGroup({
+    signal: opts.signal,
+    screenId,
+    scope: { kind: 'screen' },
+    prompt: request,
+    count,
+    source: () => ({ kind: 'edit', prompt: request, parentVariantId: base.id }),
+    fallbackLabel: (i) => `Option ${i + 1}`,
+    run: (signal, onPartial) =>
+      engine.extendScreenVariants({
+        runner: runAI,
+        project: project(),
+        screen,
+        baseHtml: base.html,
+        request,
+        count,
+        signal,
+        onProgress: ({ index, partial }) =>
+          onPartial(index, partial?.html ? { ...partial, html: withNew(partial.html) } : null),
+        ...engineExtras(opts),
+      }),
+    toScreenHtml: (r) => appendSections(base.html, r.html),
   })
 }
 

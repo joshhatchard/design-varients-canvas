@@ -1,4 +1,4 @@
-import type { ChatIntent } from '@shared/ai/engine'
+import { preferExtend, type ChatIntent } from '@shared/ai/engine'
 import { describeElement } from '@shared/html/element-ids'
 import type {
   ChatAttachment,
@@ -16,6 +16,7 @@ import {
   cancelGroup,
   editElement,
   editScreen,
+  extendScreenVariants,
   generateDesignSystemVariants,
   generateElementVariants,
   generateScreenVariants,
@@ -295,7 +296,7 @@ async function runTurn(text: string, attachments: ChatAttachment[], selDesc: str
     )
     clearTimeout(timer)
     const parsed = parseTurn(raw)
-    action = parsed.action
+    action = parsed.action ? preferExtend(parsed.action, project()) : null
     update(replyId, {
       content: parsed.reply || (action ? actionPreface(action) : 'Done.'),
       status: 'done',
@@ -323,6 +324,8 @@ function actionPreface(a: ChatIntent): string {
     case 'screen-variants':
     case 'element-variants':
       return `I’ll make ${variantCount()} options.`
+    case 'extend-screen':
+      return `I’ll add those sections, with ${variantCount()} options to pick from.`
     case 'edit-screen':
     case 'element-edit':
       return 'I’ll make that change.'
@@ -352,6 +355,22 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
         screen.id,
         (msgId, signal) =>
           generateScreenVariants(screen.id, a.request, opts(signal)).then(
+            finishGroup(msgId, screen.id, screen.name),
+          ),
+      )
+    }
+    case 'extend-screen': {
+      const screen = project().screens.find((s) => s.id === a.screenId)
+      if (!screen) {
+        say('I couldn’t find that screen. Select it on the canvas and ask again.')
+        return
+      }
+      return runGeneration(
+        `Adding to **${screen.name}**: ${variantCount()} options for the new sections. The rest of the page stays as it is.`,
+        [`Designing ${variantCount()} options for the new sections`],
+        screen.id,
+        (msgId, signal) =>
+          extendScreenVariants(screen.id, a.request, opts(signal)).then(
             finishGroup(msgId, screen.id, screen.name),
           ),
       )

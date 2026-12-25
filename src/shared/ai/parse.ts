@@ -129,6 +129,11 @@ export function parseScreens(text: string): ParsedScreen[] {
   return parseBlocks(hidePartialOpenTag(text, 'screen'), 'screen')
 }
 
+/** Extract `<sections>...</sections>` blocks: new sections to add to a screen. */
+export function parseSections(text: string): ParsedScreen[] {
+  return parseBlocks(hidePartialOpenTag(text, 'sections'), 'sections')
+}
+
 /** Extract `<element>...</element>` blocks for element-level variants. */
 export function parseElements(text: string): ParsedScreen[] {
   return parseBlocks(hidePartialOpenTag(text, 'element'), 'element')
