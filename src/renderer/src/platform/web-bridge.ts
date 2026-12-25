@@ -5,7 +5,7 @@ import { migrateProject, summarizeRaw } from '@shared/persistence/schema'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types/settings'
 import { createAnthropicProvider } from '@shared/ai/providers/anthropic'
 import { createMockProvider } from '@shared/ai/providers/mock'
-import { testProvider } from '@shared/ai/fallback'
+import { fallbackChain, runWithFallback, testProvider } from '@shared/ai/fallback'
 import { idb } from './idb'
 
 /**
@@ -84,8 +84,24 @@ export function createWebBridge(): DvBridge {
         if (!p) throw new Error(`${req.provider} is only available in the desktop app`)
         const ac = new AbortController()
         runs.set(req.runId, ac)
+        // Same fallback rule as the desktop registry: the fallback engine from
+        // settings, if it exists in the browser, when the main one fails first.
+        const ids = fallbackChain(
+          req.provider,
+          req.fallbackProviders ?? [settings.fallbackProvider],
+        ).filter((id) => providers[id])
+        const modelFor = (id: ProviderId) =>
+          id === 'anthropic' ? settings.providers.anthropic.model : undefined
         try {
-          return await p.run(req, (e) => listeners.forEach((l) => l(e)), ac.signal)
+          return await runWithFallback({
+            req,
+            chain: ids.map((id, i) => ({
+              provider: providers[id]!,
+              model: i === 0 ? (req.model ?? modelFor(id)) : modelFor(id),
+            })),
+            emit: (e) => listeners.forEach((l) => l(e)),
+            signal: ac.signal,
+          })
         } finally {
           runs.delete(req.runId)
         }
