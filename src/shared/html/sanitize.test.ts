@@ -59,6 +59,8 @@ describe('sanitizeScreenHtml', () => {
       "background-image: url('https://x.com/a.png')",
     )
     expect(sanitizeStyle('x: expression(alert(1))')).toBeNull()
+    expect(sanitizeStyle('scroll-behavior: smooth')).toBe('scroll-behavior: smooth')
+    expect(sanitizeStyle('behavior: url(x.htc)')).toBeNull()
   })
 
   it('keeps inline SVG but removes animation elements and external use', () => {
