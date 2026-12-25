@@ -14,6 +14,7 @@ import { ExportSection } from './sections/ExportSection'
 import { GenerationSection } from './sections/GenerationSection'
 import { PrivacySection } from './sections/PrivacySection'
 import { ShortcutsSection } from './sections/ShortcutsSection'
+import { UsageSection } from './sections/UsageSection'
 import { ShortcutCheatSheet } from './ShortcutCheatSheet'
 import { SETTINGS_TABS, type SettingsTabDef } from './tabs'
 import { useAppearance } from './useAppearance'
@@ -123,6 +124,7 @@ export function SettingsDialog() {
               {current.id === 'canvas' && <CanvasSection />}
               {current.id === 'export' && <ExportSection />}
               {current.id === 'shortcuts' && <ShortcutsSection />}
+              {current.id === 'usage' && <UsageSection />}
               {current.id === 'privacy' && <PrivacySection />}
               {current.id === 'about' && <AboutSection />}
             </div>

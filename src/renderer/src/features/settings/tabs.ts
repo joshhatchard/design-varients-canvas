@@ -7,6 +7,7 @@ import {
   Lock,
   Palette,
   Sparkles,
+  BarChart3,
   type LucideIcon,
 } from 'lucide-react'
 import type { SettingsTab } from '@shared/types'
@@ -63,6 +64,14 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
     icon: Keyboard,
     group: 'App',
     description: 'Click a shortcut, then press the new keys. Escape cancels.',
+  },
+  {
+    id: 'usage',
+    label: 'Usage',
+    icon: BarChart3,
+    group: 'Account',
+    description:
+      'What your AI engines have done on this computer. Kept locally; nothing is sent anywhere.',
   },
   {
     id: 'privacy',
