@@ -10,12 +10,17 @@ import {
   applyCandidate,
   applyDesignFile,
   applyPreset,
+  applyProposal,
   changeByPrompt,
   designMdText,
   exploreVariants,
   importFromUrl,
   parseDesignFile,
+  presetProposal,
+  proposeChange,
+  restoreVersion,
 } from './actions'
+import { ProposedChange } from './ProposedChange'
 import { DesignSystemPanel } from './DesignSystemPanel'
 import { useDsEditor } from './editor-store'
 import { ColorEditor } from './editors/ColorEditor'
@@ -44,7 +49,12 @@ beforeEach(() => {
   useProject.getState().close()
   useProject.getState().newProject('Demo')
   useUI.getState().closeDesignSystem()
-  useDsEditor.setState({ tab: 'colors', draft: null })
+  useDsEditor.setState({
+    tab: 'overview',
+    sectionTab: 'tokens',
+    proposal: null,
+    previewScreenId: null,
+  })
 })
 
 afterEach(() => setBridge(null))
@@ -116,6 +126,38 @@ describe('design-system actions', () => {
   })
 })
 
+describe('history and proposals', () => {
+  it('saves a version on every apply and rolls back', async () => {
+    applyPreset('playful')
+    await changeByPrompt('bolder colours', 'colors')
+    const history = useProject.getState().project!.designSystem.history!
+    expect(history.map((v) => v.source)).toEqual(['initial', 'preset', 'prompt'])
+    restoreVersion(history[0]!.id)
+    expect(tokens().colors).toEqual(DEFAULT_TOKENS.colors)
+    expect(tokens().radius).toEqual(DEFAULT_TOKENS.radius)
+    expect(useProject.getState().project!.designSystem.history!.at(-1)!.source).toBe('restore')
+  })
+
+  it('reviews a prompt change before applying it', async () => {
+    const before = structuredClone(tokens())
+    const p = await proposeChange('bolder colours', 'colors')
+    expect(tokens()).toEqual(before)
+    applyProposal(p, [])
+    expect(tokens()).toEqual(before)
+    applyProposal(p, ['colors.primary'])
+    expect(tokens().colors.primary).toBe(p.after.colors.primary)
+  })
+
+  it('applies only the ticked rows of a proposal', () => {
+    const p = presetProposal('midnight')!
+    render(<ProposedChange proposal={p} />)
+    fireEvent.click(screen.getByLabelText('Keep change to background'))
+    fireEvent.click(screen.getByRole('button', { name: /Apply to all/ }))
+    expect(tokens().colors.background).toBe(DEFAULT_TOKENS.colors.background)
+    expect(tokens().colors.primary).toBe(p.after.colors.primary)
+  })
+})
+
 describe('design-system editors', () => {
   it('edits a colour and shows its contrast', () => {
     render(<ColorEditor tokens={tokens()} />)
@@ -123,7 +165,7 @@ describe('design-system editors', () => {
     fireEvent.change(input, { target: { value: '#000000' } })
     fireEvent.blur(input)
     expect(tokens().colors.primary).toBe('#000000')
-    expect(screen.getAllByTitle(/Contrast/).length).toBeGreaterThan(3)
+    expect(screen.getAllByText(/:1$/).length).toBeGreaterThan(3)
   })
 
   it('warns about component classes that will be dropped', () => {
@@ -139,11 +181,14 @@ describe('design-system editors', () => {
     render(<DesignSystemPanel />)
     fireEvent.click(screen.getByLabelText('Open design system editor'))
     const dialog = await screen.findByRole('dialog', { name: 'Design system' })
-    fireEvent.click(within(dialog).getByRole('button', { name: /Presets/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Presets/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: /Midnight/ }))
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Midnight preset')
+    expect(within(dialog).getByRole('heading', { name: 'Midnight preset' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Not applied yet')).toBeInTheDocument()
     expect(tokens().colors.background).toBe(DEFAULT_TOKENS.colors.background)
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply to all screens' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Apply to all/ }))
     await waitFor(() => expect(tokens().colors.background).toBe('#0b0d12'))
+    const history = useProject.getState().project!.designSystem.history!
+    expect(history.map((v) => v.label)).toEqual(['Original', 'Midnight preset'])
   })
 })

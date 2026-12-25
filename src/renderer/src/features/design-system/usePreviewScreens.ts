@@ -1,7 +1,9 @@
 import { DEVICE_SIZES } from '@shared/types'
 import { SAMPLE_SCREENS, type SampleScreen } from '@shared/design-system/samples'
+import { tokenUsage, type TokenUsage } from '@shared/design-system/usage'
 import { useMemo } from 'react'
 import { currentVariant, useProject } from '../../state/project-store'
+import { useDsEditor } from './editor-store'
 
 export interface PreviewScreen extends SampleScreen {
   sample: boolean
@@ -34,4 +36,22 @@ export function usePreviewScreens(min = 2): PreviewScreen[] {
     }))
     return [...real, ...samples]
   }, [screens, min])
+}
+
+/** The screen chosen for previews in the editor (or the first available). */
+export function usePreviewScreen(): PreviewScreen {
+  const screens = usePreviewScreens(1)
+  const picked = useDsEditor((s) => s.previewScreenId)
+  return screens.find((s) => s.id === picked) ?? screens[0]!
+}
+
+/** Token usage counts across the project's current screens. */
+export function useTokenUsage(): TokenUsage | null {
+  const screens = useProject((s) => s.project?.screens)
+  const tokens = useProject((s) => s.project?.designSystem.tokens)
+  return useMemo(() => {
+    if (!tokens) return null
+    const htmls = (screens ?? []).map((s) => currentVariant(s)?.html ?? '').filter(Boolean)
+    return tokenUsage(tokens, htmls)
+  }, [screens, tokens])
 }
