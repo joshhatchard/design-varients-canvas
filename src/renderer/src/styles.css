@@ -8,39 +8,70 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-app: #1e1e1e;
-  --color-panel: #2c2c2c;
-  --color-panel-2: #383838;
-  --color-panel-hover: #444444;
-  --color-line: #3d3d3d;
-  --color-line-strong: #505050;
+  /* Values from /ai-design-app/ui-spec.md (Figma "Design canvas app"). Old names kept as aliases. */
+  --color-canvas: #141414;
+  --color-canvas-dot: #2a2a2a;
+  --color-app: #181818;
+  --color-panel: #1f1f1f; /* surface-1 */
+  --color-panel-2: #262626; /* surface-2 */
+  --color-panel-hover: #2e2e2e; /* surface-3 */
+  --color-overlay: #222222;
+  --color-line: #2c2c2c;
+  --color-line-strong: #3a3a3a;
   --color-ink: #f0f0f0;
-  --color-ink-2: #b3b3b3;
-  --color-ink-3: #8a8a8a;
+  --color-ink-2: #a1a1a1;
+  --color-ink-3: #6e6e6e;
   --color-brand: #0d99ff;
+  --color-brand-hover: #3dadff;
+  --color-brand-subtle: rgb(13 153 255 / 0.14);
   --color-brand-ink: #ffffff;
   --color-select: #0d99ff;
-  --color-danger: #f24822;
+  --color-ai: #a78bfa;
+  --color-ai-subtle: rgb(167 139 250 / 0.14);
   --color-ok: #14ae5c;
-  --color-canvas: #1e1e1e;
+  --color-warn: #ffc700;
+  --color-danger: #f24822;
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --text-ui: 11px;
+  --text-ui--line-height: 16px;
   --text-ui-md: 12px;
+  --text-ui-md--line-height: 16px;
   --text-ui-lg: 13px;
+  --text-ui-lg--line-height: 20px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --shadow-panel: 0 0 0 1px var(--color-line), 0 4px 16px rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 12px 32px rgb(0 0 0 / 0.45);
+  --shadow-frame: 0 1px 3px rgb(0 0 0 / 0.3);
+  --ease-ui: cubic-bezier(0.2, 0, 0, 1);
 }
 
 html:not(.dark) {
-  --color-app: #f5f5f5;
+  --color-canvas: #f3f3f3;
+  --color-canvas-dot: #d6d6d6;
+  --color-app: #fafafa;
   --color-panel: #ffffff;
-  --color-panel-2: #f0f0f0;
-  --color-panel-hover: #e6e6e6;
+  --color-panel-2: #f5f5f5;
+  --color-panel-hover: #ededed;
+  --color-overlay: #ffffff;
   --color-line: #e6e6e6;
   --color-line-strong: #d4d4d4;
-  --color-ink: #1e1e1e;
-  --color-ink-2: #5c5c5c;
-  --color-ink-3: #8a8a8a;
-  --color-canvas: #f5f5f5;
+  --color-ink: #1a1a1a;
+  --color-ink-2: #5e5e5e;
+  --color-ink-3: #9a9a9a;
+  --color-brand-hover: #0b86e0;
+  --color-brand-subtle: rgb(13 153 255 / 0.1);
+  --color-ai: #7c3aed;
+  --color-ai-subtle: rgb(124 58 237 / 0.08);
+  --color-ok: #0f9d4f;
+  --color-warn: #b88a00;
+  --color-danger: #dc3a16;
+  --shadow-panel: 0 0 0 1px var(--color-line), 0 4px 16px rgb(0 0 0 / 0.06);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 12px 32px rgb(0 0 0 / 0.12);
 }
 
 html,
@@ -54,6 +85,7 @@ body,
   font-family: var(--font-sans);
   font-size: var(--text-ui);
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
   user-select: none;
 }
 
@@ -68,4 +100,33 @@ textarea,
 }
 .no-drag {
   -webkit-app-region: no-drag;
+}
+
+/* AI streaming shimmer (spec: ai gradient sweep, 1.4s loop). Use class="ai-shimmer". */
+@keyframes ai-shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+.ai-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--color-ai-subtle) 0%,
+    rgb(167 139 250 / 0.35) 50%,
+    var(--color-ai-subtle) 100%
+  );
+  background-size: 200% 100%;
+  animation: ai-shimmer 1.4s linear infinite;
+}
+@keyframes variant-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+.variant-in {
+  animation: variant-in 240ms var(--ease-ui) both;
 }
