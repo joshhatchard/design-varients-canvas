@@ -84,6 +84,7 @@ export function toIntent(raw: unknown): ChatIntent | null {
     case 'add-screen':
       return s('name') ? { kind: 'add-screen', name: s('name'), request: s('request') } : null
     case 'screen-variants':
+    case 'extend-screen':
     case 'edit-screen':
       return s('screenId')
         ? { kind: r.kind, screenId: s('screenId') as ScreenId, request: s('request') }

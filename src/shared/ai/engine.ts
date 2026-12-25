@@ -7,7 +7,14 @@ import type { Screen } from '../types/screen'
 import { DEVICE_SIZES } from '../types/screen'
 import { getElementHtml } from '../html/element-ids'
 import { applyEditOps, coerceEditOps, type EditOp, type EditResult } from './edits'
-import { parseElements, parseJson, parseLooseHtml, parseScreens, type ParsedScreen } from './parse'
+import {
+  parseElements,
+  parseJson,
+  parseLooseHtml,
+  parseScreens,
+  parseSections,
+  type ParsedScreen,
+} from './parse'
 import {
   VARIANT_DIRECTIONS,
   currentHtml,
@@ -15,6 +22,7 @@ import {
   directEditPrompt,
   editScreenPrompt,
   elementVariantPrompt,
+  extendScreenPrompt,
   intentPrompt,
   interviewPrompt,
   planVariantsPrompt,
@@ -238,6 +246,90 @@ export async function generateScreenVariants(
       }
     }),
   ).then(throwIfAborted(signal))
+}
+
+/**
+ * N options for NEW sections of an existing screen. Each result's html is only
+ * the new sections; callers insert them with appendSections() so the existing
+ * page (hero, nav, footer) is untouched.
+ */
+export async function extendScreenVariants(
+  args: {
+    runner: AIRunner
+    project: Project
+    screen: Screen
+    /** The version being extended (usually the screen's current variant). */
+    baseHtml: string
+    request: string
+    count: number
+  } & VariantOptions,
+): Promise<(ParsedScreen | Error)[]> {
+  const { runner, project, screen, signal } = args
+  const size = screen.device === 'custom' ? screen.frame : DEVICE_SIZES[screen.device]
+  const { plans } =
+    args.plan === false
+      ? { plans: fallbackPlans(args.count) }
+      : await planVariants({
+          runner,
+          project,
+          target: 'sections',
+          subject: `new sections for the "${screen.name}" screen (${size.width}px wide), which already has this content:\n${args.baseHtml}`,
+          request: args.request,
+          count: args.count,
+          signal,
+          images: args.images,
+        })
+  args.onPlan?.(plans)
+  return Promise.all(
+    plans.map(async (plan, index) => {
+      const p = extendScreenPrompt({
+        project,
+        screen,
+        currentHtml: args.baseHtml,
+        request: args.request,
+        direction: plan,
+        siblings: plans.filter((_, i) => i !== index).map((x) => x.name),
+        imageCount: args.images?.length,
+      })
+      try {
+        const text = await forPurpose(runner, 'screen')(withImages(p, args.images), {
+          signal,
+          onDelta: (t) => args.onProgress?.({ index, partial: parseSections(t)[0] ?? null }),
+        })
+        const parsed = parseSections(text)[0] ?? parseLooseHtml(text)
+        if (!parsed?.html) throw new Error('Model returned no <sections> block')
+        return await enforceTokens(
+          runner,
+          project,
+          'element',
+          parsed,
+          args.repair !== false,
+          signal,
+        )
+      } catch (e) {
+        return toError(e)
+      }
+    }),
+  ).then(throwIfAborted(signal))
+}
+
+/**
+ * Words that mean "add to this page" rather than "rethink this page". Used to
+ * correct a model that routed an add-sections request to screen-variants,
+ * which redesigns the whole page and so brings back the hero.
+ */
+const EXTEND_WORDS =
+  /\b(add|adding|extend|continue|build out|flesh out|below|underneath|beneath|after the|under the|next section|more sections|rest of the (page|site)|the sections|new sections?|another section)\b/i
+const RETHINK_WORDS =
+  /\b(redesign|rethink|start over|from scratch|whole (page|screen)|different (layout|take))\b/i
+
+/** Turn screen-variants into extend-screen when the request is clearly "add sections". */
+export function preferExtend(intent: ChatIntent, project: Project): ChatIntent {
+  if (intent.kind !== 'screen-variants') return intent
+  const screen = project.screens.find((s) => s.id === intent.screenId)
+  if (!screen || !currentHtml(screen)) return intent
+  if (!EXTEND_WORDS.test(intent.request) || RETHINK_WORDS.test(intent.request)) return intent
+  return { kind: 'extend-screen', screenId: intent.screenId, request: intent.request }
 }
 
 export async function editScreen(args: {
@@ -517,6 +609,8 @@ export async function nextInterviewStep(
 export type ChatIntent =
   | { kind: 'add-screen'; name: string; request: string }
   | { kind: 'screen-variants'; screenId: ScreenId; request: string }
+  /** Add new sections to an existing screen; options differ only in the new sections. */
+  | { kind: 'extend-screen'; screenId: ScreenId; request: string }
   | { kind: 'edit-screen'; screenId: ScreenId; request: string }
   | { kind: 'element-variants'; request: string }
   /** Only returned when classifyIntent is called with allowElementEdit. */
@@ -527,6 +621,7 @@ export type ChatIntent =
 const INTENT_KINDS = new Set([
   'add-screen',
   'screen-variants',
+  'extend-screen',
   'edit-screen',
   'element-variants',
   'element-edit',
@@ -554,13 +649,15 @@ export async function classifyIntent(
   if (intent.kind === 'element-edit' && !args.allowElementEdit)
     return { kind: 'element-variants', request: intent.request }
   if (
-    (intent.kind === 'screen-variants' || intent.kind === 'edit-screen') &&
+    (intent.kind === 'screen-variants' ||
+      intent.kind === 'extend-screen' ||
+      intent.kind === 'edit-screen') &&
     !args.project.screens.some((s) => s.id === intent.screenId)
   ) {
     // Unknown screen id: fall back to the only screen, else ask to add one.
     const only = args.project.screens.length === 1 ? args.project.screens[0]! : null
-    if (only) return { ...intent, screenId: only.id }
+    if (only) return preferExtend({ ...intent, screenId: only.id }, args.project)
     return { kind: 'add-screen', name: 'New screen', request: intent.request }
   }
-  return intent
+  return preferExtend(intent, args.project)
 }

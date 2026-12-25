@@ -433,3 +433,36 @@ describe('mix', () => {
     ).toBeNull()
   })
 })
+
+describe('extendScreenVariants (add sections to a page)', () => {
+  it('keeps the current page and makes options only for the new sections', async () => {
+    const { screenId, baseId } = await normalisedBase()
+    const before = currentVariant(screenOf(screenId))!.html
+    const heroId = elementIdByTag(before, 'section')
+    const groupId = await gen.extendScreenVariants(
+      screenId,
+      'add features and pricing below the hero',
+    )
+    const screen = screenOf(screenId)
+    const group = screen.variantGroups.find((g) => g.id === groupId)!
+    expect(group.status).toBe('open')
+    expect(group.variantIds).toHaveLength(3)
+    for (const id of group.variantIds) {
+      const v = screen.variants.find((x) => x.id === id)!
+      expect(v.status).toBe('ready')
+      // The existing hero is still there, same element id, same content, first.
+      expect(getElementHtml(v.html, heroId)).toBe(getElementHtml(before, heroId))
+      expect(v.html.indexOf('Hero')).toBeLessThan(v.html.indexOf('Mock features'))
+      expect(v.source).toMatchObject({ kind: 'edit', parentVariantId: baseId })
+    }
+    // The model was never asked to redesign the whole screen.
+    expect(ai.prompts.some((p) => p.includes('<screen name='))).toBe(false)
+    expect(ai.prompts.some((p) => p.includes('<sections name='))).toBe(true)
+  })
+
+  it('falls back to whole-screen variants on an empty screen', async () => {
+    const screenId = useProject.getState().addScreen({ name: 'Empty' })
+    await gen.extendScreenVariants(screenId, 'add a hero')
+    expect(ai.prompts.some((p) => p.includes('<screen name='))).toBe(true)
+  })
+})
