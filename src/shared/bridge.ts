@@ -4,6 +4,7 @@ import type {
   AIStreamEvent,
   ProviderId,
   ProviderStatus,
+  ProviderTestResult,
 } from './types/ai'
 import type { Project, ProjectSummary, TrashedProjectSummary } from './types/project'
 import type { AppSettings } from './types/settings'
@@ -47,6 +48,11 @@ export interface DvBridge {
     cancel(runId: string): Promise<void>
     /** Subscribe to stream events for all runs. Returns an unsubscribe fn. */
     onEvent(listener: (event: AIStreamEvent) => void): () => void
+    /**
+     * Short "test connection" run for the settings screen: checks install and
+     * sign-in, then asks for a one-word reply. Optional while bridges adopt it.
+     */
+    test?(id: ProviderId): Promise<ProviderTestResult>
   }
 
   files: {
@@ -95,6 +101,7 @@ export const IPC = {
   aiDetectOne: 'ai:detect-one',
   aiRun: 'ai:run',
   aiCancel: 'ai:cancel',
+  aiTest: 'ai:test',
   aiEvent: 'ai:event',
   filesSaveAs: 'files:save-as',
   filesPickImages: 'files:pick-images',

@@ -135,7 +135,6 @@ export function createClaudeCodeProvider(opts: {
         req,
         onEvent,
         signal,
-        name: 'Claude Code',
         bin: opts.binary(),
         parser: createClaudeStreamParser(),
         prepare: async (dir) => {

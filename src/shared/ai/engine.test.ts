@@ -475,3 +475,13 @@ describe('chatTurnPrompt', () => {
     )
   })
 })
+
+describe('component classes', () => {
+  it('tells screen prompts to use the design system’s ds-* classes', async () => {
+    const { runner, calls } = recordingRunner()
+    await generateScreenVariants({ runner, project, screen, request: 'x', count: 1 })
+    expect(calls[0]!.system).toContain('ds-btn')
+    expect(calls[0]!.system).toContain('ds-card')
+    expect(calls[0]!.system).toContain('ds-nav-link')
+  })
+})

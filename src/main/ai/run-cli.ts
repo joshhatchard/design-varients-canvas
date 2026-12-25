@@ -1,4 +1,5 @@
 import type { AIRunRequest, AIRunResult, AIStreamEvent } from '@shared/types/ai'
+import { describeAIError } from '@shared/ai/errors'
 import { makeRunDir, onLines, removeDir, spawnCli } from './cli'
 import type { CliStreamParser } from './streams'
 
@@ -12,7 +13,6 @@ export async function runCliProvider(args: {
   req: AIRunRequest
   onEvent: (e: AIStreamEvent) => void
   signal: AbortSignal
-  name: string
   bin: string
   parser: CliStreamParser
   /** Build the argument list; may write files into `dir`. */
@@ -52,7 +52,7 @@ export async function runCliProvider(args: {
     }
     const out = args.parser.finish(code, stderr)
     if (out.error) {
-      const message = notFoundHint(out.error, args.name)
+      const message = describeAIError(out.error, req.provider)
       onEvent({ runId: req.runId, type: 'error', message })
       throw new Error(message)
     }
@@ -61,10 +61,4 @@ export async function runCliProvider(args: {
   } finally {
     await removeDir(dir)
   }
-}
-
-function notFoundHint(message: string, name: string): string {
-  if (/ENOENT|not recognized as an internal or external command|command not found/i.test(message))
-    return `${name} CLI not found. Install it or set its path in Settings → AI.`
-  return message
 }
