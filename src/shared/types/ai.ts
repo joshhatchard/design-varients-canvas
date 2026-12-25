@@ -51,6 +51,12 @@ export interface AIRunRequest {
   maxTokens?: number
   /** Reasoning effort hint (planner and routing use 'low'). */
   effort?: AIEffort
+  /**
+   * Providers to try, in order, if `provider` fails before writing anything
+   * (missing CLI, signed out, usage limit, outage). Omit to use the fallback
+   * from settings; pass [] for none.
+   */
+  fallbackProviders?: ProviderId[]
 }
 
 export type AIStreamEvent =
@@ -59,6 +65,11 @@ export type AIStreamEvent =
   | { runId: string; type: 'done'; text: string; usage?: AIUsage }
   | { runId: string; type: 'error'; message: string }
   | { runId: string; type: 'cancelled' }
+  /**
+   * The run's provider failed before writing anything and the run moved to
+   * the next provider in the fallback chain. Informational; more deltas follow.
+   */
+  | { runId: string; type: 'fallback'; from: ProviderId; to: ProviderId; reason: string }
 
 export interface AIUsage {
   inputTokens?: number
@@ -70,7 +81,38 @@ export interface AIRunResult {
   runId: string
   text: string
   usage?: AIUsage
+  /** Provider that produced the text (differs from the request after a fallback). */
+  provider?: ProviderId
+  /** Set when a fallback happened: the provider that failed first, and why. */
+  fallbackFrom?: { provider: ProviderId; reason: string }
 }
+
+/** Result of a short "test connection" run for the settings screen. */
+export interface ProviderTestResult {
+  id: ProviderId
+  ok: boolean
+  /** One sentence for the UI: what works, or what to do. */
+  message: string
+  /** What kind of failure, for icons or a "how to fix" link. */
+  errorKind?: AIErrorKind
+  latencyMs?: number
+  version?: string
+}
+
+/** Failure categories shared by all providers (see shared/ai/errors.ts). */
+export type AIErrorKind =
+  | 'not-installed'
+  | 'signed-out'
+  | 'auth'
+  | 'usage-limit'
+  | 'rate-limit'
+  | 'overloaded'
+  | 'network'
+  | 'model'
+  | 'refused'
+  | 'timeout'
+  | 'cancelled'
+  | 'other'
 
 /** Implemented once per provider (main process for CLIs, renderer for web). */
 export interface AIProvider {
