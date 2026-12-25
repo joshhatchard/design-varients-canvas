@@ -61,6 +61,23 @@ export interface DvBridge {
   shell: {
     openExternal(url: string): Promise<void>
   }
+
+  /**
+   * Fetch a public web page as text without CORS (desktop only; undefined on
+   * the web build). Used by the design-system importer to read a site's HTML
+   * and CSS. http(s) only, no cookies, size and time limited.
+   */
+  net?: {
+    fetchText(url: string): Promise<NetFetchResult>
+  }
+}
+
+export interface NetFetchResult {
+  ok: boolean
+  status: number
+  /** Final URL after redirects. */
+  url: string
+  text: string
 }
 
 /** IPC channel names shared by main and preload. */
@@ -83,4 +100,5 @@ export const IPC = {
   filesPickImages: 'files:pick-images',
   filesOpenText: 'files:open-text',
   shellOpenExternal: 'shell:open-external',
+  netFetchText: 'net:fetch-text',
 } as const
