@@ -40,6 +40,12 @@ export const SHORTCUTS = [
     group: 'View',
     defaultBinding: 'mod+\\',
   },
+  {
+    id: 'view.toggleRulers',
+    label: 'Show or hide rulers',
+    group: 'View',
+    defaultBinding: 'shift+r',
+  },
   { id: 'ai.focusChat', label: 'Ask AI (focus chat)', group: 'AI', defaultBinding: 'mod+k' },
   { id: 'edit.undo', label: 'Undo', group: 'Edit', defaultBinding: 'mod+z' },
   { id: 'edit.redo', label: 'Redo', group: 'Edit', defaultBinding: 'mod+shift+z' },
@@ -190,11 +196,14 @@ export function commandIdForAction(action: ShortcutAction): ShortcutId | null {
       return 'ai.focusChat'
     case 'toggle-left-panel':
       return 'view.toggleLeftPanel'
+    case 'toggle-rulers':
+      return 'view.toggleRulers'
     case 'undo':
       return 'edit.undo'
     case 'redo':
       return 'edit.redo'
-    case 'nudge':
+    default:
+      // Nudges, and any canvas action added later that isn't in the registry yet.
       return null
   }
 }
@@ -208,6 +217,7 @@ const ACTIONS: Record<ShortcutId, ShortcutAction> = {
   'canvas.zoomOut': { type: 'zoom-out' },
   'canvas.zoom100': { type: 'zoom-to', zoom: 1 },
   'view.toggleLeftPanel': { type: 'toggle-left-panel' },
+  'view.toggleRulers': { type: 'toggle-rulers' },
   'ai.focusChat': { type: 'chat' },
   'edit.undo': { type: 'undo' },
   'edit.redo': { type: 'redo' },

@@ -99,6 +99,13 @@ describe('shortcuts', () => {
       dy: 0,
     })
   })
+  it('covers the rulers toggle', () => {
+    expect(resolveShortcutWithOverrides(key('R', 'KeyR', { shiftKey: true }), {}, 'mac')).toEqual({
+      type: 'toggle-rulers',
+    })
+    const o = withShortcut({}, 'view.toggleRulers', 'mod+shift+r')
+    expect(resolveShortcutWithOverrides(key('R', 'KeyR', { shiftKey: true }), o, 'mac')).toBeNull()
+  })
   it('honours rebinding and frees the old key', () => {
     const o = withShortcut({}, 'tool.hand', 'space')
     expect(resolveShortcutWithOverrides(key(' ', 'Space'), o, 'mac')).toEqual({
