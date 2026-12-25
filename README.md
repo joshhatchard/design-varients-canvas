@@ -21,3 +21,7 @@ Pick the AI engine in Settings → AI engine. For Claude Code, install the CLI a
 `claude` once to log in; the app runs it on your machine with your own account.
 
 See `CLAUDE.md` for the architecture and module map.
+
+## Troubleshooting
+
+- **`Error: Electron uninstall` when running `npm run dev`**: Electron's app binary wasn't downloaded. Run `npm run setup:electron` (this also runs automatically after `npm install` and before `npm run dev`). If it still fails, delete `node_modules/electron` and run `npm install` again.
