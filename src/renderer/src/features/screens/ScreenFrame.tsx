@@ -1,26 +1,41 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { googleFontsUrl, tokensToThemeCss } from '@shared/design-system/css'
+import { toRenderableHtml } from '@shared/html/partial'
 import type { DesignTokens, ElementId } from '@shared/types'
+import { useProject } from '../../state/project-store'
 import { buildSrcDoc } from './srcdoc'
-import { isFrameMessage, type AppToFrame, type FrameToApp } from './protocol'
+import { isFrameMessage, type AppToFrame, type ElementBox, type FrameToApp } from './protocol'
+import { ScreenOverlay } from './ScreenOverlay'
 
 export interface ScreenFrameProps {
   /** Unique per rendered frame (a variant can be shown twice). */
   frameId: string
+  /** Screen HTML. May be half-finished while streaming; it is sanitised here. */
   html: string
   tokens: DesignTokens
   width: number
   height: number
   /** When true, clicks go to the page (prototype mode) instead of selecting elements. */
   interactive?: boolean
+  /** The selected element: drawn with the solid selection outline. */
   highlightId?: ElementId | null
+  /** Hover from outside the frame (e.g. the layers panel). The frame's own hover wins. */
+  hoverId?: ElementId | null
+  /** Canvas zoom, so outlines stay 1px on screen. Defaults to the project's viewport zoom. */
+  zoom?: number
+  /** Shows the AI "generating" strip along the bottom of the frame. */
+  streaming?: boolean
+  /** Draw hover/selection outlines. Defaults to on, except in prototype mode. */
+  showOutlines?: boolean
   onMessage?: (msg: FrameToApp) => void
   className?: string
 }
 
 /**
- * Renders one screen variant in a sandboxed iframe. The srcdoc is built once per
- * frame; later html/theme changes are pushed over postMessage (no reload, no flash).
+ * Renders one screen variant in a sandboxed iframe with hover and selection
+ * outlines drawn on top. The srcdoc is built once per frame; later html/theme
+ * changes are pushed over postMessage (no reload, no flash) and applied with a
+ * DOM morph inside the frame, so streamed HTML grows in place.
  */
 export function ScreenFrame({
   frameId,
@@ -29,24 +44,44 @@ export function ScreenFrame({
   width,
   height,
   interactive = false,
-  highlightId,
+  highlightId = null,
+  hoverId = null,
+  zoom,
+  streaming = false,
+  showOutlines,
   onMessage,
   className,
 }: ScreenFrameProps) {
   const ref = useRef<HTMLIFrameElement>(null)
   const ready = useRef(false)
-  const onMessageRef = useRef(onMessage)
+  const viewportZoom = useProject((s) => s.project?.viewport.zoom ?? 1)
+  const scale = zoom ?? viewportZoom
+  const [boxes, setBoxes] = useState<Record<string, ElementBox | null>>({})
+  const [frameHover, setFrameHover] = useState<ElementId | null>(null)
+
+  const safeHtml = useMemo(() => toRenderableHtml(html), [html])
+  const theme = useMemo(
+    () => ({ css: tokensToThemeCss(tokens), fontsUrl: googleFontsUrl(tokens) }),
+    [tokens],
+  )
+  const trackIds = useMemo(
+    () => [highlightId, hoverId].filter((x): x is ElementId => !!x),
+    [highlightId, hoverId],
+  )
+
+  // Latest values, so they can be flushed when the frame reports ready.
+  const latest = useRef({ safeHtml, theme, interactive, highlightId, trackIds, onMessage })
   useEffect(() => {
-    onMessageRef.current = onMessage
+    latest.current = { safeHtml, theme, interactive, highlightId, trackIds, onMessage }
   })
 
   // Build srcdoc once per frame id; deliberately ignore later html/token changes here.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const srcDoc = useMemo(() => buildSrcDoc({ frameId, html, tokens, interactive }), [frameId])
 
-  const send = (m: AppToFrame) => ref.current?.contentWindow?.postMessage(m, '*')
-
   useEffect(() => {
+    ready.current = false
+    const send = (m: AppToFrame) => ref.current?.contentWindow?.postMessage(m, '*')
     const handler = (e: MessageEvent) => {
       if (
         e.source !== ref.current?.contentWindow ||
@@ -54,40 +89,68 @@ export function ScreenFrame({
         e.data.frameId !== frameId
       )
         return
-      if (e.data.type === 'ready') ready.current = true
-      onMessageRef.current?.(e.data)
+      const m = e.data
+      if (m.type === 'ready') {
+        ready.current = true
+        const l = latest.current
+        // Anything that changed between building the srcdoc and now.
+        send({ target: 'dv-frame', type: 'set-html', html: l.safeHtml })
+        send({ target: 'dv-frame', type: 'set-theme', ...l.theme })
+        send({ target: 'dv-frame', type: 'set-interactive', interactive: l.interactive })
+        send({ target: 'dv-frame', type: 'highlight', elementId: l.highlightId })
+        send({ target: 'dv-frame', type: 'track', elementIds: l.trackIds })
+      }
+      if (m.type === 'boxes') {
+        setBoxes(m.boxes)
+        setFrameHover(m.hoverId)
+      }
+      if (m.type === 'hover') setFrameHover(m.elementId)
+      latest.current.onMessage?.(m)
     }
     window.addEventListener('message', handler)
     return () => window.removeEventListener('message', handler)
   }, [frameId])
 
-  useEffect(() => {
-    if (ready.current) send({ target: 'dv-frame', type: 'set-html', html })
-  }, [html])
-  useEffect(() => {
-    if (ready.current)
-      send({
-        target: 'dv-frame',
-        type: 'set-theme',
-        css: tokensToThemeCss(tokens),
-        fontsUrl: googleFontsUrl(tokens),
-      })
-  }, [tokens])
-  useEffect(() => {
-    if (ready.current) send({ target: 'dv-frame', type: 'set-interactive', interactive })
-  }, [interactive])
-  useEffect(() => {
-    send({ target: 'dv-frame', type: 'highlight', elementId: highlightId ?? null })
-  }, [highlightId])
+  const send = (m: AppToFrame) => {
+    if (ready.current) ref.current?.contentWindow?.postMessage(m, '*')
+  }
+  useEffect(() => send({ target: 'dv-frame', type: 'set-html', html: safeHtml }), [safeHtml])
+  useEffect(() => send({ target: 'dv-frame', type: 'set-theme', ...theme }), [theme])
+  useEffect(() => send({ target: 'dv-frame', type: 'set-interactive', interactive }), [interactive])
+  useEffect(
+    () => send({ target: 'dv-frame', type: 'highlight', elementId: highlightId }),
+    [highlightId],
+  )
+  useEffect(() => send({ target: 'dv-frame', type: 'track', elementIds: trackIds }), [trackIds])
 
+  const outlines = showOutlines ?? !interactive
   return (
-    <iframe
-      ref={ref}
-      title={frameId}
-      srcDoc={srcDoc}
-      sandbox="allow-scripts"
-      style={{ width, height, border: 0, display: 'block', background: 'white' }}
-      className={className}
-    />
+    <div className={className} style={{ position: 'relative', width, height }}>
+      <iframe
+        ref={ref}
+        title={frameId}
+        srcDoc={srcDoc}
+        sandbox="allow-scripts"
+        style={{ width, height, border: 0, display: 'block', background: 'white' }}
+      />
+      {outlines && (
+        <ScreenOverlay
+          boxes={boxes}
+          hoverId={frameHover ?? hoverId}
+          selectedId={highlightId}
+          zoom={scale}
+        />
+      )}
+      {streaming && (
+        <div
+          data-testid="dv-streaming"
+          className="pointer-events-none absolute inset-x-0 bottom-0 animate-pulse"
+          style={{
+            height: 3 / Math.max(scale, 0.01),
+            background: 'linear-gradient(90deg, transparent, #a78bfa, transparent)',
+          }}
+        />
+      )}
+    </div>
   )
 }
