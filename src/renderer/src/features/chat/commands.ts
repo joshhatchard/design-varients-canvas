@@ -12,6 +12,7 @@ export type ChatCommand =
   | { kind: 'variants'; request: string }
   | { kind: 'edit'; request: string }
   | { kind: 'system'; section: TokenSection | null; request: string }
+  | { kind: 'screenshot'; name: string; request: string }
   | { kind: 'interview' }
   | { kind: 'help' }
   | { kind: 'unknown'; command: string }
@@ -47,6 +48,12 @@ export const COMMANDS: CommandInfo[] = [
     args: '[colors|typography|radius|spacing|shadows|components] [idea]',
     description: 'Design system options',
     example: '/system colors warmer',
+  },
+  {
+    name: 'screenshot',
+    args: '[name][: changes]',
+    description: 'Turn an attached screenshot into an editable screen',
+    example: '/screenshot Checkout: skip the cookie banner',
   },
   {
     name: 'interview',
@@ -122,6 +129,16 @@ export function parseSlashCommand(text: string): ChatCommand | null {
         kind: 'system',
         section,
         request: (section ? more.join(' ') : rest).trim(),
+      }
+    }
+    case 'screenshot':
+    case 'import': {
+      const split = /^(.*?)\s*:\s*([\s\S]*)$/.exec(rest)
+      const name = (split ? split[1]! : rest).trim()
+      return {
+        kind: 'screenshot',
+        name: name ? pageName(name) : '',
+        request: (split?.[2] ?? '').trim(),
       }
     }
     case 'interview':
