@@ -3,6 +3,7 @@ import type { Screen } from '@shared/types'
 import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
+import { useSettings } from '../../state/settings-store'
 import { ScreenFrame } from '../screens/ScreenFrame'
 import { ScreenSnapshot } from '../screens/ScreenSnapshot'
 import type { FrameToApp } from '../screens/protocol'
@@ -47,6 +48,8 @@ export function ScreenNode({
   const variant = currentVariant(screen)
   const updateScreen = useProject((s) => s.updateScreen)
   const renaming = useCanvas((s) => s.renamingScreenId === screen.id)
+  // Settings > Canvas: names above frames. A selected screen always shows its chip.
+  const showLabel = useSettings((s) => s.settings.canvas?.showFrameLabels ?? true)
   const openMenu = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -94,7 +97,12 @@ export function ScreenNode({
           className={cn(
             'absolute left-0 cursor-default select-none truncate',
             // Spec: selected frame gets an accent chip with white 11px text.
-            selected ? 'rounded-xs bg-select text-brand-ink' : 'text-ink-2',
+            selected
+              ? 'rounded-xs bg-select text-brand-ink'
+              : showLabel
+                ? 'text-ink-2'
+                : // Hidden by Settings: keep an invisible drag handle.
+                  'text-transparent',
           )}
           style={{
             fontSize: 11 / zoom,

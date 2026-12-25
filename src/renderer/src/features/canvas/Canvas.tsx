@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CanvasViewport, FrameRect, Screen, ScreenId } from '@shared/types'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
+import { useSettings } from '../../state/settings-store'
 import { useAppEvent } from '../../lib/event-bus'
 import {
   boundsOf,
@@ -312,14 +313,30 @@ export function Canvas() {
   )
 }
 
+type CanvasBackground = 'dots' | 'grid' | 'none'
+
+/** Canvas pattern from Settings > Canvas (`background`, falling back to `showGrid`). */
+function useCanvasBackground(): CanvasBackground {
+  return useSettings((s) => {
+    const c = s.settings.canvas
+    return c?.background ?? (c?.showGrid === false ? 'none' : 'dots')
+  })
+}
+
 function Grid({ viewport }: { viewport: CanvasViewport }) {
+  const kind = useCanvasBackground()
   const size = 20 * viewport.zoom
-  if (size < 6) return null
+  if (kind === 'none' || size < 6) return null
+  const image =
+    kind === 'grid'
+      ? 'linear-gradient(to right, var(--color-canvas-dot) 1px, transparent 1px), linear-gradient(to bottom, var(--color-canvas-dot) 1px, transparent 1px)'
+      : 'radial-gradient(circle, var(--color-canvas-dot) 1px, transparent 1px)'
   return (
     <div
+      data-testid={`canvas-bg-${kind}`}
       className="pointer-events-none absolute inset-0"
       style={{
-        backgroundImage: 'radial-gradient(circle, var(--color-canvas-dot) 1px, transparent 1px)',
+        backgroundImage: image,
         backgroundSize: `${size}px ${size}px`,
         backgroundPosition: `${-viewport.x * viewport.zoom}px ${-viewport.y * viewport.zoom}px`,
       }}
