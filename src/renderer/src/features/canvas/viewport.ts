@@ -59,3 +59,23 @@ export function fitRect(
     y: rect.y + rect.height / 2 - h / 2 / zoom,
   }
 }
+
+/** Zoom levels used by zoom in / out (Figma-like stops). */
+export const ZOOM_STEPS = [0.02, 0.03, 0.06, 0.1, 0.13, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4] as const
+
+/** Next zoom stop above (dir 1) or below (dir -1) the current zoom. */
+export function nextZoomStep(zoom: number, dir: 1 | -1): number {
+  const eps = 1e-6
+  if (dir > 0) return ZOOM_STEPS.find((z) => z > zoom + eps) ?? MAX_ZOOM
+  return [...ZOOM_STEPS].reverse().find((z) => z < zoom - eps) ?? MIN_ZOOM
+}
+
+/** Zoom keeping the centre of a (w, h) viewport fixed. */
+export function zoomAtCenter(v: CanvasViewport, zoom: number, w: number, h: number) {
+  return zoomAt(v, zoom, w / 2, h / 2)
+}
+
+/** The visible canvas-space rect for a (w, h) viewport. */
+export function visibleRect(v: CanvasViewport, w: number, h: number): FrameRect {
+  return { x: v.x, y: v.y, width: w / v.zoom, height: h / v.zoom }
+}
