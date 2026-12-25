@@ -8,6 +8,7 @@ const ai = vi.hoisted(() => ({
   prompts: [] as string[],
   failWhen: null as null | ((prompt: string, n: number) => boolean),
   hang: false,
+  respond: null as null | ((prompt: string) => string | null),
 }))
 
 vi.mock('./ai-runner', async () => {
@@ -28,6 +29,8 @@ vi.mock('./ai-runner', async () => {
           ),
         )
       if (ai.failWhen?.(input.prompt, i)) throw new Error('mock failure')
+      const fixed = ai.respond?.(input.prompt)
+      if (fixed != null) return fixed
       let text = ''
       const r = await mock.run(
         { runId: `r${i}`, provider: 'mock', ...input },
@@ -64,6 +67,7 @@ beforeEach(async () => {
   ai.prompts = []
   ai.failWhen = null
   ai.hang = false
+  ai.respond = null
   setCount(3)
   useProject.getState().close()
   useProject.getState().newProject('Test')
@@ -264,5 +268,18 @@ describe('regenerate, dismiss, reopen, restore', () => {
 
     expect(gen.restoreVariant(id, b!)).toBe(true)
     expect(screenOf(id).currentVariantId).toBe(b)
+  })
+})
+
+describe('direct edits', () => {
+  it('keeps element ids when the model drops them', async () => {
+    const { screenId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const stripped = html.replace(/ data-dv-id="[^"]*"/g, '').replace('>Start<', '>Begin<')
+    ai.respond = () => `<screen name="Edited" rationale="r">${stripped}</screen>`
+    await gen.editScreen(screenId, 'rename the button')
+    const cur = currentVariant(screenOf(screenId))!
+    expect(cur.label).toBe('Edited')
+    expect(getElementHtml(cur.html, btn)).toContain('Begin')
   })
 })

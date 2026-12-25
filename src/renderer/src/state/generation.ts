@@ -386,7 +386,7 @@ export async function moreLikeThis(
             .catch(toError),
         ),
       ),
-    toScreenHtml: (r) => normalizeScreenHtml(r.html),
+    toScreenHtml: (r) => normalizeScreenHtml(r.html, { previous: v.html }),
   })
 }
 
@@ -424,7 +424,7 @@ export async function editScreen(screenId: ScreenId, request: string): Promise<v
   const r = await engine.editScreen({ runner: runAI, project: project(), html: base.html, request })
   useProject.getState().commitVariant(screenId, {
     label: r.name ?? 'Edited',
-    html: normalizeScreenHtml(r.html),
+    html: normalizeScreenHtml(r.html, { previous: base.html }),
     rationale: r.rationale,
     source: { kind: 'edit', prompt: request, parentVariantId: base.id },
   })
