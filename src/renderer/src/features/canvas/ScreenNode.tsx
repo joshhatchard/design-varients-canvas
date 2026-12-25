@@ -4,6 +4,7 @@ import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { ScreenFrame } from '../screens/ScreenFrame'
+import { ScreenSnapshot } from '../screens/ScreenSnapshot'
 import type { FrameToApp } from '../screens/protocol'
 import { useScreenDrag } from './useScreenDrag'
 import { toggleId } from './geometry'
@@ -29,7 +30,7 @@ export function ScreenNode({
   screen: Screen
   zoom: number
   onWheel: (dx: number, dy: number, zoomGesture: boolean, cx: number, cy: number) => void
-  /** False when far off-screen: render a placeholder instead of the iframe. */
+  /** False when far off-screen: show the frame's last static copy instead of the iframe. */
   live?: boolean
 }) {
   const tokens = useProject((s) => s.project!.designSystem.tokens)
@@ -125,7 +126,14 @@ export function ScreenNode({
         onContextMenu={openMenu}
       >
         {variant?.html && !live ? (
-          <div className="h-full w-full bg-white" data-testid="screen-placeholder" />
+          // Culled: the frame's last static copy (no iframe), white until it was ever live.
+          <div className="h-full w-full" data-testid="screen-placeholder">
+            <ScreenSnapshot
+              frameId={`${screen.id}:${variant.id}`}
+              width={screen.frame.width}
+              height={screen.frame.height}
+            />
+          </div>
         ) : variant?.html ? (
           <ScreenFrame
             frameId={`${screen.id}:${variant.id}`}
