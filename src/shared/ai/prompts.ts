@@ -1,11 +1,18 @@
 import type { DesignSystem, TokenSection } from '../types/design-system'
 import type { PageBrief, Screen } from '../types/screen'
 import type { Project } from '../types/project'
+import type { ScreenId } from '../types/ids'
 import { DEVICE_SIZES } from '../types/screen'
+import { tokenRulesText } from './tokens'
 
 /**
  * Prompt builders. Every builder returns { system, prompt } for an AIRunner.
- * Keep the output contracts in sync with parse.ts.
+ * Keep the output contracts in sync with parse.ts / edits.ts and the mock
+ * provider (providers/mock.ts recognises each contract by its marker text).
+ *
+ * The system prompt depends only on the project's design system, so it is
+ * identical across the N parallel runs of one request and across requests
+ * until the system changes. That keeps API prompt caching effective.
  */
 
 export interface Prompt {
@@ -14,14 +21,12 @@ export interface Prompt {
 }
 
 const MARKUP_RULES = `Markup rules:
-- Output HTML only (no <html>, <head>, <body>, no <script>). One root element per screen.
-- Style ONLY with Tailwind v4 utility classes. Use the design system's semantic tokens:
-  colours bg-background text-foreground bg-surface bg-primary text-primary-foreground bg-secondary bg-muted text-muted-foreground bg-accent border-border ring-ring text-destructive;
-  fonts font-sans font-display font-mono; radii rounded-sm rounded-md rounded-lg rounded-xl rounded-full; shadows shadow-sm shadow-md shadow-lg; headings use tracking-[var(--tracking-heading)].
-- Never hard-code hex colours or font families; that breaks design-system changes.
-- Images: use https://picsum.photos/seed/<word>/<w>/<h> or inline SVG. Icons: inline SVG (lucide style, stroke=currentColor).
+- Output HTML only (no <html>, <head>, <body>, no <script>, no <style>). One root element per screen.
+- Style ONLY with Tailwind v4 utility classes, following the design-system rules below.
+- Images: use https://picsum.photos/seed/<word>/<w>/<h> or inline SVG. Icons: inline SVG (lucide style, stroke="currentColor", fill="none").
 - Realistic, specific copy for this product. No lorem ipsum.
-- Preserve every existing data-dv-id attribute you keep. New elements need no id.`
+- Preserve every existing data-dv-id attribute you keep. New elements need no id.
+- Do not use tools, run commands or read files. Answer directly in the requested format.`
 
 export function describeDesignSystem(ds: DesignSystem): string {
   const b = ds.brief
@@ -34,7 +39,9 @@ export function describeDesignSystem(ds: DesignSystem): string {
     b.avoid.length && `Avoid: ${b.avoid.join(', ')}`,
     `Fonts: sans ${t.typography.fonts.sans.family}, display ${t.typography.fonts.display.family}`,
     `Density: ${t.spacing.density}. Radius md ${t.radius.md}.`,
-    `Colours: ${Object.entries(t.colors)
+    `Colours (for your judgement only; always refer to them by token name): ${Object.entries(
+      t.colors,
+    )
       .map(([k, v]) => `${k} ${v}`)
       .join(', ')}`,
     ds.guidelines.length && `Guidelines:\n${ds.guidelines.map((g) => `- ${g.text}`).join('\n')}`,
@@ -49,6 +56,8 @@ You design beautiful, production-quality screens that follow the design system e
 
 Design system:
 ${describeDesignSystem(project.designSystem)}
+
+${tokenRulesText(project.designSystem.tokens)}
 
 ${MARKUP_RULES}`
 }
@@ -65,7 +74,7 @@ export function briefText(brief?: PageBrief): string {
     .join('\n')
 }
 
-/** Distinct creative directions so parallel variants differ meaningfully. */
+/** Fallback creative directions, used when the planner step is off or fails. */
 export const VARIANT_DIRECTIONS = [
   'the most conventional, polished take a top SaaS company would ship',
   'a bolder, more editorial take with stronger typography and contrast',
@@ -77,27 +86,137 @@ export const VARIANT_DIRECTIONS = [
   'an asymmetric, magazine-style composition',
 ]
 
+/** One entry of the planner's output: a concrete, distinct brief for one variant. */
+export interface VariantPlan {
+  name: string
+  /** The core idea in one sentence. */
+  idea: string
+  /** Concrete structure: what goes where, in order. */
+  layout: string
+  /** What makes this one different from the others. */
+  distinct: string
+}
+
+export function planText(plan: VariantPlan): string {
+  return `${plan.name}: ${plan.idea}\nLayout: ${plan.layout}\nWhat sets it apart: ${plan.distinct}`
+}
+
+export type PlanTarget = 'screen' | 'element' | 'design-system'
+
+/**
+ * Planner: one small call that writes N genuinely different briefs before the
+ * N parallel generations run. Asking one generation for "3 variants" tends to
+ * give near-copies; separate briefs force real differences.
+ */
+export function planVariantsPrompt(args: {
+  project: Project
+  target: PlanTarget
+  /** What is being designed: screen name + size, the element's HTML, or the section. */
+  subject: string
+  request: string
+  count: number
+}): Prompt {
+  const what = {
+    screen: 'whole-screen layouts',
+    element: 'alternatives for one element of a screen',
+    'design-system': 'design-system directions (palette, type, shape, depth)',
+  }[args.target]
+  return {
+    system: `You are a design director planning ${what}. You make each option a genuinely different idea (structure, hierarchy, composition, emphasis), not a recolour or a reshuffle of the same parts. Every option must still satisfy the request and stay on the product's design system.
+
+Product context:
+${describeDesignSystem(args.project.designSystem)}`,
+    prompt: `Subject: ${args.subject}
+Request: ${args.request || 'Give fresh alternatives.'}
+
+Plan ${args.count} distinct directions. Respond with json only:
+{"variants": [{"name": "2-4 words", "idea": "one sentence", "layout": "concrete structure, top to bottom", "distinct": "what makes it different from the others"}]}`,
+  }
+}
+
+/** Pull the first top-level-ish `<tag>...</tag>` (nesting-aware) out of HTML. */
+export function extractTag(html: string, tag: string): string | null {
+  const open = new RegExp(`<${tag}\\b[^>]*>`, 'i')
+  const m = open.exec(html)
+  if (!m) return null
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi')
+  re.lastIndex = m.index
+  let depth = 0
+  let t: RegExpExecArray | null
+  while ((t = re.exec(html))) {
+    depth += t[1] ? -1 : 1
+    if (depth === 0) return html.slice(m.index, t.index + t[0].length)
+  }
+  return null
+}
+
+/**
+ * Nav and footer from another screen's current version, so a new page reuses
+ * them instead of inventing new ones (drift between pages is a common complaint).
+ */
+export function sharedChrome(project: Project, exclude: ScreenId): string | null {
+  for (const s of project.screens) {
+    if (s.id === exclude || !s.currentVariantId) continue
+    const html = s.variants.find((v) => v.id === s.currentVariantId)?.html
+    if (!html) continue
+    const parts = [
+      extractTag(html, 'header') ?? extractTag(html, 'nav'),
+      extractTag(html, 'footer'),
+    ]
+      .filter(Boolean)
+      .join('\n')
+    if (parts) return parts
+  }
+  return null
+}
+
+export function currentHtml(screen: Screen): string | null {
+  if (!screen.currentVariantId) return null
+  return screen.variants.find((v) => v.id === screen.currentVariantId)?.html ?? null
+}
+
 export function screenVariantPrompt(args: {
   project: Project
   screen: Screen
   request: string
-  direction: string
+  /** A planner brief, or a fallback direction string. */
+  direction: string | VariantPlan
   otherScreens?: string[]
+  /** Names of the sibling variants being generated in parallel. */
+  siblings?: string[]
+  /** Existing nav/footer markup to reuse. */
+  chrome?: string | null
+  /** The screen's current version, if any. */
+  current?: string | null
 }): Prompt {
   const size =
     args.screen.device === 'custom' ? args.screen.frame : DEVICE_SIZES[args.screen.device]
+  const direction =
+    typeof args.direction === 'string'
+      ? `Direction for this variant: ${args.direction}.`
+      : `Brief for this variant:\n${planText(args.direction)}`
   return {
     system: systemPrompt(args.project),
-    prompt: `Design the screen "${args.screen.name}" for a ${size.width}px-wide viewport.
-${briefText(args.screen.brief)}
-Request: ${args.request}
-Direction for this variant: ${args.direction}.
-${args.otherScreens?.length ? `Other screens in this product (keep nav/footer consistent): ${args.otherScreens.join(', ')}` : ''}
-
-Respond with exactly one block:
+    prompt: [
+      `Design the screen "${args.screen.name}" for a ${size.width}px-wide viewport.`,
+      briefText(args.screen.brief),
+      `Request: ${args.request}`,
+      direction,
+      args.siblings?.length &&
+        `Other variants are being made in parallel (${args.siblings.join(', ')}); make yours clearly different from them.`,
+      args.otherScreens?.length &&
+        `Other screens in this product: ${args.otherScreens.join(', ')}.`,
+      args.chrome &&
+        `Reuse this existing navigation/footer exactly (same markup and data-dv-id values) so pages stay consistent:\n${args.chrome}`,
+      args.current &&
+        `Current version of this screen, for content and context (the layout may change to follow the brief):\n${args.current}`,
+      `Respond with exactly one block:
 <screen name="2-4 word name for this variant" rationale="one sentence on the idea">
 ...html...
 </screen>`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
   }
 }
 
@@ -112,7 +231,7 @@ export function editScreenPrompt(args: {
 ${args.html}
 
 Apply this change: ${args.request}
-Keep everything else the same. Respond with one <screen name="..." rationale="..."> block containing the full updated screen.`,
+Keep everything else the same, including every data-dv-id. Respond with one <screen name="..." rationale="..."> block containing the full updated screen.`,
   }
 }
 
@@ -121,20 +240,78 @@ export function elementVariantPrompt(args: {
   screenHtml: string
   elementHtml: string
   request: string
-  direction: string
+  direction: string | VariantPlan
+  siblings?: string[]
+}): Prompt {
+  const direction =
+    typeof args.direction === 'string'
+      ? `Direction: ${args.direction}.`
+      : `Brief for this alternative:\n${planText(args.direction)}`
+  return {
+    system: systemPrompt(args.project),
+    prompt: [
+      `Full screen for context:\n${args.screenHtml}`,
+      `Redesign only this element:\n${args.elementHtml}`,
+      `Request: ${args.request || 'Give a fresh alternative.'}`,
+      direction,
+      args.siblings?.length &&
+        `Other alternatives are being made in parallel (${args.siblings.join(', ')}); make yours clearly different.`,
+      `It must fit in the same place in the layout and keep the same purpose and content unless asked. Respond with exactly one block:
+<element name="2-4 word name" rationale="one sentence">...one root element...</element>`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  }
+}
+
+/**
+ * Small direct edit on a selected element, as id-addressed operations
+ * (see edits.ts). Nothing outside the element is regenerated.
+ */
+export function directEditPrompt(args: {
+  project: Project
+  screenHtml: string
+  elementHtml: string
+  elementId: string
+  request: string
 }): Prompt {
   return {
     system: systemPrompt(args.project),
     prompt: `Full screen for context:
 ${args.screenHtml}
 
-Redesign only this element:
+The user selected element ${args.elementId}:
 ${args.elementHtml}
 
-Request: ${args.request || 'Give a fresh alternative.'}
-Direction: ${args.direction}.
-It must fit in the same place in the layout. Respond with exactly one block:
-<element name="2-4 word name" rationale="one sentence">...one root element...</element>`,
+Change requested: ${args.request}
+
+Make the smallest change that does this, touching only the selected element and its descendants (address them by data-dv-id). Respond with json only, {"ops": [...]}, using these operations:
+{"op":"class","id":"el_…","add":["…"],"remove":["…"]}   add/remove Tailwind classes (token classes only)
+{"op":"setClass","id":"el_…","value":"…"}               replace the class list
+{"op":"text","id":"el_…","value":"…"}                   replace text of an element with no child elements
+{"op":"attr","id":"el_…","name":"…","value":"…"|null}   set or remove an attribute (no style, no event handlers)
+{"op":"replace","id":"el_…","html":"<…>"}               replace an element with new markup (one root)
+{"op":"insert","id":"el_…","position":"prepend|append|before|after","html":"<…>"}  add new markup (before/after only for descendants)
+{"op":"remove","id":"el_…"}                              remove a descendant`,
+  }
+}
+
+/** Ask for a corrected version when output broke design-system rules. */
+export function repairTokensPrompt(args: {
+  project: Project
+  kind: 'screen' | 'element'
+  html: string
+  violations: string[]
+}): Prompt {
+  return {
+    system: systemPrompt(args.project),
+    prompt: `This ${args.kind} breaks the design-system rules:
+${args.violations.map((v) => `- ${v}`).join('\n')}
+
+${args.html}
+
+Replace each hard-coded colour or font with the closest semantic token utility and change nothing else (same structure, copy and data-dv-id values). Respond with exactly one block:
+<${args.kind} name="same name" rationale="same rationale">...html...</${args.kind}>`,
   }
 }
 
@@ -142,11 +319,15 @@ export function designSystemPrompt(args: {
   project: Project
   request: string
   section?: TokenSection
-  direction: string
+  direction: string | VariantPlan
 }): Prompt {
   const current = JSON.stringify(args.project.designSystem.tokens, null, 2)
+  const direction =
+    typeof args.direction === 'string'
+      ? `Direction: ${args.direction}.`
+      : `Brief for this option:\n${planText(args.direction)}`
   return {
-    system: `You are a senior brand and design-systems designer. You produce cohesive, accessible design tokens (WCAG AA contrast for foreground/background pairs).`,
+    system: `You are a senior brand and design-systems designer. You produce cohesive, accessible design tokens (WCAG AA contrast for every foreground/background pair, e.g. primary-foreground on primary).`,
     prompt: `Product brief:
 ${describeDesignSystem(args.project.designSystem)}
 
@@ -155,7 +336,8 @@ ${current}
 
 Request: ${args.request || 'Propose a design system for this product.'}
 ${args.section ? `Only change the "${args.section}" section; copy every other section unchanged.` : 'You may change every section.'}
-Direction: ${args.direction}.
+${direction}
+Keep every existing colour key (you may add new ones). Font families must be real Google Fonts.
 
 Respond with a fenced json block: {"label": "2-4 words", "rationale": "one sentence", "tokens": <full tokens object, same shape as current>}`,
   }
@@ -185,7 +367,10 @@ export function intentPrompt(args: {
   project: Project
   message: string
   selection: string
+  /** Offer the element-edit route (callers that handle it opt in). */
+  allowElementEdit?: boolean
 }): Prompt {
+  const edit = args.allowElementEdit
   return {
     system: `You route requests in a design tool. Screens: ${args.project.screens.map((s) => `"${s.name}" (${s.id})`).join(', ') || 'none'}.`,
     prompt: `Selection: ${args.selection || 'nothing'}
@@ -196,7 +381,7 @@ Classify as json, one of:
 {"kind":"screen-variants","screenId":"...","request":"..."}
 {"kind":"edit-screen","screenId":"...","request":"..."}
 {"kind":"element-variants","request":"..."}
-{"kind":"design-system","section":"colors|typography|radius|spacing|shadows|null","request":"..."}
-{"kind":"reply","text":"..."}`,
+${edit ? '{"kind":"element-edit","request":"..."}\n' : ''}{"kind":"design-system","section":"colors|typography|radius|spacing|shadows|null","request":"..."}
+{"kind":"reply","text":"..."}${edit ? '\nUse element-edit for a small, specific change to the selected element (size, colour token, text, spacing); element-variants when the user wants options for it.' : ''}`,
   }
 }
