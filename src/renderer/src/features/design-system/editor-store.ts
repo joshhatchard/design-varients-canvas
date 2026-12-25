@@ -4,13 +4,7 @@ import { create } from 'zustand'
 import { useUI } from '../../state/ui-store'
 
 export type EditorTab =
-  | 'overview'
-  | TokenSection
-  | 'presets'
-  | 'import'
-  | 'export'
-  | 'guidelines'
-  | 'history'
+  'overview' | TokenSection | 'presets' | 'import' | 'export' | 'guidelines' | 'history'
 
 export type SectionTab = 'tokens' | 'variants' | 'history'
 

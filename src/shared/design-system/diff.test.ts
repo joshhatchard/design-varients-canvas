@@ -14,7 +14,12 @@ describe('token diff', () => {
       expect.arrayContaining(['primary', 'radius/md', 'font/display']),
     )
     const primary = d.find((c) => c.path === 'colors.primary')!
-    expect(primary).toMatchObject({ section: 'colors', kind: 'color', before: '#4f46e5', after: '#2f5bff' })
+    expect(primary).toMatchObject({
+      section: 'colors',
+      kind: 'color',
+      before: '#4f46e5',
+      after: '#2f5bff',
+    })
   })
 
   it('applies only the ticked changes, moving fonts as a whole', () => {
@@ -22,10 +27,17 @@ describe('token diff', () => {
     after.colors.primary = '#2f5bff'
     after.colors.foreground = '#222222'
     after.typography.fonts.display = { family: 'Fraunces', googleFont: 'Fraunces', weights: [600] }
-    const next = applyChanges(DEFAULT_TOKENS, after, ['colors.primary', 'typography.fonts.display.family'])
+    const next = applyChanges(DEFAULT_TOKENS, after, [
+      'colors.primary',
+      'typography.fonts.display.family',
+    ])
     expect(next.colors.primary).toBe('#2f5bff')
     expect(next.colors.foreground).toBe(DEFAULT_TOKENS.colors.foreground)
-    expect(next.typography.fonts.display).toEqual({ family: 'Fraunces', googleFont: 'Fraunces', weights: [600] })
+    expect(next.typography.fonts.display).toEqual({
+      family: 'Fraunces',
+      googleFont: 'Fraunces',
+      weights: [600],
+    })
   })
 
   it('handles removing dark mode', () => {

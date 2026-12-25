@@ -70,7 +70,8 @@ export function saveVersion(label = 'Manual edits'): void {
 export function restoreVersion(id: string): void {
   const v = ds().history?.find((x) => x.id === id)
   if (!v) return
-  if ((ds().history ?? []).length && currentVersionId(ds()) === null) saveVersion('Edits before restore')
+  if ((ds().history ?? []).length && currentVersionId(ds()) === null)
+    saveVersion('Edits before restore')
   commitTokens(structuredClone(v.tokens), { label: `Restored "${v.label}"`, source: 'restore' })
   emit({ type: 'toast', level: 'info', message: `Restored "${v.label}"` })
 }

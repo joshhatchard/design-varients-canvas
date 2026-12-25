@@ -23,7 +23,10 @@ function Value({ change, side }: { change: TokenChange; side: 'before' | 'after'
   return (
     <span className="flex min-w-0 items-center gap-1.5 font-mono text-ui-md">
       {change.kind === 'color' && (
-        <span className="h-3 w-3 shrink-0 rounded-sm border border-line" style={{ background: v }} />
+        <span
+          className="h-3 w-3 shrink-0 rounded-sm border border-line"
+          style={{ background: v }}
+        />
       )}
       {change.kind === 'length' && (
         <span className="h-3 w-3 shrink-0 border border-ink-3" style={{ borderTopLeftRadius: v }} />
@@ -48,7 +51,12 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
   const [showAfter, setShowAfter] = useState(true)
   const picked = changes.filter((c) => !unticked.has(c.path))
   const partial = useMemo(
-    () => normalizeForPreview(proposal.before, proposal.after, picked.map((c) => c.path)),
+    () =>
+      normalizeForPreview(
+        proposal.before,
+        proposal.after,
+        picked.map((c) => c.path),
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [proposal, unticked],
   )
@@ -75,8 +83,8 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
         <div className="min-w-0">
           <h1 className="truncate text-[20px] font-semibold text-ink">{proposal.title}</h1>
           <p className="mt-0.5 text-ui-lg text-ink-2">
-            {proposal.source} · {changes.length} token {changes.length === 1 ? 'change' : 'changes'} ·
-            contrast {aaHolds(partial) ? 'stays AA' : 'drops below AA'}
+            {proposal.source} · {changes.length} token {changes.length === 1 ? 'change' : 'changes'}{' '}
+            · contrast {aaHolds(partial) ? 'stays AA' : 'drops below AA'}
           </p>
           {proposal.summary && <p className="mt-1 text-ui-md text-ink-3">{proposal.summary}</p>}
         </div>
@@ -100,7 +108,9 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
           {(['Before', 'After'] as const).map((side) => (
             <div key={side}>
               <div className="mb-1.5 flex items-center gap-2 text-ui-md">
-                <span className={side === 'After' ? 'font-medium text-brand' : 'font-medium text-ink'}>
+                <span
+                  className={side === 'After' ? 'font-medium text-brand' : 'font-medium text-ink'}
+                >
                   {side}
                 </span>
                 <span className="text-ink-3">{screen.name}</span>
@@ -121,8 +131,8 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
             className="mb-1.5 text-ui-md text-ink-2 hover:text-ink"
             onClick={() => setShowAfter((v) => !v)}
           >
-            Showing <strong className="text-ink">{showAfter ? 'after' : 'before'}</strong> · click to
-            flip
+            Showing <strong className="text-ink">{showAfter ? 'after' : 'before'}</strong> · click
+            to flip
           </button>
           <ScreenPreview
             html={screen.html}
@@ -137,26 +147,46 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
       <section className="mt-4 overflow-hidden rounded-xl border border-line">
         <div className="flex h-10 items-center justify-between border-b border-line bg-panel-2/40 px-3">
           <span className="text-ui-lg text-ink">
-            {changes.length} changes <span className="text-ui-md text-ink-3">Untick anything you want to keep</span>
+            {changes.length} changes{' '}
+            <span className="text-ui-md text-ink-3">Untick anything you want to keep</span>
           </span>
-          <button className="text-ui-md text-ink hover:underline" onClick={() => setUnticked(new Set())}>
+          <button
+            className="text-ui-md text-ink hover:underline"
+            onClick={() => setUnticked(new Set())}
+          >
             Select all
           </button>
         </div>
         <div className="max-h-[260px] overflow-y-auto">
           {changes.length === 0 && (
-            <div className="p-3 text-ui-md text-ink-3">Nothing would change. Your system already matches.</div>
+            <div className="p-3 text-ui-md text-ink-3">
+              Nothing would change. Your system already matches.
+            </div>
           )}
           {changes.map((c) => {
             const on = !unticked.has(c.path)
             const n = used(c)
             return (
-              <div key={c.path} className={cn('flex h-9 items-center gap-3 border-b border-line px-3 last:border-0', !on && 'opacity-50')}>
-                <Checkbox checked={on} onCheckedChange={() => toggle(c.path)} aria-label={`Keep change to ${c.label}`} />
+              <div
+                key={c.path}
+                className={cn(
+                  'flex h-9 items-center gap-3 border-b border-line px-3 last:border-0',
+                  !on && 'opacity-50',
+                )}
+              >
+                <Checkbox
+                  checked={on}
+                  onCheckedChange={() => toggle(c.path)}
+                  aria-label={`Keep change to ${c.label}`}
+                />
                 <span className="w-44 truncate font-mono text-ui-md text-ink">{c.label}</span>
-                <span className="w-32 min-w-0"><Value change={c} side="before" /></span>
+                <span className="w-32 min-w-0">
+                  <Value change={c} side="before" />
+                </span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-3" />
-                <span className="min-w-0 flex-1"><Value change={c} side="after" /></span>
+                <span className="min-w-0 flex-1">
+                  <Value change={c} side="after" />
+                </span>
                 {n != null && <span className="text-ui text-ink-3">used {n}×</span>}
               </div>
             )
@@ -167,7 +197,8 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
       <div className="mt-auto flex items-center gap-2 rounded-xl border border-line bg-panel-2/40 p-3">
         <Layers className="h-4 w-4 text-ink-3" />
         <span className="flex-1 text-ui-md text-ink-2">
-          {picked.length} of {changes.length} changes · {pages || 'no'} {pages === 1 ? 'page' : 'pages'}
+          {picked.length} of {changes.length} changes · {pages || 'no'}{' '}
+          {pages === 1 ? 'page' : 'pages'}
         </span>
         <Button variant="ghost" onClick={() => close(null)}>
           Discard
@@ -184,7 +215,16 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
             <Sparkles className="h-3 w-3" /> Make variants instead
           </Button>
         )}
-        <Button variant="primary" disabled={!picked.length} onClick={() => applyProposal(proposal, picked.map((c) => c.path))}>
+        <Button
+          variant="primary"
+          disabled={!picked.length}
+          onClick={() =>
+            applyProposal(
+              proposal,
+              picked.map((c) => c.path),
+            )
+          }
+        >
           <Check className="h-3 w-3" /> Apply to all {pages > 1 ? `${pages} pages` : 'screens'}
         </Button>
       </div>

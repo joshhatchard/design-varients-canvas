@@ -169,13 +169,7 @@ function contrastLine(t: DesignTokens) {
   return { body, button, ok: body >= 4.5 && button >= 4.5 }
 }
 
-function CandidateGroup({
-  group,
-  compact,
-}: {
-  group: DesignSystemVariantGroup
-  compact: boolean
-}) {
+function CandidateGroup({ group, compact }: { group: DesignSystemVariantGroup; compact: boolean }) {
   const screen = usePreviewScreen()
   const current = useProject((s) => s.project?.designSystem.tokens)
   const candidates = useMemo(

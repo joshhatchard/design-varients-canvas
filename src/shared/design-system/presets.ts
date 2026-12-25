@@ -297,7 +297,11 @@ export const PRESETS: DesignSystemPreset[] = [
     },
     radius: { sm: '2px', md: '3px', lg: '4px', xl: '6px', full: '9999px' },
     spacing: { unit: 4, density: 'compact' },
-    shadows: { sm: 'none', md: '0 0 0 1px rgb(34 197 94 / 0.25)', lg: '0 0 24px rgb(34 197 94 / 0.2)' },
+    shadows: {
+      sm: 'none',
+      md: '0 0 0 1px rgb(34 197 94 / 0.25)',
+      lg: '0 0 24px rgb(34 197 94 / 0.2)',
+    },
   }),
   preset('pastel', 'Pastel', 'Soft lilac and mint, airy and gentle. Wellness and journaling.', {
     colors: paletteFrom({
@@ -426,34 +430,39 @@ export const PRESETS: DesignSystemPreset[] = [
       lg: '0 0 48px rgb(34 211 238 / 0.25)',
     },
   }),
-  preset('clinic', 'Clinic', 'Calm teal, big readable type, clear forms. Health and public services.', {
-    colors: paletteFrom({
-      background: '#ffffff',
-      foreground: '#0f2a2e',
-      primary: '#0f766e',
-      accent: '#f59e0b',
-      surface: '#f0f9f8',
-    }),
-    typography: {
-      ...DEFAULT_TOKENS.typography,
-      fonts: {
-        sans: font('Lexend', [400, 500, 600]),
-        display: font('Lexend', [600, 700]),
-        mono: font('IBM Plex Mono', [400, 500]),
+  preset(
+    'clinic',
+    'Clinic',
+    'Calm teal, big readable type, clear forms. Health and public services.',
+    {
+      colors: paletteFrom({
+        background: '#ffffff',
+        foreground: '#0f2a2e',
+        primary: '#0f766e',
+        accent: '#f59e0b',
+        surface: '#f0f9f8',
+      }),
+      typography: {
+        ...DEFAULT_TOKENS.typography,
+        fonts: {
+          sans: font('Lexend', [400, 500, 600]),
+          display: font('Lexend', [600, 700]),
+          mono: font('IBM Plex Mono', [400, 500]),
+        },
+        baseSize: 18,
+        scaleRatio: 1.2,
+        lineHeight: 1.6,
+        headingTracking: -0.01,
       },
-      baseSize: 18,
-      scaleRatio: 1.2,
-      lineHeight: 1.6,
-      headingTracking: -0.01,
+      radius: { sm: '6px', md: '8px', lg: '12px', xl: '16px', full: '9999px' },
+      spacing: { unit: 4, density: 'spacious' },
+      components: {
+        ...DEFAULT_COMPONENTS,
+        input:
+          'w-full rounded-md border-2 border-border bg-background px-4 py-3 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-4 focus:ring-ring',
+      },
     },
-    radius: { sm: '6px', md: '8px', lg: '12px', xl: '16px', full: '9999px' },
-    spacing: { unit: 4, density: 'spacious' },
-    components: {
-      ...DEFAULT_COMPONENTS,
-      input:
-        'w-full rounded-md border-2 border-border bg-background px-4 py-3 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-4 focus:ring-ring',
-    },
-  }),
+  ),
 ]
 
 export function getPreset(id: string): DesignSystemPreset | undefined {

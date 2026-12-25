@@ -24,7 +24,7 @@ describe('version history', () => {
       ds.tokens = next
     }
     expect(ds.history).toHaveLength(MAX_VERSIONS)
-    expect(ds.history[0]!.label).toBe('Original')
-    expect(ds.history.at(-1)!.label).toBe(`v${MAX_VERSIONS + 4}`)
+    expect(ds.history![0]!.label).toBe('Original')
+    expect(ds.history!.at(-1)!.label).toBe(`v${MAX_VERSIONS + 4}`)
   })
 })

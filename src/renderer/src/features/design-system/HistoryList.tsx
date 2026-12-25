@@ -4,6 +4,7 @@ import type { DesignSystem, DesignSystemVersion, TokenSection } from '@shared/ty
 import { Eye, History, RotateCcw, Save } from 'lucide-react'
 import { Badge, Button, EmptyState } from '../../components/ui'
 import { restoreVersion, saveVersion, showProposal } from './actions'
+import { timeAgo } from './format'
 
 const SOURCE: Record<DesignSystemVersion['source'], string> = {
   initial: 'Start',
@@ -13,16 +14,6 @@ const SOURCE: Record<DesignSystemVersion['source'], string> = {
   import: 'Import',
   restore: 'Restore',
   manual: 'Saved',
-}
-
-export function timeAgo(iso: string, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000))
-  if (s < 45) return 'just now'
-  const m = Math.round(s / 60)
-  if (m < 60) return `${m}m ago`
-  const h = Math.round(m / 60)
-  if (h < 24) return `${h}h ago`
-  return `${Math.round(h / 24)}d ago`
 }
 
 /**
@@ -46,7 +37,12 @@ export function HistoryList({ ds, section }: { ds: DesignSystem; section?: Token
             ? `Versions that changed ${SECTION_LABELS[section].toLowerCase()}.`
             : 'A version is saved each time you apply a change. Roll back any time.'}
         </p>
-        <Button size="sm" variant="outline" onClick={() => saveVersion()} disabled={!unsaved && all.length > 0}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => saveVersion()}
+          disabled={!unsaved && all.length > 0}
+        >
           <Save className="h-3 w-3" /> {unsaved ? 'Save current edits' : 'Save version'}
         </Button>
       </div>
@@ -61,10 +57,17 @@ export function HistoryList({ ds, section }: { ds: DesignSystem; section?: Token
           {list.map((v) => {
             const isCurrent = v.id === current
             return (
-              <li key={v.id} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
+              <li
+                key={v.id}
+                className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-0"
+              >
                 <span className="flex w-16 shrink-0 overflow-hidden rounded">
                   {(['background', 'primary', 'accent', 'foreground'] as const).map((k) => (
-                    <span key={k} className="h-5 flex-1" style={{ background: v.tokens.colors[k] }} />
+                    <span
+                      key={k}
+                      className="h-5 flex-1"
+                      style={{ background: v.tokens.colors[k] }}
+                    />
                   ))}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -74,7 +77,8 @@ export function HistoryList({ ds, section }: { ds: DesignSystem; section?: Token
                   </div>
                   <div className="truncate text-ui text-ink-3">
                     {SOURCE[v.source]} · {timeAgo(v.createdAt)}
-                    {v.sections.length > 0 && ` · ${v.sections.map((s) => SECTION_LABELS[s]).join(', ')}`}
+                    {v.sections.length > 0 &&
+                      ` · ${v.sections.map((s) => SECTION_LABELS[s]).join(', ')}`}
                   </div>
                 </div>
                 {!isCurrent && (

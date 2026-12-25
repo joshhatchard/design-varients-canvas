@@ -38,8 +38,8 @@ export function PresetsPanel() {
   return (
     <div>
       <p className="mb-3 text-ui-md text-ink-2">
-        Start from a preset, then tune it. Pick one to compare it with your system on a real
-        screen before applying.
+        Start from a preset, then tune it. Pick one to compare it with your system on a real screen
+        before applying.
       </p>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
         {PRESETS.map((p) => {
@@ -133,11 +133,14 @@ export function ImportPanel() {
           ? `Read ${r.found.length} colours${r.guidelines.length ? ` and ${r.guidelines.length} guidelines` : ''}; other values kept.`
           : 'Found no tokens in that text.',
     )
-    preview({
-      label: r.name ? `Imported ${r.name}` : 'Imported file',
-      tokens: r.tokens,
-      apply: () => applyDesignFile(r),
-    })
+    showProposal(
+      importProposal(
+        r.name ? `Imported ${r.name}` : 'Imported file',
+        r.tokens,
+        r.source === 'tokens' ? 'From a token file' : 'From DESIGN.md',
+        r.guidelines,
+      ),
+    )
   }
 
   const loadFile = async (file: File | undefined) => {
