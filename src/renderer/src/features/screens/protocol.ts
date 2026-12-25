@@ -93,8 +93,14 @@ export type AppToFrame =
   | { target: 'dv-frame'; type: 'request-rect'; elementId: ElementId }
   /** Elements whose boxes the frame should keep reporting (e.g. hovered in the layers panel). */
   | { target: 'dv-frame'; type: 'track'; elementIds: ElementId[] }
-  /** Scroll the frame so the element is visible. */
-  | { target: 'dv-frame'; type: 'scroll-to'; elementId: ElementId }
+  /** Scroll the frame so the element is visible. `block` defaults to 'nearest' (no move if already visible), `smooth` to true. */
+  | {
+      target: 'dv-frame'
+      type: 'scroll-to'
+      elementId: ElementId
+      block?: 'nearest' | 'center' | 'start'
+      smooth?: boolean
+    }
 
 export function isFrameMessage(data: unknown): data is FrameToApp {
   return (

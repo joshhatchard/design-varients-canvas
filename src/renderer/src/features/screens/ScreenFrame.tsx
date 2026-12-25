@@ -6,6 +6,7 @@ import { useProject } from '../../state/project-store'
 import { buildSrcDoc } from './srcdoc'
 import { isFrameMessage, type AppToFrame, type ElementBox, type FrameToApp } from './protocol'
 import { ScreenOverlay } from './ScreenOverlay'
+import { registerFrame } from './frame-registry'
 
 export interface ScreenFrameProps {
   /** Unique per rendered frame (a variant can be shown twice). */
@@ -25,6 +26,11 @@ export interface ScreenFrameProps {
   zoom?: number
   /** Shows the AI "generating" strip along the bottom of the frame. */
   streaming?: boolean
+  /**
+   * Scroll the frame to the selected element when `highlightId` changes (e.g.
+   * a layer was clicked). No-op when it's already visible. Default true.
+   */
+  scrollToSelection?: boolean
   /** Draw hover/selection outlines. Defaults to on, except in prototype mode. */
   showOutlines?: boolean
   onMessage?: (msg: FrameToApp) => void
@@ -49,6 +55,7 @@ export function ScreenFrame({
   zoom,
   streaming = false,
   showOutlines,
+  scrollToSelection = true,
   onMessage,
   className,
 }: ScreenFrameProps) {
@@ -70,9 +77,25 @@ export function ScreenFrame({
   )
 
   // Latest values, so they can be flushed when the frame reports ready.
-  const latest = useRef({ safeHtml, theme, interactive, highlightId, trackIds, onMessage })
+  const latest = useRef({
+    safeHtml,
+    theme,
+    interactive,
+    highlightId,
+    trackIds,
+    scrollToSelection,
+    onMessage,
+  })
   useEffect(() => {
-    latest.current = { safeHtml, theme, interactive, highlightId, trackIds, onMessage }
+    latest.current = {
+      safeHtml,
+      theme,
+      interactive,
+      highlightId,
+      trackIds,
+      scrollToSelection,
+      onMessage,
+    }
   })
 
   // Build srcdoc once per frame id; deliberately ignore later html/token changes here.
@@ -81,6 +104,7 @@ export function ScreenFrame({
 
   useEffect(() => {
     ready.current = false
+    let unregister: (() => void) | null = null
     const send = (m: AppToFrame) => ref.current?.contentWindow?.postMessage(m, '*')
     const handler = (e: MessageEvent) => {
       if (
@@ -99,6 +123,10 @@ export function ScreenFrame({
         send({ target: 'dv-frame', type: 'set-interactive', interactive: l.interactive })
         send({ target: 'dv-frame', type: 'highlight', elementId: l.highlightId })
         send({ target: 'dv-frame', type: 'track', elementIds: l.trackIds })
+        if (l.highlightId && l.scrollToSelection)
+          send({ target: 'dv-frame', type: 'scroll-to', elementId: l.highlightId, smooth: false })
+        unregister?.()
+        unregister = registerFrame(frameId, send)
       }
       if (m.type === 'boxes') {
         setBoxes(m.boxes)
@@ -108,7 +136,10 @@ export function ScreenFrame({
       latest.current.onMessage?.(m)
     }
     window.addEventListener('message', handler)
-    return () => window.removeEventListener('message', handler)
+    return () => {
+      window.removeEventListener('message', handler)
+      unregister?.()
+    }
   }, [frameId])
 
   const send = (m: AppToFrame) => {
@@ -117,10 +148,11 @@ export function ScreenFrame({
   useEffect(() => send({ target: 'dv-frame', type: 'set-html', html: safeHtml }), [safeHtml])
   useEffect(() => send({ target: 'dv-frame', type: 'set-theme', ...theme }), [theme])
   useEffect(() => send({ target: 'dv-frame', type: 'set-interactive', interactive }), [interactive])
-  useEffect(
-    () => send({ target: 'dv-frame', type: 'highlight', elementId: highlightId }),
-    [highlightId],
-  )
+  useEffect(() => {
+    send({ target: 'dv-frame', type: 'highlight', elementId: highlightId })
+    if (highlightId && latest.current.scrollToSelection)
+      send({ target: 'dv-frame', type: 'scroll-to', elementId: highlightId })
+  }, [highlightId])
   useEffect(() => send({ target: 'dv-frame', type: 'track', elementIds: trackIds }), [trackIds])
 
   const outlines = showOutlines ?? !interactive
