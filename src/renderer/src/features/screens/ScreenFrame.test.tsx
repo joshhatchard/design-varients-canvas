@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { ScreenFrame } from './ScreenFrame'
+import { scrollScreenTo } from './frame-registry'
 
 afterEach(cleanup)
 
@@ -87,5 +88,33 @@ describe('ScreenFrame', () => {
     })
     expect(screen.queryByTestId('dv-overlay')).toBeNull()
     expect(screen.getByTestId('dv-streaming')).toBeInTheDocument()
+  })
+
+  it('scrolls to the selection and registers itself once ready', () => {
+    const props = {
+      frameId: 'scr_a:var_a',
+      html,
+      tokens: DEFAULT_TOKENS,
+      width: 390,
+      height: 844,
+    }
+    const { container, rerender } = render(<ScreenFrame {...props} />)
+    const iframe = container.querySelector('iframe')!
+    const post = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+    expect(scrollScreenTo('scr_a', 'el_btn001')).toBe(0) // not ready yet
+    frameMessage(iframe, { type: 'ready', contentHeight: 800 })
+
+    rerender(<ScreenFrame {...props} highlightId="el_btn001" />)
+    expect(post).toHaveBeenCalledWith(
+      { target: 'dv-frame', type: 'scroll-to', elementId: 'el_btn001' },
+      '*',
+    )
+    expect(scrollScreenTo('scr_a', 'el_main01', { block: 'center' })).toBe(1)
+    expect(post).toHaveBeenLastCalledWith(
+      { target: 'dv-frame', type: 'scroll-to', elementId: 'el_main01', block: 'center' },
+      '*',
+    )
+    cleanup()
+    expect(scrollScreenTo('scr_a', 'el_main01')).toBe(0)
   })
 })

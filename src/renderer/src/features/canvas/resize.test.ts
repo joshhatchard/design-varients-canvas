@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deviceFor, handleCursor, resizeFrame } from './resize'
+import { handleCursor, resizeFrame } from './resize'
 
 const f = { x: 100, y: 100, width: 400, height: 300 }
 
@@ -30,10 +30,6 @@ describe('resizeFrame', () => {
     const r = resizeFrame(f, 'e', 96, 0, { targets: [other], threshold: 6 })
     expect(r.frame.width).toBe(500)
     expect(r.guides.some((g) => g.axis === 'x' && g.pos === 600)).toBe(true)
-  })
-  it('names the device for a size', () => {
-    expect(deviceFor(390, 844)).toBe('mobile')
-    expect(deviceFor(391, 844)).toBe('custom')
   })
   it('maps cursors', () => {
     expect(handleCursor('n')).toBe('ns-resize')
