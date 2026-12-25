@@ -12,7 +12,10 @@ export function TopBar() {
   const tool = useUI((s) => s.tool)
   const setTool = useUI((s) => s.setTool)
   const { goHome, openSettings, setExportOpen } = useUI.getState()
-  const mac = getBridge().os === 'mac'
+  const { os, platform } = getBridge()
+  const mac = os === 'mac'
+  // Windows/Linux desktop: native window controls are drawn over the right of the bar (titleBarOverlay).
+  const overlayControls = platform === 'desktop' && !mac
   const tools: { id: Tool; icon: typeof Hand; label: string }[] = [
     { id: 'move', icon: MousePointer2, label: 'Move (V)' },
     { id: 'hand', icon: Hand, label: 'Hand (H)' },
