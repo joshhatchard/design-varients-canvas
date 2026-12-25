@@ -12,7 +12,7 @@ import { resolveShortcut, type ShortcutAction } from '../features/canvas/shortcu
  * V / H tools · ⇧1 fit · ⇧2 selection · ⇧0 / ⌘0 100% · ⌘+ / ⌘- zoom ·
  * ⌘A select all screens · ⌘D duplicate · Delete/Backspace remove screens ·
  * arrows nudge (⇧ = 10) · ⇧R rulers · Esc clear · ⌘\ layers panel · ⌘K chat · ⌘, settings ·
- * ⌘Z undo · ⇧⌘Z / ⌘Y redo (project-store history, lead PR #1).
+ * ⌘Z undo · ⇧⌘Z / ⌘Y redo (project-store history).
  */
 export function useShortcuts(): void {
   useEffect(() => {
@@ -94,12 +94,10 @@ export function perform(action: ShortcutAction): boolean {
       useCanvas.getState().toggleRulers()
       return true
     case 'undo':
-    case 'redo': {
-      // undo/redo arrive with the lead's history PR; call them only if present.
-      const fn = (project as Partial<Record<'undo' | 'redo', () => void>>)[action.type]
-      if (!fn) return false
-      fn()
+      project.undo()
       return true
-    }
+    case 'redo':
+      project.redo()
+      return true
   }
 }
