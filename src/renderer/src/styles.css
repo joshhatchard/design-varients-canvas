@@ -139,3 +139,45 @@ html.reduce-motion *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
 }
+
+/* Settings → Appearance → Accent (selection, focus rings, primary buttons) */
+html[data-accent='violet'] {
+  --color-brand: #8b5cf6;
+  --color-brand-hover: #a78bfa;
+  --color-brand-subtle: rgb(139 92 246 / 0.16);
+  --color-select: #8b5cf6;
+}
+html[data-accent='green'] {
+  --color-brand: #14ae5c;
+  --color-brand-hover: #2fc777;
+  --color-brand-subtle: rgb(20 174 92 / 0.16);
+  --color-select: #14ae5c;
+}
+html[data-accent='orange'] {
+  --color-brand: #f97316;
+  --color-brand-hover: #fb8c3c;
+  --color-brand-subtle: rgb(249 115 22 / 0.16);
+  --color-select: #f97316;
+}
+html[data-accent='yellow'] {
+  --color-brand: #e0a800;
+  --color-brand-hover: #f2bc1a;
+  --color-brand-subtle: rgb(224 168 0 / 0.16);
+  --color-brand-ink: #1a1a1a;
+  --color-select: #e0a800;
+}
+html[data-accent='pink'] {
+  --color-brand: #ec4899;
+  --color-brand-hover: #f472b6;
+  --color-brand-subtle: rgb(236 72 153 / 0.16);
+  --color-select: #ec4899;
+}
+
+/* Settings → Appearance → Density. Comfortable scales the app chrome's spacing
+   and UI type a step up; generated screens (in iframes) are unaffected. */
+html[data-density='comfortable'] {
+  --spacing: 0.28125rem;
+  --text-ui: 12px;
+  --text-ui-md: 13px;
+  --text-ui-lg: 14px;
+}

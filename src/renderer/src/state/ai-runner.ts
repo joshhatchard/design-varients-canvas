@@ -7,6 +7,15 @@ import { useSettings } from './settings-store'
  * Builds the engine's AIRunner on top of the bridge: picks the provider and
  * model from settings, limits concurrency, wires streaming and cancellation.
  */
+export class GenerationTimeoutError extends Error {
+  constructor(seconds: number) {
+    super(
+      `The AI took longer than ${seconds} seconds, so I stopped it. You can raise the limit in Settings → Generation.`,
+    )
+    this.name = 'GenerationTimeoutError'
+  }
+}
+
 let active = 0
 const queue: (() => void)[] = []
 
@@ -37,6 +46,16 @@ export const runAI: AIRunner = async (input, options) => {
         ? settings.providers[provider].model
         : undefined
   const runId = nanoid()
+  // Settings → Generation → timeout (0 = never). Cancels the run and reports why.
+  const timeoutSec = settings.generationTimeoutSec ?? 0
+  let timedOut = false
+  const timer =
+    timeoutSec > 0
+      ? setTimeout(() => {
+          timedOut = true
+          void bridge.ai.cancel(runId)
+        }, timeoutSec * 1000)
+      : undefined
   let text = ''
   const off = bridge.ai.onEvent((e) => {
     if (e.runId !== runId) return
@@ -50,8 +69,13 @@ export const runAI: AIRunner = async (input, options) => {
   try {
     if (options?.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
     const res = await bridge.ai.run({ runId, provider, model, ...input })
+    if (timedOut) throw new GenerationTimeoutError(timeoutSec)
     return res.text
+  } catch (e) {
+    if (timedOut) throw new GenerationTimeoutError(timeoutSec)
+    throw e
   } finally {
+    clearTimeout(timer)
     off()
     options?.signal?.removeEventListener('abort', onAbort)
     release()

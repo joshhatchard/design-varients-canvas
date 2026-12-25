@@ -20,6 +20,8 @@ export function App() {
   const theme = useSettings((s) => s.settings.theme)
   const load = useSettings((s) => s.load)
   const reduceMotion = useSettings((s) => s.settings.ui?.reduceMotion ?? false)
+  const accent = useSettings((s) => s.settings.ui?.accent ?? 'blue')
+  const density = useSettings((s) => s.settings.ui?.density ?? 'compact')
 
   useEffect(() => void load(), [load])
   useEffect(() => {
@@ -30,6 +32,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', reduceMotion)
   }, [reduceMotion])
+  useEffect(() => {
+    document.documentElement.dataset.accent = accent
+    document.documentElement.dataset.density = density
+  }, [accent, density])
   useAutosave()
   useShortcuts()
   useEffect(() => {
