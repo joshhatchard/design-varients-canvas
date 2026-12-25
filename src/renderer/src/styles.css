@@ -130,3 +130,12 @@ textarea,
 .variant-in {
   animation: variant-in 240ms var(--ease-ui) both;
 }
+
+/* Settings → Appearance → Reduce motion */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
