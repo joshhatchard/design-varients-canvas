@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Project, ProjectSummary } from '@shared/types/project'
+import type { Project, ProjectSummary, TrashedProjectSummary } from '@shared/types/project'
+import { newProjectId } from '@shared/ids'
 import type { ProjectId } from '@shared/types/ids'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types/settings'
 import { migrateProject, ProjectLoadError, summarizeRaw } from '@shared/persistence/schema'
@@ -198,13 +199,52 @@ export class FsStore {
   }
 
   /** Moves a trashed project back. Returns it, or null if not found. */
+  /** Trash entries with the name and size the "Recently deleted" list shows. */
+  async listTrashSummaries(): Promise<TrashedProjectSummary[]> {
+    const items = await this.listTrash()
+    const rows = await Promise.all(
+      items.map(async (t): Promise<TrashedProjectSummary | null> => {
+        try {
+          const s = summarizeRaw(await this.readJson(join(this.trashDir, t.file)))
+          if (!s) return null
+          return {
+            trashId: t.file,
+            id: s.id,
+            name: s.name,
+            screenCount: s.screenCount,
+            thumbnail: s.thumbnail,
+            deletedAt: new Date(t.deletedAt).toISOString(),
+          }
+        } catch {
+          return null
+        }
+      }),
+    )
+    return rows.filter((r): r is TrashedProjectSummary => !!r)
+  }
+
+  /**
+   * Moves a trashed project back. If a project with the same id exists again
+   * (restored twice), the copy gets a new id instead of overwriting it.
+   */
   async restoreFromTrash(file: string): Promise<Project | null> {
     const entry = (await this.listTrash()).find((t) => t.file === file)
     if (!entry) return null
-    const project = migrateProject(await this.readJson(join(this.trashDir, entry.file)))
+    let project = migrateProject(await this.readJson(join(this.trashDir, entry.file)))
+    const exists = await stat(this.projectPath(project.id)).then(
+      () => true,
+      () => false,
+    )
+    if (exists) project = { ...project, id: newProjectId(), name: `${project.name} (restored)` }
     await this.saveProject(project)
     await rm(join(this.trashDir, entry.file), { force: true })
     return project
+  }
+
+  /** Permanently removes one trash entry. Unknown ids are ignored. */
+  async deleteFromTrash(file: string): Promise<void> {
+    const entry = (await this.listTrash()).find((t) => t.file === file)
+    if (entry) await rm(join(this.trashDir, entry.file), { force: true })
   }
 
   private async pruneTrash() {

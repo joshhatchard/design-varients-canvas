@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
-import { extname } from 'node:path'
+import { readFile, stat, writeFile } from 'node:fs/promises'
+import { basename, extname } from 'node:path'
 import { IPC } from '@shared/bridge'
 import type { AIRunRequest, ProviderId } from '@shared/types/ai'
 import type { Project } from '@shared/types/project'
@@ -20,6 +20,9 @@ export function registerIpc(deps: {
   ipcMain.handle(IPC.projectsLoad, (_e, id: ProjectId) => store.loadProject(id))
   ipcMain.handle(IPC.projectsSave, (_e, p: Project) => store.saveProject(p))
   ipcMain.handle(IPC.projectsDelete, (_e, id: ProjectId) => store.deleteProject(id))
+  ipcMain.handle(IPC.projectsListTrash, () => store.listTrashSummaries())
+  ipcMain.handle(IPC.projectsRestore, (_e, trashId: string) => store.restoreFromTrash(trashId))
+  ipcMain.handle(IPC.projectsDeleteForever, (_e, trashId: string) => store.deleteFromTrash(trashId))
   ipcMain.handle(IPC.settingsLoad, () => store.loadSettings())
   ipcMain.handle(IPC.settingsSave, async (_e, s: AppSettings) => {
     deps.setSettings(s)
@@ -35,6 +38,8 @@ export function registerIpc(deps: {
   )
   ipcMain.handle(IPC.aiCancel, (_e, runId: string) => ai.cancel(runId))
   ipcMain.handle(IPC.aiTest, (_e, id: ProviderId) => ai.test(id))
+  ipcMain.handle(IPC.aiUsage, () => ai.usage())
+  ipcMain.handle(IPC.aiUsageClear, () => ai.clearUsage())
 
   ipcMain.handle(IPC.filesSaveAs, async (e, name: string, data: Uint8Array) => {
     const win = BrowserWindow.fromWebContents(e.sender) ?? undefined
@@ -57,6 +62,21 @@ export function registerIpc(deps: {
         return `data:image/${mime};base64,${(await readFile(p)).toString('base64')}`
       }),
     )
+  })
+  ipcMain.handle(IPC.filesOpenText, async (e, extensions: string[]) => {
+    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined
+    const exts = (Array.isArray(extensions) ? extensions : [])
+      .map((x) => String(x).replace(/^\./, ''))
+      .filter((x) => /^[a-z0-9.]+$/i.test(x))
+    const res = await dialog.showOpenDialog(win!, {
+      properties: ['openFile'],
+      filters: exts.length ? [{ name: 'Files', extensions: exts }] : [],
+    })
+    const path = res.filePaths[0]
+    if (res.canceled || !path) return null
+    const info = await stat(path)
+    if (info.size > 200 * 1024 * 1024) throw new Error('That file is too large to open')
+    return { name: basename(path), text: await readFile(path, 'utf8') }
   })
   ipcMain.handle(IPC.shellOpenExternal, (_e, url: string) => {
     if (!/^https?:\/\//.test(url)) throw new Error('Only http(s) links can be opened')

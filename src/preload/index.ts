@@ -13,6 +13,9 @@ const bridge: DvBridge = {
     load: (id) => ipcRenderer.invoke(IPC.projectsLoad, id),
     save: (p) => ipcRenderer.invoke(IPC.projectsSave, p),
     delete: (id) => ipcRenderer.invoke(IPC.projectsDelete, id),
+    listTrash: () => ipcRenderer.invoke(IPC.projectsListTrash),
+    restore: (trashId) => ipcRenderer.invoke(IPC.projectsRestore, trashId),
+    deleteForever: (trashId) => ipcRenderer.invoke(IPC.projectsDeleteForever, trashId),
   },
   settings: {
     load: () => ipcRenderer.invoke(IPC.settingsLoad),
@@ -24,6 +27,8 @@ const bridge: DvBridge = {
     run: (req) => ipcRenderer.invoke(IPC.aiRun, req),
     cancel: (runId) => ipcRenderer.invoke(IPC.aiCancel, runId),
     test: (id) => ipcRenderer.invoke(IPC.aiTest, id),
+    usage: () => ipcRenderer.invoke(IPC.aiUsage),
+    clearUsage: () => ipcRenderer.invoke(IPC.aiUsageClear),
     onEvent: (listener) => {
       const h = (_e: Electron.IpcRendererEvent, ev: AIStreamEvent) => listener(ev)
       ipcRenderer.on(IPC.aiEvent, h)
@@ -33,6 +38,7 @@ const bridge: DvBridge = {
   files: {
     saveAs: (name, data, mime) => ipcRenderer.invoke(IPC.filesSaveAs, name, data, mime),
     pickImages: () => ipcRenderer.invoke(IPC.filesPickImages),
+    openText: (extensions) => ipcRenderer.invoke(IPC.filesOpenText, extensions),
   },
   net: {
     fetchText: (url) => ipcRenderer.invoke(IPC.netFetchText, url),

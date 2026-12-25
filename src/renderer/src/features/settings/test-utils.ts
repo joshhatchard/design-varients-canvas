@@ -30,6 +30,9 @@ export function createFakeBridge(
       load: async () => null,
       save: async () => {},
       delete: async () => {},
+      listTrash: async () => [],
+      restore: async () => null,
+      deleteForever: async () => {},
     },
     settings: {
       load: async () => settings,
@@ -52,7 +55,7 @@ export function createFakeBridge(
         return () => listeners.delete(l)
       },
     },
-    files: { saveAs: async (name) => name, pickImages: async () => [] },
+    files: { saveAs: async (name) => name, pickImages: async () => [], openText: async () => null },
     shell: { openExternal: async () => {} },
   }
 }

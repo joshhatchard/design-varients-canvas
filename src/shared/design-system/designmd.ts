@@ -12,7 +12,7 @@ import { normalizeTokens, safeColor, safeFamily, safeLength } from './normalize'
  * files: colour lines, font lines and the base size.
  */
 
-const COLOR_USE: Record<string, string> = {
+export const COLOR_USE: Record<string, string> = {
   background: 'Page background',
   foreground: 'Body text on background',
   surface: 'Cards, panels, raised areas',
