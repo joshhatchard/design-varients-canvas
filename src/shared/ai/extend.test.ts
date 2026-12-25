@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createMockProvider } from './providers/mock'
 import { extendScreenVariants, preferExtend, type ChatIntent } from './engine'
-import { extendScreenPrompt } from './prompts'
+import { chatTurnPrompt, extendScreenPrompt } from './prompts'
 import type { AIRunner } from './runner'
 import { createDesignSystem } from '../design-system/defaults'
 import { appendSections } from '../html/sections'
@@ -128,5 +128,24 @@ describe('preferExtend', () => {
       screens: [{ ...screen, variants: [], currentVariantId: undefined }],
     }
     expect(preferExtend(sv('add the sections below'), empty).kind).toBe('screen-variants')
+  })
+})
+
+describe('the mock routes "add sections" chat turns (e2e relies on it)', () => {
+  it('reads this turn, not the history, and asks for options on the page', async () => {
+    const turn = chatTurnPrompt({
+      project,
+      history: [
+        { id: 'm1', role: 'user', content: 'Add a landing page for a design tool', createdAt: '' },
+        { id: 'm2', role: 'assistant', content: 'Done.', createdAt: '' },
+      ] as unknown as Project['chat'],
+      message: 'Build the next sections of the landing page underneath',
+      selection: '',
+      imageCount: 0,
+    })
+    const text = await runner(turn)
+    const action = JSON.parse(/<action>(.*)<\/action>/.exec(text)![1]!) as ChatIntent
+    expect(action).toMatchObject({ kind: 'screen-variants', screenId: 'scr_land' })
+    expect(preferExtend(action, project).kind).toBe('extend-screen')
   })
 })

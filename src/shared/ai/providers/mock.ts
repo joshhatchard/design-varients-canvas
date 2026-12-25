@@ -143,7 +143,8 @@ function respond(req: AIRunRequest): string {
   }
   // A chat turn asking for more of a page: route it like a model would.
   if (p.includes('add exactly one action')) {
-    const msg = /^User: (.*)$/m.exec(p)?.[1] ?? ''
+    // The last "User:" line is this turn; earlier ones are history.
+    const msg = [...p.matchAll(/^User: (.*)$/gm)].at(-1)?.[1] ?? ''
     const screenId = /\(id (scr_[\w-]+),/.exec(req.system ?? '')?.[1]
     if (screenId && /\bsections?\b|underneath|below the/i.test(msg))
       return `I'll add new sections under what's there.\n<action>${JSON.stringify({ kind: 'screen-variants', screenId, request: msg })}</action>`
