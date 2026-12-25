@@ -141,3 +141,30 @@ describe('frame runtime scrolling', () => {
     expect(spy.mock.calls.length).toBe(before)
   })
 })
+
+describe('frame runtime right-click', () => {
+  it('posts contextmenu with the element in select mode and blocks the browser menu', () => {
+    frameRuntime({ frameId, interactive: false }, morphChildren)
+    const ev = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 12,
+      clientY: 34,
+    })
+    document.querySelector('button')!.dispatchEvent(ev)
+    expect(ev.defaultPrevented).toBe(true)
+    expect(ofType('contextmenu').at(-1)).toMatchObject({
+      elementId: 'el_btn001',
+      clientX: 12,
+      clientY: 34,
+    })
+  })
+
+  it('leaves right-clicks to the page in prototype mode', () => {
+    frameRuntime({ frameId, interactive: true }, morphChildren)
+    document
+      .querySelector('button')!
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    expect(ofType('contextmenu')).toHaveLength(0)
+  })
+})

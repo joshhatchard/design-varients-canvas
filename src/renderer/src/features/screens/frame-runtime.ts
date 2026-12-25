@@ -166,6 +166,27 @@ export function frameRuntime(
     },
     true,
   )
+  // Right-click: the app's canvas menu, not the browser's. Prototype mode keeps the page's own.
+  document.addEventListener(
+    'contextmenu',
+    (e) => {
+      if (interactive) return
+      e.preventDefault()
+      const el = targetOf(e)
+      post({
+        type: 'contextmenu',
+        elementId: el ? el.getAttribute('data-dv-id') : null,
+        rect: el ? docRect(el) : null,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        shiftKey: e.shiftKey,
+        metaKey: e.metaKey,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+      })
+    },
+    true,
+  )
   document.addEventListener('submit', (e) => e.preventDefault(), true)
   document.addEventListener(
     'keydown',

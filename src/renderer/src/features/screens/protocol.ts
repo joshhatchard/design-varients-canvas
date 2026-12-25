@@ -46,6 +46,25 @@ export type FrameToApp =
       elementId: ElementId
       rect: ElementRect
     }
+  | {
+      source: 'dv-frame'
+      frameId: string
+      /**
+       * Right-click in select mode. `clientX/Y` are in the frame's viewport
+       * (before canvas zoom). ScreenFrame also replays it as a bubbling
+       * `contextmenu` MouseEvent on the iframe element at app coordinates, so
+       * ordinary `onContextMenu` handlers on the canvas fire.
+       */
+      type: 'contextmenu'
+      elementId: ElementId | null
+      rect: ElementRect | null
+      clientX: number
+      clientY: number
+      shiftKey: boolean
+      metaKey: boolean
+      ctrlKey: boolean
+      altKey: boolean
+    }
   | { source: 'dv-frame'; frameId: string; type: 'resize'; contentHeight: number }
   | {
       source: 'dv-frame'
