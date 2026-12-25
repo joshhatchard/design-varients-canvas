@@ -27,7 +27,9 @@ import { compareGroup, pickOption } from './actions'
 import { forwardFrameKey } from './forwardKey'
 import { elementCardPositions } from './layout'
 import { cycleSlot, elementName, groupVariants, variantLetter } from './model'
+import { streamStage } from './differences'
 import { LetterChip } from './parts'
+import { useDifferences } from './useDifferences'
 import { useFlipSlot } from './useVariantKeys'
 
 type WheelFn = (dx: number, dy: number, zoomGesture: boolean, cx: number, cy: number) => void
@@ -60,6 +62,7 @@ export function VariantGroupNodes({
   const fs: Fs = (px) => px / zoom
   const shown = slot > 0 ? options[slot - 1] : undefined
   const elementId = group.scope.kind === 'element' ? group.scope.elementId : null
+  const diffs = useDifferences(options, elementId)
 
   /** Wheel pans/zooms the canvas; keys pressed in a frame reach the app's shortcuts. */
   const passThrough = (m: FrameToApp) => {
@@ -78,6 +81,7 @@ export function VariantGroupNodes({
     tokens,
     passThrough,
     elementId,
+    diffs,
   }
 
   return (
@@ -123,6 +127,8 @@ interface SharedProps {
   tokens: DesignTokens
   passThrough: (m: FrameToApp) => void
   elementId: ElementId | null
+  /** What sets each option apart, from differences.ts ('' when nothing to say yet). */
+  diffs: string[]
 }
 
 /** Page variants: a row under the screen. Hover a card for More like this / Pick. */
@@ -135,6 +141,7 @@ function PageStrip({
   fs,
   tokens,
   passThrough,
+  diffs,
 }: SharedProps) {
   const positions = groupFramePositions(screen, group)
   const kept = !!screen.currentVariantId
@@ -184,9 +191,10 @@ function PageStrip({
                 onClick={() => setSlot(i + 1)}
               >
                 <LetterChip letter={variantLetter(i)} active={flipped} px={fs} />
-                <span className={cn('truncate', flipped ? 'text-ink' : 'text-ink-2')}>
+                <span className={cn('shrink-0', flipped ? 'text-ink' : 'text-ink-2')}>
                   {v.label}
                 </span>
+                <StageOrDiff v={v} diff={diffs[i]} fs={fs} />
               </button>
               {v.status === 'ready' && (
                 <span
@@ -255,6 +263,7 @@ function ElementOptions({
   tokens,
   passThrough,
   elementId,
+  diffs,
 }: SharedProps) {
   const [heights, setHeights] = useState<Partial<Record<VariantId, number>>>({})
   const [anchorY, setAnchorY] = useState<number | null>(null)
@@ -327,7 +336,8 @@ function ElementOptions({
               <span className="shrink-0 text-ink">
                 {name} · {letter}
               </span>
-              <span className="truncate text-ink-3">{v.status === 'ready' ? v.label : ''}</span>
+              {v.status === 'ready' && <span className="shrink-0 text-ink-2">{v.label}</span>}
+              <StageOrDiff v={v} diff={diffs[i]} fs={fs} />
             </button>
             <div
               className="overflow-hidden bg-white shadow-[var(--shadow-frame)]"
@@ -446,6 +456,31 @@ function OptionCrop({
         }}
       />
     </div>
+  )
+}
+
+/**
+ * After the label: while an option streams, an AI badge with its stage and
+ * rough progress (Figma 4.3); once ready, what sets it apart from the others.
+ */
+function StageOrDiff({ v, diff, fs }: { v: Variant; diff?: string; fs: Fs }) {
+  const stage = streamStage(v)
+  if (stage)
+    return (
+      <span
+        data-testid="stream-stage"
+        className="flex shrink-0 items-center bg-violet-500/15 text-violet-700 dark:text-violet-300"
+        style={{ height: fs(18), padding: `0 ${fs(6)}px`, borderRadius: fs(4), gap: fs(6) }}
+      >
+        {stage.label}
+        {stage.percent > 0 && <span className="opacity-70">{stage.percent}%</span>}
+      </span>
+    )
+  if (!diff) return null
+  return (
+    <span data-testid="variant-diff" className="truncate text-ink-3" title={diff}>
+      {diff}
+    </span>
   )
 }
 

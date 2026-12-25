@@ -387,3 +387,34 @@ describe('Figma layout', () => {
     expect(scr(screenId).variantGroups[0]!.status).toBe('resolved')
   })
 })
+
+describe('what differs, and stream stages', () => {
+  it('labels page options with what sets them apart, and streaming ones with their stage', () => {
+    const { screenId, groupId, variantIds } = setup('screen')
+    const st = useProject.getState()
+    st.updateVariant(screenId, variantIds[0]!, {
+      html: normalizeScreenHtml(
+        '<main><section class="grid grid-cols-2"><h1>A</h1><img src="x"></section></main>',
+      ),
+    })
+    st.updateVariant(screenId, variantIds[1]!, {
+      html: normalizeScreenHtml('<main><section class="text-center"><h1>B</h1></section></main>'),
+    })
+    st.updateVariant(screenId, variantIds[2]!, {
+      status: 'streaming',
+      html: '<main>' + 'x'.repeat(2000),
+    })
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    const diffs = rtl.getAllByTestId('variant-diff').map((d) => d.textContent)
+    expect(diffs).toEqual(['split layout · imagery', 'centred · no imagery'])
+    expect(rtl.getByTestId('stream-stage').textContent).toBe('Writing copy25%')
+  })
+})
