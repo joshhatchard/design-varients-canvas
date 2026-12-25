@@ -20,6 +20,7 @@ import {
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
+import { useSettings } from '../../state/settings-store'
 import { dismissGroup, moreLikeThis, regenerateGroup, retryVariant } from '../../state/generation'
 import { ScreenFrame } from '../screens/ScreenFrame'
 import type { FrameToApp } from '../screens/protocol'
@@ -146,6 +147,7 @@ function PageStrip({
 }: SharedProps) {
   const positions = groupFramePositions(screen, group)
   const kept = !!screen.currentVariantId
+  const showLabels = useFrameLabels()
   return (
     <>
       <div
@@ -192,9 +194,11 @@ function PageStrip({
                 onClick={() => setSlot(i + 1)}
               >
                 <LetterChip letter={variantLetter(i)} active={flipped} px={fs} />
-                <span className={cn('shrink-0', flipped ? 'text-ink' : 'text-ink-2')}>
-                  {v.label}
-                </span>
+                {showLabels && (
+                  <span className={cn('shrink-0', flipped ? 'text-ink' : 'text-ink-2')}>
+                    {v.label}
+                  </span>
+                )}
                 <StageOrDiff v={v} diff={diffs[i]} fs={fs} />
               </button>
               {v.status === 'ready' && (
@@ -253,6 +257,11 @@ function PageStrip({
   )
 }
 
+/** Settings > Canvas: show variant names above option frames (letters and buttons stay). */
+function useFrameLabels(): boolean {
+  return useSettings((s) => s.settings.canvas?.showFrameLabels ?? true)
+}
+
 /** Element options: a column of cropped previews to the right, joined by dashed lines. */
 function ElementOptions({
   screen,
@@ -268,6 +277,7 @@ function ElementOptions({
 }: SharedProps) {
   const [heights, setHeights] = useState<Partial<Record<VariantId, number>>>({})
   const [anchorY, setAnchorY] = useState<number | null>(null)
+  const showLabels = useFrameLabels()
   const chromeTop = fs(32)
   const chromeBottom = fs(48)
   const positions = elementCardPositions(screen, group, heights, chromeTop + chromeBottom)
@@ -334,10 +344,14 @@ function ElementOptions({
               onClick={() => setSlot(i + 1)}
             >
               <LetterChip letter={letter} active={flipped} px={fs} />
-              <span className="shrink-0 text-ink">
-                {name} · {letter}
-              </span>
-              {v.status === 'ready' && <span className="shrink-0 text-ink-2">{v.label}</span>}
+              {showLabels && (
+                <span className="shrink-0 text-ink">
+                  {name} · {letter}
+                </span>
+              )}
+              {showLabels && v.status === 'ready' && (
+                <span className="shrink-0 text-ink-2">{v.label}</span>
+              )}
               <StageOrDiff v={v} diff={diffs[i]} fs={fs} />
             </button>
             <div
