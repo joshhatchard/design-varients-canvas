@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/types'
 import { normalizeSettings } from '../../state/settings-store'
+import { ACCENTS, appearanceFor, applyAppearance } from './appearance'
 import { exportFileName } from './export-naming'
 import { formatDuration, testProvider } from './provider-test'
 import { settingsForExport } from './settings-file'
@@ -154,9 +155,54 @@ describe('testProvider', () => {
     expect(r.error).toMatch(/No answer/)
     expect(cancelled).toHaveLength(1)
   })
+  it("uses the bridge's own test when it has one", async () => {
+    const bridge = createFakeBridge({
+      statuses: { 'claude-code': { available: true, version: '2.1' } },
+    })
+    bridge.ai.test = async (id) => ({
+      id,
+      ok: false,
+      message: 'Sign in with claude login.',
+      errorKind: 'signed-out',
+    })
+    const r = await testProvider(bridge, 'claude-code', settings)
+    expect(r).toMatchObject({ ok: false, error: 'Sign in with claude login.' })
+    bridge.ai.test = async (id) => ({ id, ok: true, message: 'Claude Code works.', latencyMs: 900 })
+    const ok = await testProvider(bridge, 'claude-code', settings)
+    expect(ok).toMatchObject({ ok: true, ms: 900, status: { available: true, version: '2.1' } })
+  })
   it('formats durations', () => {
     expect(formatDuration(640)).toBe('640 ms')
     expect(formatDuration(1234)).toBe('1.2 s')
+  })
+})
+
+describe('appearance', () => {
+  it('only overrides the accent when it is not the default blue', () => {
+    expect(appearanceFor({ accent: 'blue' }, true).vars['--color-brand']).toBeNull()
+    const v = appearanceFor({ accent: 'violet' }, true).vars
+    expect(v['--color-brand']).toBe(ACCENTS.violet.dark)
+    expect(appearanceFor({ accent: 'violet' }, false).vars['--color-brand']).toBe(
+      ACCENTS.violet.light,
+    )
+    expect(appearanceFor({ accent: 'yellow' }, true).vars['--color-brand-ink']).toBe('#1a1a1a')
+  })
+  it('sets data attributes and removes them again', () => {
+    const el = document.createElement('div')
+    applyAppearance(
+      el,
+      appearanceFor({ density: 'comfortable', reduceMotion: true, accent: 'green' }, true),
+    )
+    expect(el.getAttribute('data-density')).toBe('comfortable')
+    expect(el.getAttribute('data-reduce-motion')).toBe('true')
+    expect(el.style.getPropertyValue('--color-brand')).toBe(ACCENTS.green.dark)
+    applyAppearance(el, appearanceFor({}, true))
+    expect(el.hasAttribute('data-density')).toBe(false)
+    expect(el.style.getPropertyValue('--color-brand')).toBe('')
+  })
+  it('clamps the generation timeout', () => {
+    expect(normalizeSettings({ generationTimeoutSec: 99999 }).generationTimeoutSec).toBe(3600)
+    expect(normalizeSettings({}).generationTimeoutSec).toBe(300)
   })
 })
 
