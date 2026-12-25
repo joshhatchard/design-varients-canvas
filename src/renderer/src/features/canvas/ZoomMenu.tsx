@@ -59,7 +59,7 @@ export function ZoomMenu({ zoom }: { zoom: number }) {
       <button
         data-testid="zoom-menu-button"
         className={cn(
-          'flex items-center gap-1 rounded bg-panel px-2 py-1 text-ui text-ink-2 shadow hover:text-ink',
+          'flex items-center gap-1 rounded-sm bg-panel px-2 py-1 text-ui text-ink-2 shadow-panel hover:text-ink',
           open && 'text-ink',
         )}
         onClick={() => setOpen((o) => !o)}
@@ -71,7 +71,7 @@ export function ZoomMenu({ zoom }: { zoom: number }) {
       {open && (
         <div
           role="menu"
-          className="absolute bottom-full right-0 mb-1 w-52 rounded-lg border border-line bg-panel py-1 shadow-lg"
+          className="absolute bottom-full right-0 mb-1 w-52 rounded-lg bg-overlay py-1 shadow-pop"
         >
           {groups.map((items, gi) => (
             <div key={gi} className={cn(gi > 0 && 'mt-1 border-t border-line pt-1')}>
@@ -79,7 +79,7 @@ export function ZoomMenu({ zoom }: { zoom: number }) {
                 <button
                   key={it.label}
                   role="menuitem"
-                  className="flex w-full items-center justify-between px-3 py-1 text-left text-ui-md text-ink hover:bg-panel-hover"
+                  className="mx-1 flex h-7 w-[calc(100%-8px)] items-center justify-between rounded-md px-2 text-left text-ui-md text-ink hover:bg-panel-hover"
                   onClick={() => {
                     it.run()
                     setOpen(false)

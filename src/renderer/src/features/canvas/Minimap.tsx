@@ -36,7 +36,7 @@ export function Minimap({
   return (
     <div
       data-testid="minimap"
-      className="relative overflow-hidden rounded-lg border border-line bg-panel shadow-lg"
+      className="relative overflow-hidden rounded-lg bg-panel shadow-panel"
       style={MINIMAP_SIZE}
       onPointerDown={(e) => {
         dragging.current = true
