@@ -20,6 +20,7 @@ import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
 import { renderOffscreen } from './render'
 import { runExport, type ExportFormat } from './run-export'
+import { useThumbnails } from './thumbnails'
 
 type Format = ExportFormat | 'project'
 
@@ -68,6 +69,8 @@ export function ExportDialog() {
   const setOpen = useUI((s) => s.setExportOpen)
   const project = useProject((s) => s.project)
   const preselect = useRef<ScreenId[] | null>(null)
+  // Home-card thumbnails ride along here because this component is always mounted.
+  useThumbnails()
 
   // Other features can open the dialog for specific screens.
   useAppEvent('export/open', (e) => {
