@@ -5,7 +5,7 @@ import type {
   ProviderId,
   ProviderStatus,
 } from './types/ai'
-import type { Project, ProjectSummary } from './types/project'
+import type { Project, ProjectSummary, TrashedProjectSummary } from './types/project'
 import type { AppSettings } from './types/settings'
 import type { ProjectId } from './types/ids'
 
@@ -24,7 +24,14 @@ export interface DvBridge {
     list(): Promise<ProjectSummary[]>
     load(id: ProjectId): Promise<Project | null>
     save(project: Project): Promise<void>
+    /** Moves the project to the trash (restorable). */
     delete(id: ProjectId): Promise<void>
+    /** Deleted projects, newest first. */
+    listTrash(): Promise<TrashedProjectSummary[]>
+    /** Puts a trashed project back. Returns it, or null if it's gone. */
+    restore(trashId: string): Promise<Project | null>
+    /** Removes a trashed project for good. */
+    deleteForever(trashId: string): Promise<void>
   }
 
   settings: {
@@ -47,6 +54,8 @@ export interface DvBridge {
     saveAs(suggestedName: string, data: Uint8Array, mime: string): Promise<string | null>
     /** Pick an image (e.g. a reference screenshot). Returns data URLs. */
     pickImages(): Promise<string[]>
+    /** Pick one text file (e.g. a .variant.json project). Returns its name and contents, or null. */
+    openText(extensions: string[]): Promise<{ name: string; text: string } | null>
   }
 
   shell: {
@@ -60,6 +69,9 @@ export const IPC = {
   projectsLoad: 'projects:load',
   projectsSave: 'projects:save',
   projectsDelete: 'projects:delete',
+  projectsListTrash: 'projects:list-trash',
+  projectsRestore: 'projects:restore',
+  projectsDeleteForever: 'projects:delete-forever',
   settingsLoad: 'settings:load',
   settingsSave: 'settings:save',
   aiDetect: 'ai:detect',
@@ -69,5 +81,6 @@ export const IPC = {
   aiEvent: 'ai:event',
   filesSaveAs: 'files:save-as',
   filesPickImages: 'files:pick-images',
+  filesOpenText: 'files:open-text',
   shellOpenExternal: 'shell:open-external',
 } as const
