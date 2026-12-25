@@ -40,7 +40,7 @@ export function exportSrcDoc(o: Pick<RenderOptions, 'html' | 'tokens' | 'dark'>)
   return `<!doctype html><html${o.dark ? ' class="dark"' : ''}><head><meta charset="utf-8">
 ${fonts ? `<link rel="stylesheet" href="${fonts}">` : ''}
 <script>${tailwindBrowser.replace(/<\/script/gi, '<\\/script')}</script>
-<style type="text/tailwindcss" id="${THEME_ID}">${tokensToThemeCss(o.tokens)}</style>
+<style type="text/tailwindcss" id="${THEME_ID}">${tokensToThemeCss(o.tokens).replace(/<\/style/gi, '<\\/style')}</style>
 </head><body>${cleanScreenHtml(o.html)}</body></html>`
 }
 

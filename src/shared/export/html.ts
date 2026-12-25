@@ -40,7 +40,9 @@ export function screenHtmlDocument(o: ScreenHtmlOptions): string {
   if (o.css) head.push(`<style>${o.css.replace(/<\/style/gi, '<\\/style')}</style>`)
   else {
     head.push(`<script src="${TAILWIND_BROWSER_CDN}"></script>`)
-    head.push(`<style type="text/tailwindcss">${tokensToThemeCss(o.tokens)}</style>`)
+    head.push(
+      `<style type="text/tailwindcss">${tokensToThemeCss(o.tokens).replace(/<\/style/gi, '<\\/style')}</style>`,
+    )
   }
   const body = cleanScreenHtml(o.html)
   return `<!doctype html>
