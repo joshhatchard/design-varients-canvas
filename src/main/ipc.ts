@@ -8,6 +8,7 @@ import type { AppSettings } from '@shared/types/settings'
 import type { ProjectId } from '@shared/types/ids'
 import type { AIRegistry } from './ai/registry'
 import type { FsStore } from './storage/fs-store'
+import { fetchPublicText } from './net/fetch-text'
 
 export function registerIpc(deps: {
   store: FsStore
@@ -61,4 +62,5 @@ export function registerIpc(deps: {
     if (!/^https?:\/\//.test(url)) throw new Error('Only http(s) links can be opened')
     return shell.openExternal(url)
   })
+  ipcMain.handle(IPC.netFetchText, (_e, url: string) => fetchPublicText(url))
 }

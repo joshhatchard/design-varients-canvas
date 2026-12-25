@@ -8,6 +8,7 @@ const ai = vi.hoisted(() => ({
   prompts: [] as string[],
   failWhen: null as null | ((prompt: string, n: number) => boolean),
   hang: false,
+  respond: null as null | ((prompt: string) => string | null),
 }))
 
 vi.mock('./ai-runner', async () => {
@@ -28,6 +29,8 @@ vi.mock('./ai-runner', async () => {
           ),
         )
       if (ai.failWhen?.(input.prompt, i)) throw new Error('mock failure')
+      const fixed = ai.respond?.(input.prompt)
+      if (fixed != null) return fixed
       let text = ''
       const r = await mock.run(
         { runId: `r${i}`, provider: 'mock', ...input },
@@ -64,6 +67,7 @@ beforeEach(async () => {
   ai.prompts = []
   ai.failWhen = null
   ai.hang = false
+  ai.respond = null
   setCount(3)
   useProject.getState().close()
   useProject.getState().newProject('Test')
@@ -264,5 +268,71 @@ describe('regenerate, dismiss, reopen, restore', () => {
 
     expect(gen.restoreVariant(id, b!)).toBe(true)
     expect(screenOf(id).currentVariantId).toBe(b)
+  })
+})
+
+describe('direct edits', () => {
+  it('keeps element ids when the model drops them', async () => {
+    const { screenId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const stripped = html.replace(/ data-dv-id="[^"]*"/g, '').replace('>Start<', '>Begin<')
+    ai.respond = () => `<screen name="Edited" rationale="r">${stripped}</screen>`
+    await gen.editScreen(screenId, 'rename the button')
+    const cur = currentVariant(screenOf(screenId))!
+    expect(cur.label).toBe('Edited')
+    expect(getElementHtml(cur.html, btn)).toContain('Begin')
+  })
+})
+
+describe('caller options: Stop and reference images', () => {
+  const image = { mediaType: 'image/png', data: 'aGk=' } as never
+
+  it("cancels a variant group when the caller's signal aborts", async () => {
+    ai.hang = true
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const stop = new AbortController()
+    const p = gen.generateScreenVariants(id, 'x', { signal: stop.signal })
+    stop.abort()
+    await p
+    expect(screenOf(id).variantGroups[0]!.status).toBe('cancelled')
+  })
+
+  it('cancels straight away when the signal is already aborted', async () => {
+    const { screenId, html } = await normalisedBase()
+    const stop = new AbortController()
+    stop.abort()
+    const g = (await gen.generateElementVariants(screenId, elementIdByTag(html, 'button'), '', {
+      signal: stop.signal,
+    }))!
+    expect(screenOf(screenId).variantGroups.find((x) => x.id === g)!.status).toBe('cancelled')
+  })
+
+  it('passes images and the signal to the engine', async () => {
+    const engine = await import('@shared/ai/engine')
+    const edit = vi.spyOn(engine, 'editScreen')
+    const variants = vi.spyOn(engine, 'generateScreenVariants')
+    const { screenId } = await normalisedBase()
+    const stop = new AbortController()
+    await gen.editScreen(screenId, 'tweak', { images: [image], signal: stop.signal })
+    expect(edit.mock.calls[0]![0]).toMatchObject({ images: [image], signal: stop.signal })
+    await gen.generateScreenVariants(screenId, 'more', { images: [image] })
+    expect(variants.mock.calls[0]![0]).toMatchObject({ images: [image] })
+    edit.mockRestore()
+    variants.mockRestore()
+  })
+
+  it('stops a direct edit and design-system variants', async () => {
+    const { screenId, html } = await normalisedBase()
+    const stop = new AbortController()
+    ai.hang = true
+    const edit = gen.editScreen(screenId, 'tweak', { signal: stop.signal })
+    const ds = gen.generateDesignSystemVariants('warmer', undefined, { signal: stop.signal })
+    stop.abort()
+    await expect(edit).rejects.toThrow()
+    await expect(ds).rejects.toThrow()
+    expect(currentVariant(screenOf(screenId))!.html).toBe(html)
+    const group = useProject.getState().project!.designSystem.variantGroups.at(-1)!
+    expect(group.status).toBe('error')
+    expect(group.error).toBe('Stopped')
   })
 })

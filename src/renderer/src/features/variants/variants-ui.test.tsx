@@ -1,0 +1,303 @@
+import { act, cleanup, fireEvent, render, screen as rtl } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { normalizeScreenHtml } from '@shared/html/element-ids'
+import type { ElementId, ScreenId, VariantGroupId, VariantId } from '@shared/types'
+
+// Iframes aren't needed to test the variants UI; a plain box stands in for a screen frame.
+const frames = vi.hoisted(() => new Map<string, (m: unknown) => void>())
+vi.mock('../screens/ScreenFrame', () => ({
+  ScreenFrame: (p: {
+    frameId: string
+    html: string
+    highlightId?: string | null
+    streaming?: boolean
+    onMessage?: (m: unknown) => void
+  }) => {
+    if (p.onMessage) frames.set(p.frameId, p.onMessage)
+    return (
+      <div
+        data-testid="frame"
+        data-frame={p.frameId}
+        data-highlight={p.highlightId ?? ''}
+        data-streaming={p.streaming ? 'yes' : 'no'}
+      >
+        {p.html.replace(/<[^>]+>/g, ' ')}
+      </div>
+    )
+  },
+}))
+// No AI in these tests; generation calls that would run AI are spied on.
+vi.mock('../../state/ai-runner', () => ({ runAI: vi.fn(async () => '') }))
+
+const { useProject } = await import('../../state/project-store')
+const { useUI } = await import('../../state/ui-store')
+const { useVariantUI } = await import('./variant-ui')
+const { VariantsLayer } = await import('./VariantsLayer')
+const { VariantGroupNodes } = await import('./VariantGroupNodes')
+const { InspectPanel } = await import('./InspectPanel')
+const generation = await import('../../state/generation')
+
+const BASE = normalizeScreenHtml(
+  `<main><section><h1>Hello</h1><button>Start</button></section><footer>f</footer></main>`,
+)
+const idOf = (tag: string) =>
+  new DOMParser()
+    .parseFromString(`<body>${BASE}</body>`, 'text/html')
+    .querySelector(tag)!
+    .getAttribute('data-dv-id') as ElementId
+
+/** A screen with a current version and an open element group with 3 ready options. */
+function setup(scope: 'element' | 'screen' = 'element') {
+  const st = useProject.getState()
+  st.newProject('UI')
+  const screenId = st.addScreen({ name: 'Landing' })
+  const baseId = st.commitVariant(screenId, {
+    label: 'Base',
+    html: BASE,
+    source: { kind: 'manual' },
+  })
+  const btn = idOf('button')
+  const { groupId, variantIds } = st.startVariantGroup({
+    screenId,
+    scope: scope === 'element' ? { kind: 'element', elementId: btn } : { kind: 'screen' },
+    prompt: 'rounder',
+    count: 3,
+    source: () =>
+      scope === 'element'
+        ? { kind: 'element', prompt: 'rounder', parentVariantId: baseId, elementId: btn }
+        : { kind: 'generate', prompt: 'rounder' },
+  })
+  variantIds.forEach((id, i) =>
+    st.updateVariant(screenId, id, {
+      status: 'ready',
+      label: `Option ${i + 1}`,
+      html: BASE.replace('>Start<', `>Start ${i + 1}<`),
+    }),
+  )
+  st.setGroupStatus(screenId, groupId, 'open')
+  return { screenId, baseId, groupId, variantIds, btn }
+}
+const scr = (id: ScreenId) => useProject.getState().project!.screens.find((s) => s.id === id)!
+const press = (code: string, key = code) => act(() => void fireEvent.keyDown(window, { code, key }))
+
+beforeEach(() => {
+  frames.clear()
+  useProject.getState().close()
+  useUI.setState({ selectedScreenIds: [], selectedElement: null })
+  useVariantUI.setState({ slots: {}, compare: null })
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('keyboard', () => {
+  it('number keys pick option A, B, C of the active group', () => {
+    const { screenId, groupId, variantIds } = setup()
+    render(<VariantsLayer />)
+    press('Digit2', '2')
+    const s = scr(screenId)
+    expect(s.currentVariantId).toBe(variantIds[1])
+    expect(s.variantGroups.find((g) => g.id === groupId)!.status).toBe('resolved')
+  })
+
+  it('arrows flip through original and options, Enter uses the one shown', () => {
+    const { screenId, groupId, variantIds } = setup()
+    render(<VariantsLayer />)
+    // element groups start on option A
+    press('ArrowRight')
+    expect(useVariantUI.getState().slots[groupId]).toBe(2)
+    press('ArrowLeft')
+    press('ArrowLeft')
+    expect(useVariantUI.getState().slots[groupId]).toBe(0)
+    press('ArrowLeft')
+    expect(useVariantUI.getState().slots[groupId]).toBe(3)
+    press('Enter')
+    expect(scr(screenId).currentVariantId).toBe(variantIds[2])
+  })
+
+  it('arrows flip options instead of nudging the selected screen', async () => {
+    const { useShortcuts } = await import('../../app/useShortcuts')
+    const { screenId, groupId } = setup()
+    useUI.setState({ route: { name: 'project' } })
+    useUI.getState().selectScreens([screenId])
+    const x = scr(screenId).frame.x
+    function Shortcuts() {
+      useShortcuts()
+      return null
+    }
+    render(
+      <>
+        <Shortcuts />
+        <VariantsLayer />
+      </>,
+    )
+    press('ArrowRight')
+    expect(useVariantUI.getState().slots[groupId]).toBe(2)
+    expect(scr(screenId).frame.x).toBe(x)
+  })
+
+  it('keys pressed inside a variant frame still work', () => {
+    const { screenId, groupId, variantIds } = setup()
+    const s = scr(screenId)
+    render(
+      <>
+        <VariantsLayer />
+        <VariantGroupNodes
+          screen={s}
+          group={s.variantGroups.find((g) => g.id === groupId)!}
+          zoom={1}
+          onWheel={() => {}}
+        />
+      </>,
+    )
+    const send = frames.get(`${screenId}:${groupId}:flip`)!
+    act(() =>
+      send({
+        source: 'dv-frame',
+        frameId: `${screenId}:${groupId}:flip`,
+        type: 'keydown',
+        key: '3',
+        code: 'Digit3',
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        repeat: false,
+      }),
+    )
+    expect(scr(screenId).currentVariantId).toBe(variantIds[2])
+  })
+
+  it('ignores keys while typing', () => {
+    const { screenId, baseId } = setup()
+    render(
+      <>
+        <VariantsLayer />
+        <input data-testid="field" />
+      </>,
+    )
+    fireEvent.keyDown(rtl.getByTestId('field'), { code: 'Digit1', key: '1' })
+    expect(scr(screenId).currentVariantId).toBe(baseId)
+  })
+})
+
+describe('flip in place and the strip', () => {
+  it('marks options that are still streaming', () => {
+    const { screenId, groupId, variantIds } = setup()
+    useProject.getState().updateVariant(screenId, variantIds[0]!, { status: 'streaming' })
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    const card = rtl.getAllByTestId('variant-card')[0]!
+    expect(card.querySelector('[data-testid="frame"]')!.getAttribute('data-streaming')).toBe('yes')
+  })
+
+  it('draws the flipped option over the screen with the element outlined', () => {
+    const { screenId, groupId, btn } = setup()
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    const flip = rtl.getByTestId('variant-flip')
+    expect(flip.textContent).toContain('Start 1')
+    expect(flip.querySelector('[data-testid="frame"]')!.getAttribute('data-highlight')).toBe(btn)
+    expect(rtl.getAllByTestId('variant-card')).toHaveLength(3)
+    expect(flip.querySelector('[data-testid="frame"]')!.getAttribute('data-streaming')).toBe('no')
+    fireEvent.click(rtl.getByRole('button', { name: 'Original' }))
+    expect(rtl.queryByTestId('variant-flip')).toBeNull()
+  })
+
+  it('page groups start on the original and pick from the strip', () => {
+    const { screenId, groupId, variantIds } = setup('screen')
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    expect(rtl.queryByTestId('variant-flip')).toBeNull()
+    fireEvent.click(rtl.getAllByRole('button', { name: /Pick/ })[2]!)
+    expect(scr(screenId).currentVariantId).toBe(variantIds[2])
+  })
+
+  it('more like this starts a sibling group for that option', () => {
+    const spy = vi.spyOn(generation, 'moreLikeThis').mockResolvedValue(null)
+    const { screenId, groupId, variantIds } = setup()
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    fireEvent.click(rtl.getAllByRole('button', { name: 'More like this' })[1]!)
+    expect(spy).toHaveBeenCalledWith(screenId, variantIds[1])
+  })
+})
+
+describe('tray and compare', () => {
+  it('shows the active group in the tray and opens compare with the current version first', () => {
+    const { screenId, baseId, variantIds } = setup()
+    render(<VariantsLayer />)
+    expect(rtl.getAllByTestId('tray-thumb')).toHaveLength(3)
+    fireEvent.click(rtl.getByTitle('Compare'))
+    const c = useVariantUI.getState().compare!
+    expect(c.variantIds).toEqual([baseId, ...variantIds])
+    expect(rtl.getByTestId('compare-view')).toBeTruthy()
+    expect(rtl.getByText('Current')).toBeTruthy()
+    // number keys pick columns, skipping the current version
+    press('Digit3', '3')
+    expect(scr(screenId).currentVariantId).toBe(variantIds[2])
+    expect(useVariantUI.getState().compare).toBeNull()
+  })
+
+  it('closes compare with Escape', () => {
+    setup()
+    render(<VariantsLayer />)
+    fireEvent.click(rtl.getByTitle('Compare'))
+    press('Escape')
+    expect(rtl.queryByTestId('compare-view')).toBeNull()
+  })
+})
+
+describe('inspect panel', () => {
+  it('offers element and section variants for a selected element', () => {
+    const spy = vi.spyOn(generation, 'generateElementVariants').mockResolvedValue(null)
+    const { screenId, baseId, btn } = setup()
+    useUI.getState().selectElement({ screenId, variantId: baseId as VariantId, elementId: btn })
+    render(<InspectPanel />)
+    fireEvent.click(rtl.getByRole('button', { name: /Vary section/ }))
+    expect(spy).toHaveBeenCalledWith(screenId, idOf('section'), '')
+    fireEvent.click(rtl.getByRole('button', { name: /Vary element/ }))
+    expect(spy).toHaveBeenLastCalledWith(screenId, btn, '')
+    expect(rtl.getByText(/3 variants per request/)).toBeTruthy()
+  })
+
+  it('lists history and restores an earlier version', () => {
+    const { screenId, groupId, variantIds, baseId } = setup()
+    generation.applyVariant(screenId, groupId as VariantGroupId, variantIds[0]!)
+    useUI.getState().selectScreens([screenId])
+    render(<InspectPanel />)
+    expect(rtl.getByTestId('history').textContent).toContain('Picked')
+    const baseRow = rtl.getAllByTestId('history-row').find((r) => r.textContent?.includes('Base'))!
+    fireEvent.click(baseRow.querySelector('button:last-child')!)
+    expect(scr(screenId).currentVariantId).toBe(baseId)
+  })
+})
