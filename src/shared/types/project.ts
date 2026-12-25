@@ -29,6 +29,17 @@ export interface Project {
   updatedAt: IsoDate
 }
 
+/** A deleted project waiting in the trash (restorable until pruned). */
+export interface TrashedProjectSummary {
+  /** Opaque handle for restore / deleteForever. */
+  trashId: string
+  id: ProjectId
+  name: string
+  screenCount: number
+  thumbnail?: string
+  deletedAt: IsoDate
+}
+
 /** Lightweight row for the project home. */
 export interface ProjectSummary {
   id: ProjectId

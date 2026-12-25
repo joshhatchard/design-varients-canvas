@@ -9,7 +9,8 @@ import { HANDLES, handleCursor, resizeFrame, type Handle } from './resize'
 import { deviceForSize } from '../screens/device'
 import { SNAP_PX } from './useScreenDrag'
 
-const SIZE = 8
+// Spec: 6×6 white handles with a 1px accent border.
+const SIZE = 6
 
 function handlePos(h: Handle, r: { left: number; top: number; width: number; height: number }) {
   const x = h.includes('w') ? r.left : h.includes('e') ? r.left + r.width : r.left + r.width / 2

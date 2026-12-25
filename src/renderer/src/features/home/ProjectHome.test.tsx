@@ -24,6 +24,9 @@ function fakeBridge(initial: Project[]) {
       load: async (id) => structuredClone(store.get(id) ?? null),
       save: async (p) => void store.set(p.id, structuredClone(p)),
       delete: async (id) => void store.delete(id),
+      listTrash: async () => [],
+      restore: async () => null,
+      deleteForever: async () => {},
     },
     settings: { load: async () => DEFAULT_SETTINGS, save: async () => {} },
     ai: {
@@ -33,7 +36,7 @@ function fakeBridge(initial: Project[]) {
       cancel: async () => {},
       onEvent: () => () => {},
     },
-    files: { saveAs: async () => null, pickImages: async () => [] },
+    files: { saveAs: async () => null, pickImages: async () => [], openText: async () => null },
     shell: { openExternal: async () => {} },
   }
   return { bridge, store }
