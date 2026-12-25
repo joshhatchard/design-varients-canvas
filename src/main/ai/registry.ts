@@ -13,6 +13,8 @@ import { createAnthropicProvider } from '@shared/ai/providers/anthropic'
 import { createMockProvider } from '@shared/ai/providers/mock'
 import { createClaudeCodeProvider } from './providers/claude-code'
 import { createCodexProvider } from './providers/codex'
+import { trackRun, UsageLog, type UsageSummary } from '@shared/ai/usage'
+import { defaultUsageFile, openUsageLog } from './usage-store'
 
 /**
  * Owns provider instances and in-flight runs in the main process. A run goes
@@ -22,12 +24,19 @@ import { createCodexProvider } from './providers/codex'
 export class AIRegistry {
   private providers: Record<ProviderId, AIProvider>
   private runs = new Map<string, AbortController>()
+  /** Per-generation usage, persisted to userData/ai-usage.json in the app. */
+  private usageLog: Promise<UsageLog>
 
   constructor(
     private getSettings: () => AppSettings,
     /** For tests: replace providers. */
     overrides: Partial<Record<ProviderId, AIProvider>> = {},
+    /** For tests: a usage log to use instead of the file. */
+    usage?: UsageLog,
   ) {
+    this.usageLog = usage
+      ? Promise.resolve(usage)
+      : defaultUsageFile().then((f) => (f ? openUsageLog(f) : new UsageLog()))
     const s = () => this.getSettings().providers
     this.providers = {
       'claude-code': createClaudeCodeProvider({
@@ -84,11 +93,22 @@ export class AIRegistry {
     }))
     const ac = new AbortController()
     this.runs.set(req.runId, ac)
+    const log = await this.usageLog
     try {
-      return await runWithFallback({ req, chain, emit, signal: ac.signal })
+      return await trackRun(log, req, () =>
+        runWithFallback({ req, chain, emit, signal: ac.signal }),
+      )
     } finally {
       this.runs.delete(req.runId)
     }
+  }
+
+  async usage(): Promise<UsageSummary> {
+    return (await this.usageLog).summary()
+  }
+
+  async clearUsage(): Promise<void> {
+    ;(await this.usageLog).clear()
   }
 
   cancel(runId: string): void {

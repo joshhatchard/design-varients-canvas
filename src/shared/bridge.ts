@@ -7,6 +7,7 @@ import type {
   ProviderTestResult,
 } from './types/ai'
 import type { Project, ProjectSummary } from './types/project'
+import type { UsageSummary } from './ai/usage'
 import type { AppSettings } from './types/settings'
 import type { ProjectId } from './types/ids'
 
@@ -46,6 +47,9 @@ export interface DvBridge {
      * sign-in, then asks for a one-word reply. Optional while bridges adopt it.
      */
     test?(id: ProviderId): Promise<ProviderTestResult>
+    /** Per-generation usage on this computer (engine, purpose, time, tokens). Optional. */
+    usage?(): Promise<UsageSummary>
+    clearUsage?(): Promise<void>
   }
 
   files: {
@@ -90,6 +94,8 @@ export const IPC = {
   aiRun: 'ai:run',
   aiCancel: 'ai:cancel',
   aiTest: 'ai:test',
+  aiUsage: 'ai:usage',
+  aiUsageClear: 'ai:usage-clear',
   aiEvent: 'ai:event',
   filesSaveAs: 'files:save-as',
   filesPickImages: 'files:pick-images',
