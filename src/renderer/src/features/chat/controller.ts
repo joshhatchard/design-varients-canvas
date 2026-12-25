@@ -38,6 +38,7 @@ import {
 import { toImageInput } from './attachments'
 import { useChat, type ChatStep } from './chat-store'
 import { detectPageRequest, helpText, parseSlashCommand } from './commands'
+import { SCREENSHOT_LABELS, importScreenshot, isScreenshotRequest } from './screenshot'
 import { chatTurnPrompt, parseTurn, visibleReply } from './turn'
 
 /**
@@ -146,6 +147,8 @@ export async function sendChatMessage(
   const cmd = t.startsWith('/') ? parseSlashCommand(t) : null
   if (cmd) return runCommand(cmd, attachments)
 
+  if (attachments.length && isScreenshotRequest(t)) return runScreenshot(attachments)
+
   // With images, let the AI see them first: it folds a description into the request.
   const page = attachments.length ? null : detectPageRequest(t)
   if (page) return startPage(page.name, page.request, attachments)
@@ -211,6 +214,12 @@ async function runCommand(
     case 'help':
       say(helpText())
       return
+    case 'screenshot':
+      if (!attachments.length) {
+        say('Attach or paste a screenshot with the command, or use the screenshot button.')
+        return
+      }
+      return runScreenshot(attachments, cmd.name, cmd.request)
     case 'interview':
       useUI.getState().setInterviewOpen(true)
       say('Opening the project interview.')
@@ -455,10 +464,17 @@ async function runGeneration(
   if (screenId) turn.screenIds.add(screenId)
   try {
     await work(msgId, turn.controller.signal)
-    useChat.getState().finishSteps(msgId)
-    if (turn.controller.signal.aborted)
-      update(msgId, { content: 'Stopped. Anything that finished is on the canvas.' })
-    update(msgId, { status: 'done' })
+    const stopped = turn.controller.signal.aborted
+    const failed =
+      !stopped &&
+      useProject.getState().project?.chat.find((m) => m.id === msgId)?.status === 'error'
+    useChat.getState().finishSteps(msgId, failed ? 'error' : 'done')
+    if (stopped)
+      update(msgId, {
+        content: 'Stopped. Anything that finished is on the canvas.',
+        status: 'done',
+      })
+    else if (!failed) update(msgId, { status: 'done' })
   } catch (e) {
     useChat.getState().finishSteps(msgId, 'error')
     update(msgId, {
@@ -602,6 +618,62 @@ async function generatePage(
     },
     messageId,
   )
+}
+
+/** Screenshot → editable screen with up to three versions. */
+async function runScreenshot(
+  attachments: ChatAttachment[],
+  name?: string,
+  request?: string,
+): Promise<void> {
+  const images = attachments.map(toImageInput).filter((x) => !!x)
+  const n = Math.min(SCREENSHOT_LABELS.length, variantCount())
+  await runGeneration(
+    'Rebuilding the screenshot as an editable screen.',
+    [`Building ${n === 1 ? 'a close copy' : `${n} versions`}`],
+    undefined,
+    async (msgId, signal) => {
+      const r = await importScreenshot({
+        images,
+        name,
+        request,
+        signal,
+        onScreen: (id) => useChat.getState().turn?.screenIds.add(id),
+      })
+      if (signal.aborted) return
+      const kinds = SCREENSHOT_LABELS.slice(0, n).map((l) => l.toLowerCase())
+      update(msgId, {
+        producedGroupId: r.groupId,
+        ...(r.ready
+          ? {
+              content:
+                n === 1
+                  ? 'Here’s an editable **close copy** of the screenshot. Select anything to change it.'
+                  : `Here are ${r.ready} versions: ${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}. Pick one on the canvas.`,
+            }
+          : {
+              content:
+                'I couldn’t rebuild that screenshot. Try a sharper image, or check the AI settings.',
+              status: 'error' as const,
+            }),
+      })
+    },
+  )
+}
+
+/** Turn images into a screen from the screenshot button (with a user message). */
+export async function screenshotToScreen(attachments: ChatAttachment[], text = ''): Promise<void> {
+  if (!attachments.length || isBusy() || !useProject.getState().project) return
+  if (useChat.getState().interview) useChat.getState().setInterview(null)
+  useProject.getState().addMessage({
+    role: 'user',
+    content: text.trim() || 'Turn this screenshot into a screen.',
+    context: { kind: 'project' },
+    attachments,
+  })
+  const cmd = text.trim().startsWith('/') ? parseSlashCommand(text.trim()) : null
+  if (cmd?.kind === 'screenshot') return runScreenshot(attachments, cmd.name, cmd.request)
+  return runScreenshot(attachments, undefined, text.trim() || undefined)
 }
 
 /** Jump to the variants a message produced. */

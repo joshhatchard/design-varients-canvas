@@ -1,5 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
-import { ArrowUp, ImagePlus, Square, X } from 'lucide-react'
+import { ArrowUp, ImagePlus, ScanLine, Square, X } from 'lucide-react'
 import type { ChatAttachment, Screen } from '@shared/types'
 import { describeElement } from '@shared/html/element-ids'
 import { Button } from '../../components/ui/button'
@@ -12,7 +12,7 @@ import { useUI } from '../../state/ui-store'
 import { MAX_ATTACHMENTS, checkDataUrl, fileToAttachment, imageFiles } from './attachments'
 import { useChat } from './chat-store'
 import { COMMANDS } from './commands'
-import { sendChatMessage, stopChat } from './controller'
+import { screenshotToScreen, sendChatMessage, stopChat } from './controller'
 
 const NO_SCREENS: Screen[] = []
 
@@ -67,6 +67,22 @@ export function Composer() {
       results.flatMap((r) => (r.ok ? [r.attachment] : [])),
       results.flatMap((r) => (r.ok ? [] : [r.error])),
     )
+  }
+
+  /** Screenshot → screen: uses the attached images, or asks for one. */
+  const fromScreenshot = async () => {
+    if (busy) return
+    let images = attachments
+    if (!images.length) {
+      const results = (await getBridge().files.pickImages()).map((u) => checkDataUrl(u))
+      results.forEach((r) => !r.ok && emit({ type: 'toast', level: 'error', message: r.error }))
+      images = results.flatMap((r) => (r.ok ? [r.attachment] : [])).slice(0, MAX_ATTACHMENTS)
+      if (!images.length) return
+    }
+    const t = text
+    setText('')
+    setAttachments([])
+    void screenshotToScreen(images, t)
   }
 
   const onPaste = (e: ClipboardEvent) => {
@@ -217,6 +233,18 @@ export function Composer() {
           title="Attach images (or paste / drop them)"
         >
           <ImagePlus className="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="absolute bottom-2 left-9 h-6 w-6"
+          onClick={() => void fromScreenshot()}
+          disabled={busy}
+          aria-label="Turn a screenshot into a screen"
+          title="Turn a screenshot into an editable screen"
+          data-testid="chat-screenshot"
+        >
+          <ScanLine className="h-3.5 w-3.5" />
         </Button>
         {busy ? (
           <Button
