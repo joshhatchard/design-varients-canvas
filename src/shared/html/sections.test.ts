@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendSections } from './sections'
+import { appendSections, firstNewElementId } from './sections'
 import { listElementIds } from './element-ids'
 
 const page =
@@ -28,5 +28,24 @@ describe('appendSections', () => {
 
   it('rejects an empty fragment', () => {
     expect(() => appendSections(page, '   ')).toThrow()
+  })
+})
+
+describe('firstNewElementId', () => {
+  it('finds where an extended page starts to differ', () => {
+    const base =
+      '<main data-dv-id="el_main01"><section data-dv-id="el_hero01"></section><footer data-dv-id="el_foot01"></footer></main>'
+    const next = base.replace(
+      '<footer',
+      '<section data-dv-id="el_new001"><h2 data-dv-id="el_new002"></h2></section><footer',
+    )
+    expect(firstNewElementId(base, next)).toBe('el_new001')
+  })
+
+  it('is null when nothing is new or everything is', () => {
+    const base = '<main data-dv-id="el_main01"></main>'
+    expect(firstNewElementId(base, base)).toBeNull()
+    expect(firstNewElementId(base, '<main data-dv-id="el_other1"></main>')).toBeNull()
+    expect(firstNewElementId('', base)).toBeNull()
   })
 })

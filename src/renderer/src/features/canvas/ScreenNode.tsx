@@ -12,6 +12,7 @@ import { toggleId } from './geometry'
 import { useCanvas } from './canvas-store'
 import { forwardFrameKey } from '../variants/forwardKey'
 import { ScreenDeviceToggle } from '../screens/DeviceToggle'
+import { contentKey, useContentHeights, variantDisplayHeight } from '../screens/frame-heights'
 
 /**
  * One screen on the canvas: name label (drag handle), its current variant in a
@@ -46,6 +47,10 @@ export function ScreenNode({
   const selectScreens = useUI((s) => s.selectScreens)
   const selectElement = useUI((s) => s.selectElement)
   const variant = currentVariant(screen)
+  // The frame grows to the whole page; the device height is its viewport.
+  useContentHeights()
+  const height = variantDisplayHeight(variant?.id, screen.frame.width, screen.frame.height)
+  const measureKey = variant ? contentKey(variant.id, screen.frame.width) : undefined
   const updateScreen = useProject((s) => s.updateScreen)
   const renaming = useCanvas((s) => s.renamingScreenId === screen.id)
   // Settings > Canvas: names above frames. A selected screen always shows its chip.
@@ -127,7 +132,7 @@ export function ScreenNode({
       <div
         className={cn('relative bg-white', selected && 'outline outline-select')}
         style={{
-          height: screen.frame.height,
+          height,
           outlineWidth: 1 / zoom,
           boxShadow: 'var(--shadow-frame)',
         }}
@@ -139,7 +144,8 @@ export function ScreenNode({
             <ScreenSnapshot
               frameId={`${screen.id}:${variant.id}`}
               width={screen.frame.width}
-              height={screen.frame.height}
+              height={height}
+              viewportHeight={screen.frame.height}
             />
           </div>
         ) : variant?.html ? (
@@ -148,7 +154,9 @@ export function ScreenNode({
             html={variant.html}
             tokens={tokens}
             width={screen.frame.width}
-            height={screen.frame.height}
+            height={height}
+            viewportHeight={screen.frame.height}
+            measureKey={measureKey}
             highlightId={selectedEl}
             hoverId={hoveredEl}
             zoom={zoom}

@@ -5,6 +5,7 @@ import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { ScreenFrame } from './ScreenFrame'
 import { getSnapshot } from './snapshot-cache'
 import { scrollScreenTo } from './frame-registry'
+import { clearContentHeights, getContentHeight } from './frame-heights'
 
 afterEach(cleanup)
 
@@ -150,5 +151,42 @@ describe('ScreenFrame', () => {
     )
     cleanup()
     expect(scrollScreenTo('scr_a', 'el_main01')).toBe(0)
+  })
+
+  it('records the page height, pins vh and opens at an element when asked', () => {
+    clearContentHeights()
+    const props = {
+      frameId: 'scr_a:var_a',
+      html,
+      tokens: DEFAULT_TOKENS,
+      width: 1440,
+      height: 2000,
+      viewportHeight: 1024,
+      measureKey: 'var_a@1440',
+      scrollToId: 'el_btn001' as const,
+    }
+    const { container } = render(<ScreenFrame {...props} />)
+    const iframe = container.querySelector('iframe')!
+    expect(iframe.getAttribute('srcdoc')).toContain('"viewportHeight":1024')
+    expect(iframe.style.height).toBe('2000px')
+    const post = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+    frameMessage(iframe, { type: 'ready', contentHeight: 3100 })
+    expect(getContentHeight('var_a@1440')).toBe(3100)
+    expect(post).toHaveBeenCalledWith(
+      { target: 'dv-frame', type: 'set-viewport-height', height: 1024 },
+      '*',
+    )
+    expect(post).toHaveBeenCalledWith(
+      {
+        target: 'dv-frame',
+        type: 'scroll-to',
+        elementId: 'el_btn001',
+        block: 'start',
+        smooth: false,
+      },
+      '*',
+    )
+    frameMessage(iframe, { type: 'resize', contentHeight: 2900 })
+    expect(getContentHeight('var_a@1440')).toBe(2900)
   })
 })

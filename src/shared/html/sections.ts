@@ -1,3 +1,4 @@
+import type { ElementId } from '../types'
 import { normalizeScreenHtml } from './element-ids'
 
 /**
@@ -25,4 +26,22 @@ export function appendSections(screenHtml: string, fragment: string): string {
     else root.appendChild(node)
   }
   return normalizeScreenHtml(body.innerHTML, { previous: screenHtml })
+}
+
+const ID_ATTR = /data-dv-id="([^"]+)"/g
+
+/**
+ * The first element in `html` that isn't in `baseHtml`, by data-dv-id: where
+ * an option starts to differ from the page it was made from (the new sections
+ * of an extend). Null when nothing is new, or when everything is (a rethink).
+ */
+export function firstNewElementId(baseHtml: string, html: string): ElementId | null {
+  const base = new Set(Array.from(baseHtml.matchAll(ID_ATTR), (m) => m[1]))
+  if (!base.size) return null
+  let kept = false
+  for (const m of html.matchAll(ID_ATTR)) {
+    if (base.has(m[1]!)) kept = true
+    else return kept ? (m[1] as ElementId) : null
+  }
+  return null
 }

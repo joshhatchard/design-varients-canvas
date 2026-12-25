@@ -1,5 +1,6 @@
 import type { Screen, VariantGroup, VariantId } from '@shared/types'
 import { groupFramePositions } from '../canvas/layout'
+import { screenDisplayHeight, variantDisplayHeight } from '../screens/frame-heights'
 
 /**
  * Where an open group's options sit on the canvas.
@@ -40,9 +41,18 @@ export function elementCardPositions(
   })
 }
 
+/** Page options in a row under the screen, each as tall as its page (frame-heights.ts). */
+export function pageCardPositions(screen: Screen, group: VariantGroup, zoom = 1): OptionRect[] {
+  return groupFramePositions(screen, group, {
+    zoom,
+    screenHeight: screenDisplayHeight(screen),
+    heightOf: (id) => variantDisplayHeight(id, screen.frame.width, screen.frame.height),
+  })
+}
+
 /** Canvas rects an open group covers, for zoom-to-fit and focus. */
 export function variantGroupRects(screen: Screen, group: VariantGroup): OptionRect[] {
   return group.scope.kind === 'element'
     ? elementCardPositions(screen, group, {}, 120)
-    : groupFramePositions(screen, group)
+    : pageCardPositions(screen, group)
 }

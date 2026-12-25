@@ -28,6 +28,7 @@ import { isNearViewport } from './culling'
 import { ZoomMenu } from './ZoomMenu'
 import { ContextMenu } from './ContextMenu'
 import { VariantGroupNodes } from '../variants/VariantGroupNodes'
+import { screenDisplayHeight, useContentHeights } from '../screens/frame-heights'
 
 /**
  * Infinite canvas: pans with space/hand-drag, middle mouse or two-finger scroll;
@@ -180,8 +181,11 @@ export function Canvas() {
   // Off-screen frames drop their iframe (selected ones stay live). With no
   // measured size yet (first paint, tests) everything is live.
   const visible = size.width > 0 ? visibleRect(viewport, size.width, size.height) : null
+  useContentHeights()
   const isLive = (s: Screen) =>
-    !visible || selectedIds.includes(s.id) || isNearViewport(s.frame, visible)
+    !visible ||
+    selectedIds.includes(s.id) ||
+    isNearViewport({ ...s.frame, height: screenDisplayHeight(s) }, visible)
   const selectionBounds = boundsOf(
     screens.filter((s) => selectedIds.includes(s.id)).map((s) => s.frame),
   )

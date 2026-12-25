@@ -167,4 +167,33 @@ describe('frame runtime right-click', () => {
       .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
     expect(ofType('contextmenu')).toHaveLength(0)
   })
+
+  it('pins vh units in the compiled CSS to the device viewport', async () => {
+    const tw = document.createElement('style')
+    document.head.appendChild(tw)
+    frameRuntime({ frameId, interactive: false, viewportHeight: 1024 }, morphChildren)
+    expect(document.getElementById('dv-vh')!.textContent).toBe(':root{--dv-vh:10.24px}')
+    // Tailwind writes its output after a DOM change; the runtime rewrites it.
+    tw.textContent = '.min-h-screen{min-height:100vh}.h-dvh{height:100dvh}.x{width:50vw}'
+    await tick()
+    expect(tw.textContent).toBe(
+      '.min-h-screen{min-height:calc(100 * var(--dv-vh))}.h-dvh{height:calc(100 * var(--dv-vh))}.x{width:50vw}',
+    )
+    fromApp({ type: 'set-viewport-height', height: null })
+    expect(document.getElementById('dv-vh')!.textContent).toBe(':root{--dv-vh:1vh}')
+    tw.remove()
+  })
+
+  it('measures the page itself, not the iframe', () => {
+    const root = document.getElementById('dv-root')!
+    Object.defineProperty(root, 'scrollHeight', { value: 2400.4, configurable: true })
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      value: 5000,
+      configurable: true,
+    })
+    frameRuntime({ frameId, interactive: false }, morphChildren)
+    window.dispatchEvent(new Event('load'))
+    expect(ofType('ready').at(-1)!.contentHeight).toBe(2401)
+    delete (document.documentElement as unknown as Record<string, unknown>).scrollHeight
+  })
 })

@@ -18,6 +18,12 @@
 export interface FrameRuntimeConfig {
   frameId: string
   interactive: boolean
+  /**
+   * The device viewport height. Frames on the canvas grow to their content,
+   * so `100vh` inside them is pinned to this instead of the iframe's height
+   * (otherwise a min-h-screen hero would grow with the frame, forever).
+   */
+  viewportHeight?: number | null
 }
 
 export function frameRuntime(
@@ -51,7 +57,46 @@ export function frameRuntime(
     const t = e.target as Element | null
     return t && t.closest ? t.closest('[data-dv-id]') : null
   }
-  const contentHeight = () => Math.max(html.scrollHeight, root.scrollHeight)
+  /**
+   * The page's own height. Measured on the root (display: flow-root, so child
+   * margins count) rather than the document, which is never shorter than the
+   * iframe: a frame that grew must be able to shrink again.
+   */
+  const contentHeight = () =>
+    Math.ceil(Math.max(root.scrollHeight, root.getBoundingClientRect().height))
+
+  /** Pins vh units (Tailwind's compiled CSS) to the device viewport; see FrameRuntimeConfig. */
+  const VH = /(-?\d*\.?\d+)[dsl]?vh\b/g
+  const setViewportHeight = (h: number | null | undefined) => {
+    let el = document.getElementById('dv-vh')
+    if (!el) {
+      el = document.createElement('style')
+      el.id = 'dv-vh'
+      document.head.appendChild(el)
+    }
+    el.textContent = ':root{--dv-vh:' + (h && h > 0 ? h / 100 + 'px' : '1vh') + '}'
+  }
+  const pinStyle = (s: Element) => {
+    if (s.tagName !== 'STYLE' || (s.id && s.id.indexOf('dv-') === 0)) return
+    const text = s.textContent || ''
+    VH.lastIndex = 0
+    if (!VH.test(text)) return
+    s.textContent = text.replace(VH, 'calc($1 * var(--dv-vh))')
+  }
+  const pinAll = () => document.querySelectorAll('style').forEach(pinStyle)
+  setViewportHeight(config.viewportHeight)
+  pinAll()
+  if (typeof MutationObserver !== 'undefined')
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const t = r.target as Node
+        const el = (t.nodeType === 1 ? t : t.parentNode) as Element | null
+        if (el && el.tagName === 'STYLE') pinStyle(el)
+        r.addedNodes.forEach((n) => {
+          if (n.nodeType === 1) pinStyle(n as Element)
+        })
+      }
+    }).observe(document.head, { childList: true, subtree: true, characterData: true })
 
   const sendBoxes = (force: boolean) => {
     const ids = new Set(tracked)
@@ -258,6 +303,9 @@ export function frameRuntime(
       if (fonts && m.fontsUrl && fonts.getAttribute('href') !== m.fontsUrl) fonts.href = m.fontsUrl
       scheduleBoxes()
       scheduleSnapshot()
+    } else if (m.type === 'set-viewport-height') {
+      setViewportHeight(typeof m.height === 'number' ? m.height : null)
+      requestAnimationFrame(() => post({ type: 'resize', contentHeight: contentHeight() }))
     } else if (m.type === 'set-interactive') {
       setMode(!!m.interactive)
     } else if (m.type === 'highlight') {

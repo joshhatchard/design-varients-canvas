@@ -24,10 +24,15 @@ import { useSettings } from '../../state/settings-store'
 import { dismissGroup, moreLikeThis, regenerateGroup, retryVariant } from '../../state/generation'
 import { ScreenFrame } from '../screens/ScreenFrame'
 import type { FrameToApp } from '../screens/protocol'
-import { groupFramePositions } from '../canvas/layout'
+import {
+  contentKey,
+  screenDisplayHeight,
+  useContentHeights,
+  variantDisplayHeight,
+} from '../screens/frame-heights'
 import { compareGroup, mixGroup, pickOption } from './actions'
 import { forwardFrameKey } from './forwardKey'
-import { elementCardPositions } from './layout'
+import { elementCardPositions, pageCardPositions } from './layout'
 import { cycleSlot, elementName, groupVariants, variantLetter } from './model'
 import { streamStage } from './differences'
 import { LetterChip } from './parts'
@@ -65,6 +70,14 @@ export function VariantGroupNodes({
   const shown = slot > 0 ? options[slot - 1] : undefined
   const elementId = group.scope.kind === 'element' ? group.scope.elementId : null
   const diffs = useDifferences(options, elementId)
+  // Pages grow past the device height; re-lay out when a frame reports its height.
+  useContentHeights()
+  const flipHeight = shown
+    ? Math.max(
+        screenDisplayHeight(screen),
+        variantDisplayHeight(shown.id, screen.frame.width, screen.frame.height),
+      )
+    : screen.frame.height
 
   /** Wheel pans/zooms the canvas; keys pressed in a frame reach the app's shortcuts. */
   const passThrough = (m: FrameToApp) => {
@@ -96,7 +109,7 @@ export function VariantGroupNodes({
             left: screen.frame.x,
             top: screen.frame.y,
             width: screen.frame.width,
-            height: screen.frame.height,
+            height: flipHeight,
             outline: `${fs(1)}px solid var(--color-brand)`,
           }}
         >
@@ -105,7 +118,9 @@ export function VariantGroupNodes({
             html={shown.html}
             tokens={tokens}
             width={screen.frame.width}
-            height={screen.frame.height}
+            height={flipHeight}
+            viewportHeight={screen.frame.height}
+            measureKey={contentKey(shown.id, screen.frame.width)}
             highlightId={elementId}
             streaming={shown.status === 'streaming'}
             zoom={zoom}
@@ -145,29 +160,34 @@ function PageStrip({
   passThrough,
   diffs,
 }: SharedProps) {
-  const positions = groupFramePositions(screen, group)
+  const positions = pageCardPositions(screen, group, 1 / fs(1))
   const kept = !!screen.currentVariantId
   const showLabels = useFrameLabels()
+  const last = positions[positions.length - 1]!
   return (
     <>
       <div
         data-testid="variant-strip-header"
-        className="absolute flex items-center"
+        className="absolute flex items-center overflow-hidden whitespace-nowrap"
         style={{
           left: screen.frame.x,
           top: positions[0]!.y - fs(58),
+          maxWidth: last.x + last.width - screen.frame.x,
           fontSize: fs(12),
           gap: fs(8),
           height: fs(20),
         }}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <span className="text-ink">{screen.name}</span>
-        <span className="text-ink-3">
+        <span className="shrink-0 text-ink">{screen.name}</span>
+        <span className="min-w-0 truncate text-ink-3">
           {options.length} variants · {kept ? 'pick one to replace the page' : 'not kept yet'}
         </span>
         {group.status === 'generating' && (
-          <Loader2 className="animate-spin text-ink-3" style={{ width: fs(12), height: fs(12) }} />
+          <Loader2
+            className="shrink-0 animate-spin text-ink-3"
+            style={{ width: fs(12), height: fs(12) }}
+          />
         )}
         <GroupActions screen={screen} group={group} fs={fs} />
       </div>
@@ -195,7 +215,7 @@ function PageStrip({
               >
                 <LetterChip letter={variantLetter(i)} active={flipped} px={fs} />
                 {showLabels && (
-                  <span className={cn('shrink-0', flipped ? 'text-ink' : 'text-ink-2')}>
+                  <span className={cn('min-w-0 truncate', flipped ? 'text-ink' : 'text-ink-2')}>
                     {v.label}
                   </span>
                 )}
@@ -239,6 +259,8 @@ function PageStrip({
                   tokens={tokens}
                   width={pos.width}
                   height={pos.height}
+                  viewportHeight={screen.frame.height}
+                  measureKey={contentKey(v.id, pos.width)}
                   streaming={v.status === 'streaming'}
                   showOutlines={false}
                   onMessage={(m) => {
@@ -527,7 +549,7 @@ function GroupActions({
 }) {
   const icon = { width: fs(12), height: fs(12) }
   return (
-    <span className="flex items-center" style={{ gap: fs(2), marginLeft: fs(6) }}>
+    <span className="flex shrink-0 items-center" style={{ gap: fs(2), marginLeft: fs(6) }}>
       {group.scope.kind === 'screen' && (
         <CanvasButton
           fs={fs}
@@ -568,11 +590,18 @@ function GroupActions({
 function FlipBar({ screen, group, options, slot, setSlot, fs }: SharedProps) {
   const n = group.variantIds.length
   const shown = slot > 0 ? options[slot - 1] : undefined
-  const chip: CSSProperties = { height: fs(20), padding: `0 ${fs(7)}px`, borderRadius: fs(4) }
+  const chip: CSSProperties = {
+    height: fs(20),
+    padding: `0 ${fs(7)}px`,
+    borderRadius: fs(4),
+    flexShrink: 0,
+  }
+  // The hint only fits when the frame is wide on screen (it's 18% zoom in no time).
+  const roomy = screen.frame.width / fs(1) >= 560
   return (
     <div
       data-testid="flip-bar"
-      className="absolute flex items-center justify-end text-ink-2"
+      className="absolute flex items-center justify-end whitespace-nowrap text-ink-2"
       style={{
         left: screen.frame.x,
         width: screen.frame.width,
@@ -582,9 +611,11 @@ function FlipBar({ screen, group, options, slot, setSlot, fs }: SharedProps) {
       }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <span className="text-ink-3" style={{ marginRight: fs(6) }}>
-        ← → to flip · 1–{n} to pick
-      </span>
+      {roomy && (
+        <span className="min-w-0 truncate text-ink-3" style={{ marginRight: fs(6) }}>
+          ← → to flip · 1–{n} to pick
+        </span>
+      )}
       <IconStep fs={fs} title="Previous option" onClick={() => setSlot(cycleSlot(slot, n, -1))}>
         <ChevronLeft style={{ width: fs(12), height: fs(12) }} />
       </IconStep>
@@ -623,7 +654,7 @@ function FlipBar({ screen, group, options, slot, setSlot, fs }: SharedProps) {
       </IconStep>
       {shown?.status === 'ready' && (
         <button
-          className="flex items-center rounded bg-brand text-white hover:bg-brand/90"
+          className="flex shrink-0 items-center rounded bg-brand text-white hover:bg-brand/90"
           style={{ height: fs(20), padding: `0 ${fs(8)}px`, gap: fs(4), marginLeft: fs(4) }}
           onClick={() => pickOption(screen.id, group.id, shown.id)}
         >
@@ -647,7 +678,7 @@ function IconStep({
 }) {
   return (
     <button
-      className="flex items-center justify-center rounded text-ink-2 hover:bg-panel-hover hover:text-ink"
+      className="flex shrink-0 items-center justify-center rounded text-ink-2 hover:bg-panel-hover hover:text-ink"
       style={{ width: fs(20), height: fs(20) }}
       title={title}
       aria-label={title}

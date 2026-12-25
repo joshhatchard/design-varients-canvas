@@ -10,6 +10,8 @@ vi.mock('../screens/ScreenFrame', () => ({
     frameId: string
     html: string
     highlightId?: string | null
+    scrollToId?: string | null
+    height?: number
     streaming?: boolean
     onMessage?: (m: unknown) => void
   }) => {
@@ -19,6 +21,8 @@ vi.mock('../screens/ScreenFrame', () => ({
         data-testid="frame"
         data-frame={p.frameId}
         data-highlight={p.highlightId ?? ''}
+        data-scroll-to={p.scrollToId ?? ''}
+        data-height={p.height ?? ''}
         data-streaming={p.streaming ? 'yes' : 'no'}
       >
         {p.html.replace(/<[^>]+>/g, ' ')}
@@ -34,6 +38,7 @@ const { useUI } = await import('../../state/ui-store')
 const { useVariantUI } = await import('./variant-ui')
 const { VariantsLayer } = await import('./VariantsLayer')
 const { VariantGroupNodes } = await import('./VariantGroupNodes')
+const heightsStore = await import('../screens/frame-heights')
 const { InspectPanel } = await import('./InspectPanel')
 const generation = await import('../../state/generation')
 
@@ -82,6 +87,7 @@ const press = (code: string, key = code) => act(() => void fireEvent.keyDown(win
 
 beforeEach(() => {
   frames.clear()
+  heightsStore.clearContentHeights()
   useProject.getState().close()
   useUI.setState({ selectedScreenIds: [], selectedElement: null })
   useVariantUI.setState({ slots: {}, compare: null })
@@ -462,5 +468,73 @@ describe('mix dialog', () => {
     expect(cur.html).toContain('Beta pricing')
     expect(cur.label).toBe('Mix of A + B')
     expect(rtl.queryByTestId('mix-dialog')).toBeNull()
+  })
+})
+
+describe('pages longer than the viewport', () => {
+  it('grows the screen, the options and the flip view to the whole page, and keeps the row below', () => {
+    const { screenId, groupId, baseId, variantIds } = setup('screen')
+    const s = scr(screenId)
+    const { width, height, y } = s.frame
+    const group = s.variantGroups.find((g) => g.id === groupId)!
+    const view = render(<VariantGroupNodes screen={s} group={group} zoom={1} onWheel={() => {}} />)
+    const cardTop = () => parseFloat(rtl.getAllByTestId('variant-card')[0]!.style.top)
+    expect(cardTop()).toBe(y + height + 120)
+
+    // The current page and option A report pages taller than the device.
+    act(() => {
+      heightsStore.setContentHeight(heightsStore.contentKey(baseId, width), height + 900)
+      heightsStore.setContentHeight(heightsStore.contentKey(variantIds[0]!, width), height + 1500)
+    })
+    expect(cardTop()).toBe(y + height + 900 + 120)
+    const cards = rtl.getAllByTestId('variant-card')
+    expect(cards[0]!.querySelector('[data-testid="frame"]')!.getAttribute('data-height')).toBe(
+      String(height + 1500),
+    )
+    // Options that haven't reported keep the device height.
+    expect(cards[1]!.querySelector('[data-testid="frame"]')!.getAttribute('data-height')).toBe(
+      String(height),
+    )
+
+    fireEvent.click(rtl.getAllByRole('button', { name: 'A' })[0]!)
+    expect(parseFloat(rtl.getByTestId('variant-flip').style.height)).toBe(height + 1500)
+    view.unmount()
+  })
+
+  it('leaves room for the labels when zoomed far out', () => {
+    const { screenId, groupId } = setup('screen')
+    const s = scr(screenId)
+    const group = s.variantGroups.find((g) => g.id === groupId)!
+    render(<VariantGroupNodes screen={s} group={group} zoom={0.18} onWheel={() => {}} />)
+    const card = rtl.getAllByTestId('variant-card')[0]!
+    const header = rtl.getByTestId('variant-strip-header')
+    const bottom = s.frame.y + s.frame.height
+    // Header (58px above the cards on screen) still sits below the page.
+    expect(parseFloat(header.style.top)).toBeGreaterThan(bottom)
+    expect(parseFloat(card.style.top) - 28 / 0.18).toBeGreaterThan(bottom)
+    // The flip hint is dropped when the frame is narrow on screen.
+    expect(rtl.getByTestId('flip-bar').textContent).not.toContain('to flip')
+  })
+
+  it('opens tray thumbnails at the new sections of an extended page', () => {
+    const { screenId, groupId, variantIds } = setup('screen')
+    const added = normalizeScreenHtml(
+      BASE.replace('<footer', '<section><h2>Pricing</h2></section><footer'),
+      { previous: BASE },
+    )
+    variantIds.forEach((id) => useProject.getState().updateVariant(screenId, id, { html: added }))
+    useUI.setState({ selectedScreenIds: [screenId] })
+    render(<VariantsLayer />)
+    const newId = new DOMParser()
+      .parseFromString(`<body>${added}</body>`, 'text/html')
+      .querySelector('h2')!
+      .closest('section')!
+      .getAttribute('data-dv-id')
+    const thumbs = rtl
+      .getAllByTestId('frame')
+      .filter((f) => f.getAttribute('data-frame')!.endsWith(':tray'))
+    expect(thumbs).toHaveLength(3)
+    expect(thumbs[0]!.getAttribute('data-scroll-to')).toBe(newId)
+    void groupId
   })
 })

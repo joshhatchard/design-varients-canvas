@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Screen, VariantGroup } from '@shared/types'
+import { firstNewElementId } from '@shared/html/sections'
 import { Button } from '../../components/ui/button'
 import { Chip } from '../../components/ui/badge'
 import { Kbd } from '../../components/ui/kbd'
@@ -52,6 +53,11 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
   const letter = slot > 0 ? variantLetter(slot - 1) : null
   const elementId = group.scope.kind === 'element' ? group.scope.elementId : null
   const diffs = useDifferences(options, elementId)
+  // Page options made from the current page (e.g. new sections added under the
+  // hero) open their thumbnail where they start to differ, not at the top.
+  const baseHtml = elementId
+    ? ''
+    : (screen.variants.find((v) => v.id === group.baseVariantId)?.html ?? '')
   const title = elementId
     ? `${elementName(screen.variants.find((v) => v.id === screen.currentVariantId)?.html ?? options[0]?.html ?? '', elementId)} · ${screen.name}`
     : screen.name
@@ -141,6 +147,7 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
                       width={THUMB_W}
                       cropHeight={THUMB_H}
                       highlightId={elementId}
+                      scrollToId={baseHtml && v.html ? firstNewElementId(baseHtml, v.html) : null}
                       streaming={v.status === 'streaming'}
                     />
                   ) : (

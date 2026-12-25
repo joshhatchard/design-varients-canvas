@@ -125,6 +125,8 @@ export type AppToFrame =
   | { target: 'dv-frame'; type: 'set-html'; html: string }
   | { target: 'dv-frame'; type: 'set-theme'; css: string; fontsUrl: string | null }
   | { target: 'dv-frame'; type: 'set-interactive'; interactive: boolean }
+  /** Pin vh units to the device viewport (null: the iframe's own height). */
+  | { target: 'dv-frame'; type: 'set-viewport-height'; height: number | null }
   | { target: 'dv-frame'; type: 'highlight'; elementId: ElementId | null }
   | { target: 'dv-frame'; type: 'request-rect'; elementId: ElementId }
   /** Elements whose boxes the frame should keep reporting (e.g. hovered in the layers panel). */

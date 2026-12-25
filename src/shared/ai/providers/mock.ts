@@ -95,7 +95,7 @@ function respond(req: AIRunRequest): string {
     return `<screen name="${name}" rationale="Mock rebuild of the screenshot." device="mobile">${SAMPLE_SCREENS[2]!(name)}</screen>`
   }
   if (p.includes('<sections name=')) {
-    return `<sections name="Mock sections ${dirIndex + 1}" rationale="Mock new sections."><section class="px-10 py-20 bg-surface"><h2 class="font-display text-4xl font-bold">Mock features ${dirIndex + 1}</h2><div class="mt-8 grid grid-cols-3 gap-6"><div class="rounded-lg bg-background p-6 shadow-sm">Fast</div><div class="rounded-lg bg-background p-6 shadow-sm">On-brand</div><div class="rounded-lg bg-background p-6 shadow-sm">Yours</div></div></section></sections>`
+    return `<sections name="Mock sections ${dirIndex + 1}" rationale="Mock new sections."><section class="px-10 py-20 bg-surface"><h2 class="font-display text-4xl font-bold">Mock features ${dirIndex + 1}</h2><div class="mt-8 grid grid-cols-3 gap-6"><div class="rounded-lg bg-background p-6 shadow-sm">Fast</div><div class="rounded-lg bg-background p-6 shadow-sm">On-brand</div><div class="rounded-lg bg-background p-6 shadow-sm">Yours</div></div></section><section class="px-10 py-24"><div class="flex h-[640px] items-end rounded-xl bg-surface p-10"><p class="font-display text-3xl">Mock showcase ${dirIndex + 1}</p></div></section></sections>`
   }
   if (p.includes('<element name=')) {
     return `<element name="Mock alternative" rationale="A mock element variant."><button class="rounded-full bg-accent px-6 py-3 font-semibold text-accent-foreground shadow-lg">Mock button ${dirIndex + 1}</button></element>`
@@ -140,6 +140,14 @@ function respond(req: AIRunRequest): string {
     if (/add|new|create/i.test(msg))
       return JSON.stringify({ kind: 'add-screen', name: 'New page', request: msg })
     return JSON.stringify({ kind: 'reply', text: `Mock reply to: ${msg}` })
+  }
+  // A chat turn asking for more of a page: route it like a model would.
+  if (p.includes('add exactly one action')) {
+    // The last "User:" line is this turn; earlier ones are history.
+    const msg = [...p.matchAll(/^User: (.*)$/gm)].at(-1)?.[1] ?? ''
+    const screenId = /\(id (scr_[\w-]+),/.exec(req.system ?? '')?.[1]
+    if (screenId && /\bsections?\b|underneath|below the/i.test(msg))
+      return `I'll add new sections under what's there.\n<action>${JSON.stringify({ kind: 'screen-variants', screenId, request: msg })}</action>`
   }
   return 'Mock response.'
 }
