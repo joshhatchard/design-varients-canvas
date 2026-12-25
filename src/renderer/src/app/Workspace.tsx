@@ -4,6 +4,7 @@ import { LayersPanel } from './LayersPanel'
 import { ResizeHandle } from './ResizeHandle'
 import { RightPanel } from './RightPanel'
 import { TopBar } from './TopBar'
+import { ToolPill } from './ToolPill'
 
 /** The project editor: top bar, layers | canvas | AI/design/inspect. Side panels resize. */
 export function Workspace() {
@@ -29,8 +30,9 @@ export function Workspace() {
             />
           </>
         )}
-        <main className="min-w-0 flex-1">
+        <main className="relative min-w-0 flex-1">
           <Canvas />
+          <ToolPill />
         </main>
         <ResizeHandle
           side="right"
