@@ -94,7 +94,10 @@ export function CommandPalette() {
         group: 'View',
         label: 'Focus AI chat',
         hint: '⌘K',
-        run: () => (ui().setRightPanel('chat'), emit({ type: 'chat/focus-input' })),
+        run: () => {
+          ui().setRightPanel('chat')
+          emit({ type: 'chat/focus-input' })
+        },
         when: inProject,
       },
       {
@@ -191,11 +194,13 @@ export function CommandPalette() {
             }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') setOpen(false)
-              else if (e.key === 'ArrowDown')
-                (e.preventDefault(), setIndex((i) => Math.min(results.length - 1, i + 1)))
-              else if (e.key === 'ArrowUp')
-                (e.preventDefault(), setIndex((i) => Math.max(0, i - 1)))
-              else if (e.key === 'Enter') run(results[index])
+              else if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                setIndex((i) => Math.min(results.length - 1, i + 1))
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setIndex((i) => Math.max(0, i - 1))
+              } else if (e.key === 'Enter') run(results[index])
             }}
           />
         </div>
