@@ -1,7 +1,25 @@
 import * as engine from '@shared/ai/engine'
-import { normalizeScreenHtml, replaceElement, describeElement } from '@shared/html/element-ids'
+import { parseElements, type ParsedScreen } from '@shared/ai/parse'
+import { elementVariantPrompt } from '@shared/ai/prompts'
+import {
+  describeElement,
+  getElementHtml,
+  normalizeScreenHtml,
+  replaceElement,
+} from '@shared/html/element-ids'
 import { mergeSection } from '@shared/design-system/css'
-import type { ElementId, ScreenId, TokenSection, VariantGroupId } from '@shared/types'
+import type {
+  ElementId,
+  Screen,
+  ScreenId,
+  TokenSection,
+  Variant,
+  VariantGroup,
+  VariantGroupId,
+  VariantId,
+  VariantScope,
+  VariantSource,
+} from '@shared/types'
 import { runAI } from './ai-runner'
 import { currentVariant, useProject } from './project-store'
 import { useSettings } from './settings-store'
@@ -15,15 +33,123 @@ import { emit } from '../lib/event-bus'
  */
 
 const controllers = new Map<VariantGroupId, AbortController>()
-const variantCount = () => Math.min(8, Math.max(1, useSettings.getState().settings.variantCount))
+
+/** How many variants each request makes: Settings › Generation (default 3), clamped to 1..8. */
+export function getVariantCount(): number {
+  const n = Number(useSettings.getState().settings.variantCount)
+  return Number.isFinite(n) ? Math.min(8, Math.max(1, Math.round(n))) : 3
+}
+const variantCount = getVariantCount
+
 const project = () => {
   const p = useProject.getState().project
   if (!p) throw new Error('No project open')
   return p
 }
+const findScreen = (id: ScreenId): Screen | undefined => project().screens.find((s) => s.id === id)
+const findGroup = (screen: Screen | undefined, id: VariantGroupId): VariantGroup | undefined =>
+  screen?.variantGroups.find((g) => g.id === id)
+const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)))
+const isOpen = (g: VariantGroup) => g.status === 'generating' || g.status === 'open'
+
+/** Group prompts made by "more like this" start with this, so regenerate can repeat them. */
+export const MORE_LIKE_PREFIX = 'More like'
+
+/** What "more like this" varies, one per sibling, so siblings differ a little but not a lot. */
+export const SIMILAR_NUDGES = [
+  'spacing, padding and alignment',
+  'typography weight, size and hierarchy',
+  'how colour and emphasis are used (design-system tokens only)',
+  'imagery, icons and illustration treatment',
+  'button, card and border styling',
+  'the order and rhythm of the content',
+  'the wording of headings and buttons',
+  'density: slightly tighter or roomier',
+]
 
 export function cancelGroup(groupId: VariantGroupId): void {
   controllers.get(groupId)?.abort()
+}
+
+type Result = ParsedScreen | Error
+
+/**
+ * Shared driver for every variant group: creates the group with N pending
+ * variants, runs the batch, writes each result (or its error) into its
+ * variant, and settles the group's status. Streaming partials show live.
+ */
+async function runGroup(args: {
+  screenId: ScreenId
+  scope: VariantScope
+  prompt: string
+  count: number
+  source: (index: number) => VariantSource
+  fallbackLabel: (index: number) => string
+  run: (
+    signal: AbortSignal,
+    onPartial: (index: number, partial: ParsedScreen | null) => void,
+  ) => Promise<Result[]>
+  /** Turns one model result into the variant's full screen HTML. */
+  toScreenHtml: (r: ParsedScreen) => string
+}): Promise<VariantGroupId> {
+  const { screenId } = args
+  const { groupId, variantIds } = useProject.getState().startVariantGroup({
+    screenId,
+    scope: args.scope,
+    prompt: args.prompt,
+    count: args.count,
+    source: args.source,
+  })
+  const ac = new AbortController()
+  controllers.set(groupId, ac)
+  emit({ type: 'canvas/focus-group', screenId, groupId })
+  const update = (i: number, patch: Partial<Omit<Variant, 'id' | 'screenId'>>) =>
+    useProject.getState().updateVariant(screenId, variantIds[i]!, patch)
+  const setStatus = (s: VariantGroup['status']) =>
+    useProject.getState().setGroupStatus(screenId, groupId, s)
+
+  try {
+    const results = await args.run(ac.signal, (i, partial) => {
+      if (partial?.html && !ac.signal.aborted)
+        update(i, {
+          status: 'streaming',
+          html: partial.html,
+          label: partial.name ?? args.fallbackLabel(i),
+        })
+    })
+    if (ac.signal.aborted) throw new DOMException('Cancelled', 'AbortError')
+    let ok = 0
+    variantIds.forEach((_, i) => {
+      const r = results[i]
+      if (!r || r instanceof Error)
+        return update(i, { status: 'error', error: r?.message ?? 'No result came back' })
+      try {
+        update(i, {
+          status: 'ready',
+          html: args.toScreenHtml(r),
+          label: r.name ?? args.fallbackLabel(i),
+          rationale: r.rationale,
+        })
+        ok++
+      } catch (err) {
+        update(i, { status: 'error', error: toError(err).message })
+      }
+    })
+    setStatus(ok ? 'open' : 'error')
+  } catch (e) {
+    const aborted = ac.signal.aborted
+    const screen = findScreen(screenId)
+    variantIds.forEach((id, i) => {
+      const v = screen?.variants.find((x) => x.id === id)
+      if (v && v.status !== 'ready')
+        update(i, { status: 'error', error: aborted ? 'Cancelled' : toError(e).message })
+    })
+    setStatus(aborted ? 'cancelled' : 'error')
+    if (!aborted) emit({ type: 'toast', level: 'error', message: toError(e).message })
+  } finally {
+    controllers.delete(groupId)
+  }
+  return groupId
 }
 
 /** Generate N whole-screen variants (new screen or a fresh take on an existing one). */
@@ -31,64 +157,26 @@ export async function generateScreenVariants(
   screenId: ScreenId,
   request: string,
 ): Promise<VariantGroupId> {
-  const store = useProject.getState()
   const count = variantCount()
-  const { groupId, variantIds } = store.startVariantGroup({
+  return runGroup({
     screenId,
     scope: { kind: 'screen' },
     prompt: request,
     count,
     source: () => ({ kind: 'generate', prompt: request }),
+    fallbackLabel: (i) => `Variant ${i + 1}`,
+    run: (signal, onPartial) =>
+      engine.generateScreenVariants({
+        runner: runAI,
+        project: project(),
+        screen: findScreen(screenId)!,
+        request,
+        count,
+        signal,
+        onProgress: ({ index, partial }) => onPartial(index, partial),
+      }),
+    toScreenHtml: (r) => normalizeScreenHtml(r.html),
   })
-  const ac = new AbortController()
-  controllers.set(groupId, ac)
-  emit({ type: 'canvas/focus-group', screenId, groupId })
-  const screen = project().screens.find((s) => s.id === screenId)!
-  try {
-    const results = await engine.generateScreenVariants({
-      runner: runAI,
-      project: project(),
-      screen,
-      request,
-      count,
-      signal: ac.signal,
-      onProgress: ({ index, partial }) => {
-        if (partial?.html)
-          useProject.getState().updateVariant(screenId, variantIds[index]!, {
-            status: 'streaming',
-            html: partial.html,
-            label: partial.name ?? `Variant ${index + 1}`,
-          })
-      },
-    })
-    results.forEach((r, i) => {
-      const id = variantIds[i]!
-      if (r instanceof Error)
-        useProject.getState().updateVariant(screenId, id, { status: 'error', error: r.message })
-      else
-        useProject.getState().updateVariant(screenId, id, {
-          status: 'ready',
-          html: normalizeScreenHtml(r.html),
-          label: r.name ?? `Variant ${i + 1}`,
-          rationale: r.rationale,
-        })
-    })
-    useProject
-      .getState()
-      .setGroupStatus(
-        screenId,
-        groupId,
-        results.every((r) => r instanceof Error) ? 'error' : 'open',
-      )
-  } catch (e) {
-    useProject
-      .getState()
-      .setGroupStatus(screenId, groupId, ac.signal.aborted ? 'cancelled' : 'error')
-    if (!ac.signal.aborted) emit({ type: 'toast', level: 'error', message: String(e) })
-  } finally {
-    controllers.delete(groupId)
-  }
-  return groupId
 }
 
 /** Add a new screen by prompt, then generate its variants. */
@@ -101,67 +189,236 @@ export async function addScreenByPrompt(name: string, request: string): Promise<
   return id
 }
 
-/** N variants of one element; each becomes a full-screen variant with the subtree swapped. */
+/**
+ * N variants of one element or section. Each option is stored as a full-screen
+ * variant with just that subtree swapped, so it previews in place; picking it
+ * drops the subtree back into the page (see applyVariant).
+ * `baseVariantId` defaults to the screen's current version.
+ */
 export async function generateElementVariants(
   screenId: ScreenId,
   elementId: ElementId,
   request: string,
+  baseVariantId?: VariantId,
 ): Promise<VariantGroupId | null> {
-  const screen = project().screens.find((s) => s.id === screenId)
-  const base = currentVariant(screen)
-  if (!screen || !base) return null
+  const screen = findScreen(screenId)
+  const base = baseVariantId
+    ? screen?.variants.find((v) => v.id === baseVariantId)
+    : currentVariant(screen)
+  if (!screen || !base?.html || !getElementHtml(base.html, elementId)) return null
   const count = variantCount()
-  const { groupId, variantIds } = useProject.getState().startVariantGroup({
+  return runGroup({
     screenId,
     scope: { kind: 'element', elementId },
     prompt: request,
     count,
     source: () => ({ kind: 'element', prompt: request, parentVariantId: base.id, elementId }),
+    fallbackLabel: (i) => `Option ${i + 1}`,
+    run: (signal) =>
+      engine.generateElementVariants({
+        runner: runAI,
+        project: project(),
+        screenHtml: base.html,
+        elementId,
+        request,
+        count,
+        signal,
+      }),
+    toScreenHtml: (r) => replaceElement(base.html, elementId, r.html),
   })
-  const ac = new AbortController()
-  controllers.set(groupId, ac)
-  emit({ type: 'canvas/focus-group', screenId, groupId })
-  try {
-    const results = await engine.generateElementVariants({
-      runner: runAI,
-      project: project(),
-      screenHtml: base.html,
-      elementId,
-      request,
-      count,
-      signal: ac.signal,
-    })
-    results.forEach((r, i) => {
-      const id = variantIds[i]!
-      if (r instanceof Error)
-        return useProject
-          .getState()
-          .updateVariant(screenId, id, { status: 'error', error: r.message })
-      try {
-        useProject.getState().updateVariant(screenId, id, {
-          status: 'ready',
-          html: replaceElement(base.html, elementId, r.html),
-          label: r.name ?? `Option ${i + 1}`,
-          rationale: r.rationale,
-        })
-      } catch (err) {
-        useProject.getState().updateVariant(screenId, id, { status: 'error', error: String(err) })
-      }
-    })
-    useProject.getState().setGroupStatus(screenId, groupId, 'open')
-  } catch {
-    useProject
-      .getState()
-      .setGroupStatus(screenId, groupId, ac.signal.aborted ? 'cancelled' : 'error')
-  } finally {
-    controllers.delete(groupId)
+}
+
+/**
+ * Pick an option from a group and make it the screen. For element options the
+ * chosen subtree drops back into the page as it is now: if the screen changed
+ * since the options were made (another pick, an edit), the subtree is merged
+ * into the current version as a new version instead of rolling those changes back.
+ * Returns the id of the version that is now current.
+ */
+export function applyVariant(
+  screenId: ScreenId,
+  groupId: VariantGroupId,
+  variantId: VariantId,
+): VariantId | null {
+  const screen = findScreen(screenId)
+  const group = findGroup(screen, groupId)
+  const v = screen?.variants.find((x) => x.id === variantId)
+  if (!screen || !group || !v || v.status !== 'ready') return null
+  const current = screen.variants.find((x) => x.id === screen.currentVariantId)
+  const store = useProject.getState()
+  store.pickVariant(screenId, groupId, variantId)
+  if (
+    group.scope.kind === 'element' &&
+    v.source.kind === 'element' &&
+    current &&
+    current.id !== v.source.parentVariantId &&
+    current.id !== v.id
+  ) {
+    const elementId = group.scope.elementId
+    const subtree = getElementHtml(v.html, elementId)
+    if (subtree && getElementHtml(current.html, elementId))
+      return store.commitVariant(screenId, {
+        label: v.label,
+        html: replaceElement(current.html, elementId, subtree),
+        rationale: v.rationale,
+        source: { kind: 'element', prompt: group.prompt, parentVariantId: current.id, elementId },
+      })
   }
-  return groupId
+  return variantId
+}
+
+/** Make any earlier ready version the screen again (history). */
+export function restoreVariant(screenId: ScreenId, variantId: VariantId): boolean {
+  const v = findScreen(screenId)?.variants.find((x) => x.id === variantId)
+  if (!v || v.status !== 'ready') return false
+  useProject.getState().setCurrentVariant(screenId, variantId)
+  return true
+}
+
+/** Close a group without picking (stops it if it is still generating). */
+export function dismissGroup(screenId: ScreenId, groupId: VariantGroupId): void {
+  cancelGroup(groupId)
+  const g = findGroup(findScreen(screenId), groupId)
+  if (g && g.status !== 'resolved')
+    useProject.getState().setGroupStatus(screenId, groupId, 'cancelled')
+}
+
+/** Bring a dismissed or picked group back onto the canvas to choose again. */
+export function reopenGroup(screenId: ScreenId, groupId: VariantGroupId): boolean {
+  const screen = findScreen(screenId)
+  const g = findGroup(screen, groupId)
+  if (!screen || !g || g.status === 'generating') return false
+  const hasReady = g.variantIds.some(
+    (id) => screen.variants.find((v) => v.id === id)?.status === 'ready',
+  )
+  if (!hasReady) return false
+  screen.variantGroups
+    .filter((x) => x.id !== groupId && isOpen(x))
+    .forEach((x) => dismissGroup(screenId, x.id))
+  useProject.getState().setGroupStatus(screenId, groupId, 'open')
+  emit({ type: 'canvas/focus-group', screenId, groupId })
+  return true
+}
+
+function closeOtherOpenGroups(screenId: ScreenId): void {
+  findScreen(screenId)
+    ?.variantGroups.filter(isOpen)
+    .forEach((g) => dismissGroup(screenId, g.id))
+}
+
+/**
+ * "More like this": N close siblings of one variant. Element options vary only
+ * that element; page variants vary details of the whole page. The new group
+ * replaces any open group on the screen (the old one stays in history).
+ */
+export async function moreLikeThis(
+  screenId: ScreenId,
+  variantId: VariantId,
+): Promise<VariantGroupId | null> {
+  const screen = findScreen(screenId)
+  const v = screen?.variants.find((x) => x.id === variantId)
+  if (!screen || !v || v.status !== 'ready' || !v.html) return null
+  const origin = screen.variantGroups.find((g) => g.variantIds.includes(variantId))
+  const elementId =
+    origin?.scope.kind === 'element'
+      ? origin.scope.elementId
+      : v.source.kind === 'element'
+        ? v.source.elementId
+        : undefined
+  const count = variantCount()
+  const prompt = `${MORE_LIKE_PREFIX} “${v.label}”`
+  const nudge = (i: number) => SIMILAR_NUDGES[i % SIMILAR_NUDGES.length]!
+  closeOtherOpenGroups(screenId)
+
+  const elementHtml = elementId ? getElementHtml(v.html, elementId) : null
+  if (elementId && elementHtml) {
+    return runGroup({
+      screenId,
+      scope: { kind: 'element', elementId },
+      prompt,
+      count,
+      source: () => ({ kind: 'element', prompt, parentVariantId: v.id, elementId }),
+      fallbackLabel: (i) => `Option ${i + 1}`,
+      run: (signal) =>
+        Promise.all(
+          Array.from({ length: count }, async (_, i): Promise<Result> => {
+            try {
+              const text = await runAI(
+                elementVariantPrompt({
+                  project: project(),
+                  screenHtml: v.html,
+                  elementHtml,
+                  request: `More like this version: keep its structure, content and feel, and vary only ${nudge(i)}.`,
+                  direction: `a close sibling of the current version that changes only ${nudge(i)}`,
+                }),
+                { signal },
+              )
+              const parsed = parseElements(text)[0]
+              if (!parsed?.html) throw new Error('Model returned no <element> block')
+              return parsed
+            } catch (e) {
+              return toError(e)
+            }
+          }),
+        ),
+      toScreenHtml: (r) => replaceElement(v.html, elementId, r.html),
+    })
+  }
+
+  return runGroup({
+    screenId,
+    scope: { kind: 'screen' },
+    prompt,
+    count,
+    source: () => ({ kind: 'edit', prompt, parentVariantId: v.id }),
+    fallbackLabel: (i) => `Variant ${i + 1}`,
+    run: (signal) =>
+      Promise.all(
+        Array.from({ length: count }, (_, i) =>
+          engine
+            .editScreen({
+              runner: runAI,
+              project: project(),
+              html: v.html,
+              request: `Make a close sibling of this design: keep its layout, sections, content and overall look, and vary only ${nudge(i)}.`,
+              signal,
+            })
+            .catch(toError),
+        ),
+      ),
+    toScreenHtml: (r) => normalizeScreenHtml(r.html),
+  })
+}
+
+/** Run a group's request again as a new group; the old one is dismissed but kept in history. */
+export async function regenerateGroup(
+  screenId: ScreenId,
+  groupId: VariantGroupId,
+): Promise<VariantGroupId | null> {
+  const screen = findScreen(screenId)
+  const g = findGroup(screen, groupId)
+  if (!screen || !g) return null
+  const first = screen.variants.find((v) => v.id === g.variantIds[0])
+  const parent =
+    first && (first.source.kind === 'element' || first.source.kind === 'edit')
+      ? first.source.parentVariantId
+      : undefined
+  closeOtherOpenGroups(screenId)
+  if (g.prompt.startsWith(MORE_LIKE_PREFIX) && parent) {
+    const parentReady = screen.variants.find((v) => v.id === parent)?.status === 'ready'
+    if (parentReady) return moreLikeThis(screenId, parent)
+  }
+  if (g.scope.kind === 'element')
+    return (
+      (await generateElementVariants(screenId, g.scope.elementId, g.prompt)) ??
+      generateElementVariants(screenId, g.scope.elementId, g.prompt, parent)
+    )
+  return generateScreenVariants(screenId, g.prompt)
 }
 
 /** Direct edit of the current variant (no choice): becomes a new current variant. */
 export async function editScreen(screenId: ScreenId, request: string): Promise<void> {
-  const screen = project().screens.find((s) => s.id === screenId)
+  const screen = findScreen(screenId)
   const base = currentVariant(screen)
   if (!base) return void generateScreenVariants(screenId, request)
   const r = await engine.editScreen({ runner: runAI, project: project(), html: base.html, request })
