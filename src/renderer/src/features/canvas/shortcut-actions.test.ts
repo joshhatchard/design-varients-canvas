@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useProject } from '../state/project-store'
-import { useUI } from '../state/ui-store'
-import { perform } from './useShortcuts'
+import { useProject } from '../../state/project-store'
+import { useUI } from '../../state/ui-store'
+import { handleShortcutKey, perform } from './shortcut-actions'
 
 beforeEach(() => {
   useProject.getState().close()
@@ -53,5 +53,43 @@ describe('shortcut actions', () => {
     useUI.getState().selectScreens([a])
     perform({ type: 'escape' })
     expect(useUI.getState().selectedScreenIds).toEqual([])
+  })
+})
+
+describe('batched edits and key handling', () => {
+  it('deletes and nudges several screens as one undo step each', () => {
+    const { a, b } = setup()
+    useUI.getState().goProject()
+    useUI.getState().selectScreens([a, b])
+    perform({ type: 'nudge', dx: 1, dy: 0 })
+    perform({ type: 'nudge', dx: 1, dy: 0 })
+    perform({ type: 'undo' })
+    expect(useProject.getState().project!.screens.map((s) => s.frame.x)).toEqual([0, 2000])
+    useUI.getState().selectScreens([a, b])
+    perform({ type: 'delete' })
+    expect(useProject.getState().project!.screens).toHaveLength(0)
+    perform({ type: 'undo' })
+    expect(useProject.getState().project!.screens).toHaveLength(2)
+  })
+
+  it('handles forwarded keys only in a project', () => {
+    setup()
+    const key = (k: string, extra = {}) => ({
+      key: k,
+      code: '',
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      ...extra,
+    })
+    useUI.getState().goHome()
+    expect(handleShortcutKey(key('h'))).toBe(false)
+    expect(useUI.getState().tool).not.toBe('hand')
+    useUI.getState().goProject()
+    expect(handleShortcutKey(key('h'))).toBe(true)
+    expect(useUI.getState().tool).toBe('hand')
+    expect(handleShortcutKey(key('q'))).toBe(false)
+    useUI.getState().setTool('move')
   })
 })
