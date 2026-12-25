@@ -35,7 +35,7 @@ export function ResizeHandle({
         onResize(Math.min(max, Math.max(min, next)))
       }}
       onPointerUp={() => (start.current = null)}
-      onDoubleClick={() => onResize(side === 'left' ? 240 : 320)}
+      onDoubleClick={() => onResize(side === 'left' ? 248 : 360)}
     >
       <div className="absolute inset-y-0 -left-1 w-2 group-hover:bg-brand/40" />
     </div>
