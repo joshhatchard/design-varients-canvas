@@ -41,7 +41,7 @@ store action signatures, `protocol.ts`), keep it additive and say so in the PR.
 5. Design system: `features/design-system/`, `shared/design-system/`
 6. Variants UX: `features/variants/`, `state/generation.ts`
 7. Settings, home, onboarding: `features/settings/`, `features/home/`, `components/ui/`
-8. Persistence and export: `main/storage/`, `platform/`, `shared/export/`, `features/export/`
+8. Persistence and export (undo lives in project-store, lead): `main/storage/`, `platform/`, `shared/export/`, `features/export/`
 
 - Lead (integration): `app/`, `state/project-store.ts`, `state/ui-store.ts`, configs, CI.
 
