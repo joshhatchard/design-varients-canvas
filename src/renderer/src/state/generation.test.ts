@@ -386,3 +386,50 @@ describe('element edits', () => {
     expect(await gen.editElement(screenId, 'el_missing1', 'x')).toBeNull()
   })
 })
+
+describe('mix', () => {
+  it('builds a new version from sections of two options and closes the group', async () => {
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const st = useProject.getState()
+    const { groupId, variantIds } = st.startVariantGroup({
+      screenId: id,
+      scope: { kind: 'screen' },
+      prompt: 'p',
+      count: 2,
+      source: () => ({ kind: 'generate', prompt: 'p' }),
+    })
+    const pages = [
+      '<main><header>Nav A</header><section><h1>Hero A</h1></section><section><h2>Pricing A</h2></section></main>',
+      '<main><header>Nav B</header><section><h1>Hero B</h1></section><section><h2>Pricing B</h2></section></main>',
+    ]
+    variantIds.forEach((v, i) =>
+      st.updateVariant(id, v, { status: 'ready', label: `Option ${i}`, html: pages[i]! }),
+    )
+    st.setGroupStatus(id, groupId, 'open')
+    const [a, b] = variantIds as [`var_${string}`, `var_${string}`]
+    const mixed = (await gen.mixVariants(
+      id,
+      [
+        { variantId: a, index: 0 },
+        { variantId: a, index: 1 },
+        { variantId: b, index: 2 },
+      ],
+      { groupId, letters: { [a]: 'A', [b]: 'B' } },
+    ))!
+    const cur = currentVariant(screenOf(id))!
+    expect(cur.id).toBe(mixed)
+    expect(cur.label).toBe('Mix of A + B')
+    expect(cur.rationale).toBe('Header from A, Hero from A, Pricing B from B')
+    expect(cur.html).toContain('Hero A')
+    expect(cur.html).toContain('Pricing B')
+    expect(cur.html).not.toContain('Pricing A')
+    expect(screenOf(id).variantGroups[0]!.status).toBe('resolved')
+  })
+
+  it('refuses picks that point at nothing', async () => {
+    const { screenId, baseId } = await normalisedBase()
+    expect(
+      await gen.mixVariants(screenId, [{ variantId: baseId as `var_${string}`, index: 9 }]),
+    ).toBeNull()
+  })
+})

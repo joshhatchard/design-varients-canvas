@@ -1,4 +1,4 @@
-import { Check, Columns2, Copy, Monitor, Smartphone, Sparkles, X } from 'lucide-react'
+import { Blend, Check, Columns2, Copy, Monitor, Smartphone, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DEVICE_SIZES } from '@shared/types'
@@ -9,7 +9,8 @@ import { SegmentedControl } from '../../components/ui/segmented'
 import { cn } from '../../lib/utils'
 import { useProject } from '../../state/project-store'
 import { keepAllAsPages, moreLikeThis } from '../../state/generation'
-import { pickableColumns, pickFromCompare } from './actions'
+import { mixGroup, pickableColumns, pickFromCompare } from './actions'
+import { describeDifferences } from './differences'
 import { variantLetter } from './model'
 import { LetterChip } from './parts'
 import { ScaledFrame } from './ScaledFrame'
@@ -64,6 +65,7 @@ export function CompareView() {
     ),
   )
   const elementId = group?.scope.kind === 'element' ? group.scope.elementId : null
+  const diffs = describeDifferences(columns, elementId)
 
   return createPortal(
     <div
@@ -108,6 +110,16 @@ export function CompareView() {
             <Button
               size="sm"
               variant="ghost"
+              title="Build a page from sections of these options"
+              onClick={() => mixGroup(screen, group)}
+            >
+              <Blend className="h-3.5 w-3.5" /> Mix
+            </Button>
+          )}
+          {group?.scope.kind === 'screen' && (
+            <Button
+              size="sm"
+              variant="ghost"
               title="Make every option its own page"
               onClick={() => {
                 keepAllAsPages(screen.id, group.id)
@@ -128,7 +140,7 @@ export function CompareView() {
       </div>
       <div className="min-h-0 flex-1 overflow-auto" style={{ padding: PAD }}>
         <div className="flex items-start justify-center" style={{ gap: GAP }}>
-          {columns.map((v) => {
+          {columns.map((v, col) => {
             const isCurrent = v.id === screen.currentVariantId
             const groupIndex = group ? group.variantIds.indexOf(v.id) : -1
             const key = pickable.indexOf(v.id)
@@ -172,8 +184,13 @@ export function CompareView() {
                     </div>
                   )}
                 </div>
+                {diffs[col] && (
+                  <p data-testid="variant-diff" className="mt-3 text-ui-md text-ink-3">
+                    {diffs[col]}
+                  </p>
+                )}
                 {v.rationale && (
-                  <p className="mt-4 text-ui-lg leading-5 text-ink-2">{v.rationale}</p>
+                  <p className="mt-2 text-ui-lg leading-5 text-ink-2">{v.rationale}</p>
                 )}
                 {!isCurrent && v.status === 'ready' && (
                   <div className="mt-4 flex items-center gap-2">

@@ -387,3 +387,80 @@ describe('Figma layout', () => {
     expect(scr(screenId).variantGroups[0]!.status).toBe('resolved')
   })
 })
+
+describe('what differs, and stream stages', () => {
+  it('labels page options with what sets them apart, and streaming ones with their stage', () => {
+    const { screenId, groupId, variantIds } = setup('screen')
+    const st = useProject.getState()
+    st.updateVariant(screenId, variantIds[0]!, {
+      html: normalizeScreenHtml(
+        '<main><section class="grid grid-cols-2"><h1>A</h1><img src="x"></section></main>',
+      ),
+    })
+    st.updateVariant(screenId, variantIds[1]!, {
+      html: normalizeScreenHtml('<main><section class="text-center"><h1>B</h1></section></main>'),
+    })
+    st.updateVariant(screenId, variantIds[2]!, {
+      status: 'streaming',
+      html: '<main>' + 'x'.repeat(2000),
+    })
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    const diffs = rtl.getAllByTestId('variant-diff').map((d) => d.textContent)
+    expect(diffs).toEqual(['split layout · imagery', 'centred · no imagery'])
+    expect(rtl.getByTestId('stream-stage').textContent).toBe('Writing copy25%')
+  })
+})
+
+describe('mix dialog', () => {
+  it("swaps a section for another option's and creates the mix, keeping keys inside", async () => {
+    const { screenId } = setup('screen')
+    const st = useProject.getState()
+    const g = scr(screenId).variantGroups[0]!
+    const pages = ['Alpha', 'Beta', 'Gamma'].map((n) =>
+      normalizeScreenHtml(
+        `<main><section><h1>${n} hero</h1></section><section><h2>${n} pricing</h2></section></main>`,
+      ),
+    )
+    g.variantIds.forEach((v, i) => st.updateVariant(screenId, v, { html: pages[i]! }))
+    const { useShortcuts } = await import('../../app/useShortcuts')
+    useUI.setState({ route: { name: 'project' } })
+    useUI.getState().selectScreens([screenId])
+    function Shortcuts() {
+      useShortcuts()
+      return null
+    }
+    render(
+      <>
+        <Shortcuts />
+        <VariantsLayer />
+      </>,
+    )
+    fireEvent.click(rtl.getByTitle('Build a page from sections of these options'))
+    const dialog = rtl.getByTestId('mix-dialog')
+    // Delete inside the dialog must not reach the canvas shortcuts
+    const screensBefore = useProject.getState().project!.screens.length
+    fireEvent.keyDown(rtl.getByRole('combobox', { name: 'Section 1' }), {
+      key: 'Delete',
+      code: 'Delete',
+    })
+    void dialog
+    expect(useProject.getState().project!.screens.length).toBe(screensBefore)
+    const second = rtl.getByRole('combobox', { name: 'Section 2' }) as HTMLSelectElement
+    const betaPricing = Array.from(second.options).find((o) => o.text === 'B · Beta pricing')!
+    fireEvent.change(second, { target: { value: betaPricing.value } })
+    fireEvent.click(rtl.getByRole('button', { name: /Create mix/ }))
+    const cur = scr(screenId).variants.find((v) => v.id === scr(screenId).currentVariantId)!
+    expect(cur.html).toContain('Alpha hero')
+    expect(cur.html).toContain('Beta pricing')
+    expect(cur.label).toBe('Mix of A + B')
+    expect(rtl.queryByTestId('mix-dialog')).toBeNull()
+  })
+})

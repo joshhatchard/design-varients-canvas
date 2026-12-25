@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Screen, Variant, VariantGroup } from '@shared/types'
 import {
+  Blend,
   Check,
   Columns2,
   History,
@@ -30,7 +31,8 @@ import {
   reopenGroup,
   restoreVariant,
 } from '../../state/generation'
-import { compareGroup, compareWithCurrent, pickOption } from './actions'
+import { compareGroup, compareWithCurrent, mixGroup, pickOption } from './actions'
+import { useDifferences } from './useDifferences'
 import {
   STATUS_LABEL,
   buildHistory,
@@ -129,6 +131,10 @@ export function InspectPanel() {
 
 function OpenGroup({ screen, group }: { screen: Screen; group: VariantGroup }) {
   const options = groupVariants(screen, group)
+  const diffs = useDifferences(
+    options,
+    group.scope.kind === 'element' ? group.scope.elementId : null,
+  )
   return (
     <div className="space-y-1.5" data-testid="open-group">
       <div className="flex items-center gap-1 text-ui text-ink-3">
@@ -137,6 +143,11 @@ function OpenGroup({ screen, group }: { screen: Screen; group: VariantGroup }) {
         <IconBtn title="Compare side by side" onClick={() => compareGroup(screen, group)}>
           <Columns2 className="h-3.5 w-3.5" />
         </IconBtn>
+        {group.scope.kind === 'screen' && (
+          <IconBtn title="Mix sections" onClick={() => mixGroup(screen, group)}>
+            <Blend className="h-3.5 w-3.5" />
+          </IconBtn>
+        )}
         <IconBtn title="Regenerate" onClick={() => void regenerateGroup(screen.id, group.id)}>
           <RefreshCw className="h-3.5 w-3.5" />
         </IconBtn>
@@ -151,8 +162,11 @@ function OpenGroup({ screen, group }: { screen: Screen; group: VariantGroup }) {
           title={v.rationale}
         >
           <span className="w-3 font-semibold">{variantLetter(i)}</span>
-          <span className="min-w-0 flex-1 truncate">
-            {v.status === 'ready' ? v.label : v.status === 'error' ? `Failed: ${v.error}` : '…'}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">
+              {v.status === 'ready' ? v.label : v.status === 'error' ? `Failed: ${v.error}` : '…'}
+            </span>
+            {diffs[i] && <span className="block truncate text-ui text-ink-3">{diffs[i]}</span>}
           </span>
           {v.status === 'ready' && (
             <>
