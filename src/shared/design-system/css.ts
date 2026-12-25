@@ -1,10 +1,12 @@
 import type { DesignTokens, TokenSection } from '../types/design-system'
+import { componentsToCss } from './components'
 
 /**
  * Turns tokens into the CSS injected into every screen iframe:
  *  - a Tailwind v4 `@theme` block (consumed by @tailwindcss/browser), so
  *    utilities like bg-primary, font-display, rounded-lg, shadow-md exist;
- *  - Google Fonts imports for fonts that declare `googleFont`.
+ *  - Google Fonts imports for fonts that declare `googleFont`;
+ *  - `@utility ds-*` component recipes (see components.ts).
  */
 export function typeScale(base: number, ratio: number): Record<string, string> {
   const steps = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl']
@@ -60,6 +62,8 @@ export function tokensToThemeCss(tokens: DesignTokens): string {
       lines.push(`  --color-${name}: ${value};`)
     lines.push('}')
   }
+  const components = componentsToCss(tokens)
+  if (components) lines.push(components)
   lines.push(
     'html, body { background: var(--color-background); color: var(--color-foreground); font-family: var(--font-sans); line-height: var(--leading-body); }',
   )
