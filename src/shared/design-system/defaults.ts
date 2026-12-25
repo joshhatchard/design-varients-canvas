@@ -1,5 +1,6 @@
 import { newDesignSystemId, nowIso } from '../ids'
 import type { DesignBrief, DesignSystem, DesignTokens } from '../types/design-system'
+import { DEFAULT_COMPONENTS } from './components'
 
 /** Neutral, modern starting point (used until the interview produces a system). */
 export const DEFAULT_TOKENS: DesignTokens = {
@@ -41,6 +42,7 @@ export const DEFAULT_TOKENS: DesignTokens = {
     md: '0 4px 12px rgb(0 0 0 / 0.08)',
     lg: '0 16px 40px rgb(0 0 0 / 0.12)',
   },
+  components: DEFAULT_COMPONENTS,
 }
 
 export const EMPTY_BRIEF: DesignBrief = {

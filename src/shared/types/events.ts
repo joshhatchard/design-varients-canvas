@@ -22,7 +22,8 @@ export type AppEvent =
   | { type: 'export/open'; screenIds?: ScreenId[] }
   | { type: 'toast'; level: 'info' | 'success' | 'error'; message: string }
 
-export type SettingsTab = 'general' | 'ai' | 'generation' | 'canvas' | 'export' | 'about'
+export type SettingsTab =
+  'general' | 'ai' | 'generation' | 'canvas' | 'shortcuts' | 'export' | 'about'
 
 export type AppEventType = AppEvent['type']
 export type AppEventOf<T extends AppEventType> = Extract<AppEvent, { type: T }>

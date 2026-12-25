@@ -69,6 +69,28 @@ export interface ShadowTokens {
   lg: string
 }
 
+/**
+ * Component recipes: Tailwind class lists (token utilities only) compiled into
+ * `@utility ds-*` classes in every screen, so screens that use `ds-btn`,
+ * `ds-card` etc. restyle when the recipe changes.
+ */
+export interface ComponentStyles {
+  /** `ds-btn` */
+  buttonPrimary: string
+  /** `ds-btn-secondary` */
+  buttonSecondary: string
+  /** `ds-btn-ghost` */
+  buttonGhost: string
+  /** `ds-input` */
+  input: string
+  /** `ds-card` */
+  card: string
+  /** `ds-badge` */
+  badge: string
+  /** `ds-nav-link` */
+  navLink: string
+}
+
 export interface DesignTokens {
   colors: ColorTokens
   /** Optional dark-mode colour overrides, applied under `.dark`. */
@@ -77,10 +99,12 @@ export interface DesignTokens {
   radius: RadiusTokens
   spacing: SpacingTokens
   shadows: ShadowTokens
+  /** Optional component recipes (added by the design-system workstream; older projects lack it). */
+  components?: ComponentStyles
 }
 
 /** The parts of a design system that can be varied independently. */
-export type TokenSection = 'colors' | 'typography' | 'radius' | 'spacing' | 'shadows'
+export type TokenSection = 'colors' | 'typography' | 'radius' | 'spacing' | 'shadows' | 'components'
 
 /** Answers from the design-system interview; fed to every generation prompt. */
 export interface DesignBrief {
