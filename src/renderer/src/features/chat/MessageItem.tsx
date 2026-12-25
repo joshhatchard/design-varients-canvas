@@ -31,7 +31,7 @@ export function MessageItem({ message: m }: { message: ChatMessage }) {
           </div>
         )}
         {m.content && (
-          <div className="whitespace-pre-wrap rounded-lg bg-brand px-2.5 py-1.5 text-ui-md leading-relaxed text-white">
+          <div className="whitespace-pre-wrap rounded-xl rounded-br-[4px] bg-panel-2 px-3 py-2 text-ui-lg leading-5 text-ink">
             <Markdown text={m.content} />
           </div>
         )}
@@ -41,16 +41,16 @@ export function MessageItem({ message: m }: { message: ChatMessage }) {
   const streaming = m.status === 'streaming'
   return (
     <div className="flex max-w-[94%] gap-2" data-role="assistant">
-      <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand">
+      <div
+        className={cn(
+          'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300',
+          streaming && 'animate-pulse',
+        )}
+      >
         <Sparkles className="h-3 w-3" />
       </div>
       <div className="min-w-0 flex-1 space-y-2">
-        <div
-          className={cn(
-            'text-ui-md leading-relaxed text-ink',
-            m.status === 'error' && 'text-danger',
-          )}
-        >
+        <div className={cn('text-ui-lg leading-5 text-ink', m.status === 'error' && 'text-danger')}>
           {m.content ? (
             <Markdown text={m.content} />
           ) : streaming ? (
@@ -67,13 +67,13 @@ export function MessageItem({ message: m }: { message: ChatMessage }) {
         </div>
 
         {!!steps?.length && (
-          <ol className="space-y-1" aria-label="Progress">
+          <ol className="space-y-1 rounded-lg bg-panel-2/60 px-2.5 py-2" aria-label="Progress">
             {steps.map((s, i) => (
               <li key={i} className="flex items-center gap-1.5 text-ui text-ink-2">
                 {s.state === 'done' ? (
                   <Check className="h-3 w-3 text-ok" />
                 ) : s.state === 'active' ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-brand" />
+                  <Loader2 className="h-3 w-3 animate-spin text-violet-600 dark:text-violet-300" />
                 ) : s.state === 'error' ? (
                   <AlertCircle className="h-3 w-3 text-danger" />
                 ) : (
