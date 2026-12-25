@@ -6,6 +6,8 @@ import { ScreenFrame } from '../screens/ScreenFrame'
 import type { FrameToApp } from '../screens/protocol'
 import { useScreenDrag } from './useScreenDrag'
 import { toggleId } from './geometry'
+import { replayFrameKey } from './frame-keys'
+import { ScreenDeviceToggle } from '../screens/DeviceToggle'
 
 /**
  * One screen on the canvas: name label (drag handle), its current variant in a
@@ -13,7 +15,8 @@ import { toggleId } from './geometry'
  * Dragging the label moves the screen (and the rest of the selection), with
  * snapping; see useScreenDrag.
  * Resize handles live in ResizeHandles (screen space).
- * TODO(canvas workstream): device toggle, context menu.
+ * The desktop/mobile toggle sits at the frame's top-right, beside the name.
+ * TODO(canvas workstream): context menu.
  */
 export function ScreenNode({
   screen,
@@ -32,7 +35,7 @@ export function ScreenNode({
   const selectedEl = useUI((s) =>
     s.selectedElement?.screenId === screen.id ? s.selectedElement.elementId : null,
   )
-  // Hovering a layer row highlights the element when nothing is selected here.
+  // Hovering a layer row outlines the element in the frame.
   const hoveredEl = useUI((s) =>
     s.hoveredElement?.screenId === screen.id ? s.hoveredElement.elementId : null,
   )
@@ -48,6 +51,7 @@ export function ScreenNode({
       else if (m.shift) selectScreens(toggleId(useUI.getState().selectedScreenIds, screen.id))
       else selectScreens([screen.id])
     }
+    if (m.type === 'keydown') replayFrameKey(m)
     if (m.type === 'wheel')
       onWheel(m.deltaX, m.deltaY, m.ctrlKey || m.metaKey, m.clientX, m.clientY)
   }
@@ -62,13 +66,16 @@ export function ScreenNode({
           'absolute -top-6 left-0 cursor-default select-none truncate text-ui',
           selected ? 'text-brand' : 'text-ink-2',
         )}
-        style={{ fontSize: 11 / zoom, top: -22 / zoom, maxWidth: screen.frame.width }}
+        style={{ fontSize: 11 / zoom, top: -22 / zoom, maxWidth: screen.frame.width - 56 / zoom }}
         onPointerDown={drag.onPointerDown}
         onPointerMove={drag.onPointerMove}
         onPointerUp={drag.onPointerUp}
         onPointerCancel={drag.onPointerUp}
       >
         {screen.name}
+      </div>
+      <div className="absolute right-0" style={{ top: -26 / zoom }}>
+        <ScreenDeviceToggle screen={screen} zoom={zoom} />
       </div>
       <div
         className={cn('relative bg-white shadow-lg', selected && 'outline outline-brand')}
@@ -83,7 +90,10 @@ export function ScreenNode({
             tokens={tokens}
             width={screen.frame.width}
             height={screen.frame.height}
-            highlightId={selectedEl ?? hoveredEl}
+            highlightId={selectedEl}
+            hoverId={hoveredEl}
+            zoom={zoom}
+            streaming={variant.status === 'streaming'}
             onMessage={onFrameMessage}
           />
         ) : (

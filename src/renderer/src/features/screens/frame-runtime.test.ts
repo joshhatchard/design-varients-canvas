@@ -90,3 +90,18 @@ describe('frame runtime', () => {
     expect(ofType('boxes').at(-1)!.boxes).toHaveProperty('el_btn001')
   })
 })
+
+describe('frame runtime scrolling', () => {
+  it('scrolls an element into view on scroll-to', () => {
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    frameRuntime({ frameId, interactive: false }, morphChildren)
+    fromApp({ type: 'scroll-to', elementId: 'el_btn001', block: 'center' })
+    expect(spy).toHaveBeenCalledWith({ block: 'center', inline: 'nearest', behavior: 'smooth' })
+    fromApp({ type: 'scroll-to', elementId: 'el_btn001', smooth: false })
+    expect(spy).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'auto' })
+    // Earlier tests' runtimes share this window, so compare counts rather than totals.
+    const before = spy.mock.calls.length
+    fromApp({ type: 'scroll-to', elementId: 'el_nothere' })
+    expect(spy.mock.calls.length).toBe(before)
+  })
+})
