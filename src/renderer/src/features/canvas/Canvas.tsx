@@ -1,40 +1,84 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CanvasViewport, Screen } from '@shared/types'
+import type { CanvasViewport, FrameRect, Screen, ScreenId } from '@shared/types'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { useAppEvent } from '../../lib/event-bus'
-import { boundsOf, fitRect, panBy, zoomAt } from './viewport'
-import { groupFramePositions, openGroup } from './layout'
+import {
+  boundsOf,
+  fitRect,
+  nextZoomStep,
+  panBy,
+  screenToCanvas,
+  zoomAt,
+  zoomAtCenter,
+} from './viewport'
+import { openGroup } from './layout'
+import { screenRects } from './drag'
+import { rectFromPoints, screensInRect, unionIds } from './geometry'
+import { registerCanvasCommands } from './commands'
+import { useCanvas } from './canvas-store'
 import { ScreenNode } from './ScreenNode'
+import { CanvasOverlay } from './CanvasOverlay'
+import { Minimap } from './Minimap'
+import { ZoomMenu } from './ZoomMenu'
 import { VariantGroupNodes } from '../variants/VariantGroupNodes'
 
 /**
  * Infinite canvas: pans with space/hand-drag, middle mouse or two-finger scroll;
  * zooms with ctrl/cmd + scroll or pinch. Frames are real DOM (iframes) inside a
- * single transformed layer.
+ * single transformed layer. Drag on empty canvas draws a marquee (shift adds to
+ * the selection); dragging a screen label moves the selection with snapping.
+ * Overlays (marquee, guides, selection box), the minimap and the zoom menu sit
+ * in screen space on top. Zoom commands are registered for shortcuts/menus
+ * (see commands.ts).
  *
- * TODO(canvas workstream): marquee select, multi-drag, snapping, rulers,
- * minimap, zoom menu, keyboard shortcuts (shift+1 fit, shift+2 selection).
+ * TODO(canvas workstream): rulers, culling/snapshots for off-screen frames.
  */
+const DEFAULT_VIEWPORT: CanvasViewport = { x: 0, y: 0, zoom: 1 }
+const NO_SCREENS: Screen[] = []
+/** Latest viewport for event handlers (read from the store, not during render). */
+const getVp = () => useProject.getState().project?.viewport ?? DEFAULT_VIEWPORT
+
 export function Canvas() {
-  const viewport = useProject((s) => s.project?.viewport ?? { x: 0, y: 0, zoom: 1 })
-  const screens = useProject((s) => s.project?.screens ?? [])
+  // Stable fallbacks: a fresh object per call would make the store selector loop.
+  const viewport = useProject((s) => s.project?.viewport ?? DEFAULT_VIEWPORT)
+  const screens = useProject((s) => s.project?.screens ?? NO_SCREENS)
   const setViewport = useProject((s) => s.setViewport)
   const tool = useUI((s) => s.tool)
   const selectScreens = useUI((s) => s.selectScreens)
+  const setMarquee = useCanvas((s) => s.setMarquee)
+  const showMinimap = useCanvas((s) => s.showMinimap)
   const ref = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
   const [spaceDown, setSpaceDown] = useState(false)
+  const [isPanning, setIsPanning] = useState(false)
   const panning = useRef<{ x: number; y: number } | null>(null)
-  const vpRef = useRef(viewport)
-  vpRef.current = viewport
+  const marquee = useRef<{
+    sx: number
+    sy: number
+    base: ScreenId[]
+    additive: boolean
+    moved: boolean
+  } | null>(null)
 
   const update = useCallback((v: CanvasViewport) => setViewport(v), [setViewport])
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight })
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const onWheel = useCallback(
     (deltaX: number, deltaY: number, zoomGesture: boolean, clientX: number, clientY: number) => {
       const rect = ref.current?.getBoundingClientRect()
       if (!rect) return
-      const v = vpRef.current
+      const v = getVp()
       if (zoomGesture)
         update(
           zoomAt(v, v.zoom * Math.exp(-deltaY * 0.01), clientX - rect.left, clientY - rect.top),
@@ -57,35 +101,61 @@ export function Canvas() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
       if (
         e.code === 'Space' &&
-        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+        !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))
       )
         setSpaceDown(true)
     }
     const up = (e: KeyboardEvent) => e.code === 'Space' && setSpaceDown(false)
+    const blur = () => setSpaceDown(false)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
     return () => {
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
     }
   }, [])
 
   const fit = useCallback(
-    (rects: { x: number; y: number; width: number; height: number }[]) => {
+    (rects: FrameRect[], maxZoom = 1) => {
       const b = boundsOf(rects)
       const el = ref.current
-      if (b && el) update(fitRect(b, el.clientWidth, el.clientHeight))
+      if (b && el) update(fitRect(b, el.clientWidth, el.clientHeight, 80, maxZoom))
     },
     [update],
   )
-  const screenRects = (s: Screen) => {
-    const g = openGroup(s)
-    return [s.frame, ...(g ? groupFramePositions(s, g) : [])]
-  }
 
-  useAppEvent('canvas/zoom-to-fit', () => fit(screens.flatMap(screenRects)))
+  useEffect(() => {
+    const allRects = () => (useProject.getState().project?.screens ?? []).flatMap(screenRects)
+    const atCenter = (z: number) => {
+      const el = ref.current
+      if (el) update(zoomAtCenter(getVp(), z, el.clientWidth, el.clientHeight))
+    }
+    return registerCanvasCommands({
+      zoomIn: () => atCenter(nextZoomStep(getVp().zoom, 1)),
+      zoomOut: () => atCenter(nextZoomStep(getVp().zoom, -1)),
+      zoomTo: (z) => atCenter(z),
+      zoomToFit: () => fit(allRects()),
+      zoomToSelection: () => {
+        const ids = useUI.getState().selectedScreenIds
+        const sel = (useProject.getState().project?.screens ?? []).filter((s) => ids.includes(s.id))
+        if (sel.length)
+          fit(
+            sel.map((s) => s.frame),
+            2,
+          )
+        else fit(allRects())
+      },
+    })
+  }, [fit, update])
+
+  useAppEvent('canvas/zoom-to-fit', () =>
+    fit((useProject.getState().project?.screens ?? []).flatMap(screenRects)),
+  )
   useAppEvent('canvas/focus-screen', (e) => {
     const s = useProject.getState().project?.screens.find((x) => x.id === e.screenId)
     if (s) fit([s.frame])
@@ -97,26 +167,73 @@ export function Canvas() {
 
   const handMode = tool === 'hand' || spaceDown
 
+  const localPoint = (clientX: number, clientY: number) => {
+    const r = ref.current!.getBoundingClientRect()
+    return { x: clientX - r.left, y: clientY - r.top }
+  }
+
+  const endMarquee = () => {
+    marquee.current = null
+    setMarquee(null)
+  }
+
   return (
     <div
       ref={ref}
       data-testid="canvas"
-      className="relative h-full w-full overflow-hidden bg-canvas"
-      style={{ cursor: handMode ? (panning.current ? 'grabbing' : 'grab') : 'default' }}
+      className="relative h-full w-full select-none overflow-hidden bg-canvas"
+      style={{ cursor: handMode ? (isPanning ? 'grabbing' : 'grab') : 'default' }}
       onPointerDown={(e) => {
         if (handMode || e.button === 1) {
+          e.preventDefault()
           panning.current = { x: e.clientX, y: e.clientY }
-          ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-        } else if (e.target === ref.current) {
-          selectScreens([])
+          setIsPanning(true)
+          ref.current?.setPointerCapture?.(e.pointerId)
+        } else if (e.button === 0 && e.target === ref.current) {
+          const p = localPoint(e.clientX, e.clientY)
+          marquee.current = {
+            sx: p.x,
+            sy: p.y,
+            base: e.shiftKey ? useUI.getState().selectedScreenIds : [],
+            additive: e.shiftKey,
+            moved: false,
+          }
+          ref.current?.setPointerCapture?.(e.pointerId)
         }
       }}
       onPointerMove={(e) => {
-        if (!panning.current) return
-        update(panBy(vpRef.current, e.clientX - panning.current.x, e.clientY - panning.current.y))
-        panning.current = { x: e.clientX, y: e.clientY }
+        if (panning.current) {
+          update(panBy(getVp(), e.clientX - panning.current.x, e.clientY - panning.current.y))
+          panning.current = { x: e.clientX, y: e.clientY }
+          return
+        }
+        const m = marquee.current
+        if (!m) return
+        const p = localPoint(e.clientX, e.clientY)
+        if (!m.moved && Math.hypot(p.x - m.sx, p.y - m.sy) < 3) return
+        m.moved = true
+        const v = getVp()
+        const rect = rectFromPoints(screenToCanvas(v, m.sx, m.sy), screenToCanvas(v, p.x, p.y))
+        setMarquee(rect)
+        const hits = screensInRect(useProject.getState().project?.screens ?? [], rect)
+        selectScreens(unionIds(m.base, hits))
       }}
-      onPointerUp={() => (panning.current = null)}
+      onPointerUp={() => {
+        if (panning.current) {
+          panning.current = null
+          setIsPanning(false)
+        }
+        const m = marquee.current
+        if (m) {
+          if (!m.moved && !m.additive) selectScreens([])
+          endMarquee()
+        }
+      }}
+      onPointerCancel={() => {
+        panning.current = null
+        setIsPanning(false)
+        endMarquee()
+      }}
     >
       <Grid viewport={viewport} />
       <div
@@ -142,9 +259,16 @@ export function Canvas() {
           ) : null
         })}
       </div>
+      <CanvasOverlay viewport={viewport} />
       {screens.length === 0 && <EmptyCanvasHint />}
-      <div className="pointer-events-none absolute bottom-3 right-3 rounded bg-panel px-2 py-1 text-ui text-ink-2">
-        {Math.round(viewport.zoom * 100)}%
+      <div
+        className="absolute bottom-3 right-3 flex flex-col items-end gap-2"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {showMinimap && screens.length > 0 && size.width > 0 && (
+          <Minimap viewport={viewport} size={size} onViewport={update} />
+        )}
+        <ZoomMenu zoom={viewport.zoom} />
       </div>
     </div>
   )
