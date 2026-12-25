@@ -129,6 +129,11 @@ function normalizeTokens(raw: unknown): DesignTokens {
     radius: { ...d.radius, ...(isObj(t.radius) ? t.radius : {}) } as DesignTokens['radius'],
     spacing: { ...d.spacing, ...(isObj(t.spacing) ? t.spacing : {}) } as DesignTokens['spacing'],
     shadows: { ...d.shadows, ...(isObj(t.shadows) ? t.shadows : {}) } as DesignTokens['shadows'],
+    // Component recipes (design-system workstream). Sanitised when rendered.
+    components: {
+      ...d.components!,
+      ...(isObj(t.components) ? t.components : {}),
+    } as DesignTokens['components'],
   }
 }
 

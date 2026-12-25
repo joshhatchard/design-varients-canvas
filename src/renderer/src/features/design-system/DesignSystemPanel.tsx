@@ -1,102 +1,99 @@
-import { Wand2 } from 'lucide-react'
-import { useState } from 'react'
+import { ALL_SECTIONS, SECTION_LABELS } from '@shared/design-system/normalize'
 import type { TokenSection } from '@shared/types'
+import { Maximize2 } from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '../../components/ui/button'
-import { Input } from '../../components/ui/input'
+import { cn } from '../../lib/utils'
 import { useProject } from '../../state/project-store'
-import { generateDesignSystemVariants, pickDesignSystemCandidate } from '../../state/generation'
-
-const SECTIONS: TokenSection[] = ['colors', 'typography', 'radius', 'spacing', 'shadows']
+import { DesignSystemEditorHost } from './DesignSystemEditor'
+import { openEditor } from './editor-store'
+import { VariantsBlock } from './VariantsBlock'
 
 /**
- * Design system panel (right sidebar "Design" tab): tokens, plus variants of the
- * whole system or one section. Token edits restyle every screen live.
- * TODO(design-system workstream): proper editors (colour pickers, font picker
- * with Google Fonts search, type scale preview, radius/shadow previews),
- * candidate previews on real screens, presets, import from URL, DESIGN.md export.
+ * Right sidebar "Design system" tab: a summary of the tokens, a prompt box
+ * that changes the system or makes options (whole system or one section),
+ * and the open option groups with previews on real screens. The full editor
+ * opens as a window over the canvas.
  */
 export function DesignSystemPanel() {
   const ds = useProject((s) => s.project?.designSystem)
-  const setTokens = useProject((s) => s.setTokens)
-  const [prompt, setPrompt] = useState('')
+  const [section, setSection] = useState<TokenSection | undefined>(undefined)
   if (!ds) return null
-  const open = ds.variantGroups.filter((g) => g.status === 'open' || g.status === 'generating')
+  const t = ds.tokens
+  const chip = 'truncate rounded bg-panel-2 px-2 py-1 text-left hover:bg-panel-hover'
 
   return (
     <div className="h-full space-y-4 overflow-y-auto p-3">
+      <DesignSystemEditorHost />
       <section>
-        <div className="mb-2 text-ui font-semibold uppercase tracking-wide text-ink-3">Colours</div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {Object.entries(ds.tokens.colors).map(([name, value]) => (
-            <label key={name} className="flex items-center gap-2 text-ui text-ink-2">
-              <input
-                type="color"
-                value={value.startsWith('#') ? value.slice(0, 7) : '#000000'}
-                onChange={(e) =>
-                  setTokens({
-                    ...ds.tokens,
-                    colors: { ...ds.tokens.colors, [name]: e.target.value },
-                  })
-                }
-                className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+        <div className="mb-2 flex items-center justify-between">
+          <div className="truncate text-ui-md font-semibold text-ink">{ds.name}</div>
+          <Button
+            size="sm"
+            onClick={() => openEditor(section ?? 'colors')}
+            aria-label="Open design system editor"
+          >
+            <Maximize2 className="h-3 w-3" /> Edit
+          </Button>
+        </div>
+        <button
+          onClick={() => openEditor('colors')}
+          className="flex w-full overflow-hidden rounded-md border border-line"
+          aria-label="Edit colours"
+        >
+          {(['background', 'surface', 'primary', 'secondary', 'accent', 'foreground'] as const).map(
+            (k) => (
+              <span
+                key={k}
+                title={`${k} ${t.colors[k]}`}
+                className="h-7 flex-1"
+                style={{ background: t.colors[k] }}
               />
-              <span className="truncate">{name}</span>
-            </label>
-          ))}
+            ),
+          )}
+        </button>
+        <div className="mt-2 grid grid-cols-2 gap-1 text-ui text-ink-2">
+          <button className={chip} onClick={() => openEditor('typography')}>
+            <span className="text-ink-3">Type </span>
+            {t.typography.fonts.display.family}
+            {t.typography.fonts.display.family !== t.typography.fonts.sans.family &&
+              ` / ${t.typography.fonts.sans.family}`}
+          </button>
+          <button className={chip} onClick={() => openEditor('radius')}>
+            <span className="text-ink-3">Radius </span>
+            {t.radius.md}
+          </button>
+          <button className={chip} onClick={() => openEditor('spacing')}>
+            <span className="text-ink-3">Spacing </span>
+            {t.spacing.unit}px, {t.spacing.density}
+          </button>
+          <button className={chip} onClick={() => openEditor('presets')}>
+            <span className="text-ink-3">Presets, import, export</span>
+          </button>
         </div>
       </section>
       <section>
         <div className="mb-2 text-ui font-semibold uppercase tracking-wide text-ink-3">
-          Explore the system
+          Change the system
         </div>
-        <Input
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="e.g. warmer, more premium"
-        />
-        <div className="mt-2 flex flex-wrap gap-1">
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => void generateDesignSystemVariants(prompt)}
-          >
-            <Wand2 className="h-3 w-3" /> Whole system
-          </Button>
-          {SECTIONS.map((s) => (
-            <Button key={s} size="sm" onClick={() => void generateDesignSystemVariants(prompt, s)}>
-              {s}
-            </Button>
+        <div role="radiogroup" aria-label="What to change" className="mb-2 flex flex-wrap gap-1">
+          {[undefined, ...ALL_SECTIONS].map((s) => (
+            <button
+              key={s ?? 'all'}
+              role="radio"
+              aria-checked={s === section}
+              onClick={() => setSection(s)}
+              className={cn(
+                'rounded-full px-2 py-0.5 text-ui',
+                s === section ? 'bg-brand/20 text-ink' : 'bg-panel-2 text-ink-3 hover:text-ink-2',
+              )}
+            >
+              {s ? SECTION_LABELS[s] : 'Everything'}
+            </button>
           ))}
         </div>
+        <VariantsBlock key={section ?? 'all'} section={section} compact />
       </section>
-      {open.map((g) => (
-        <section key={g.id} className="rounded-lg border border-line p-2">
-          <div className="mb-2 text-ui text-ink-2">
-            {g.scope.kind === 'all' ? 'System' : g.scope.section} options{' '}
-            {g.status === 'generating' && '…'}
-          </div>
-          <div className="space-y-1.5">
-            {g.candidates.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => pickDesignSystemCandidate(g.id, c.id)}
-                className="flex w-full items-center gap-2 rounded bg-panel-2 p-2 text-left hover:bg-panel-hover"
-              >
-                <div className="flex">
-                  {(['primary', 'accent', 'background', 'foreground'] as const).map((k) => (
-                    <span
-                      key={k}
-                      className="h-4 w-4 first:rounded-l last:rounded-r"
-                      style={{ background: c.tokens.colors[k] }}
-                    />
-                  ))}
-                </div>
-                <div className="flex-1 truncate text-ui-md">{c.label}</div>
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
     </div>
   )
 }
