@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        font:
+          12px/1.5 Inter,
+          system-ui,
+          sans-serif;
+        margin: 0;
+        padding: 16px;
+        color: var(--figma-color-text, #111);
+        background: var(--figma-color-bg, #fff);
+      }
+      h1 {
+        font-size: 13px;
+        margin: 0 0 4px;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--figma-color-text-secondary, #666);
+      }
+      .drop {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        height: 96px;
+        border: 1px dashed var(--figma-color-border, #ccc);
+        border-radius: 6px;
+        cursor: pointer;
+        margin-bottom: 12px;
+        padding: 0 12px;
+      }
+      .drop.over {
+        border-color: var(--figma-color-border-brand, #0d99ff);
+      }
+      label.check {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      button {
+        font: inherit;
+        font-weight: 500;
+        border: 0;
+        border-radius: 6px;
+        padding: 7px 12px;
+        background: var(--figma-color-bg-brand, #0d99ff);
+        color: var(--figma-color-text-onbrand, #fff);
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      #status {
+        margin-top: 12px;
+        min-height: 18px;
+      }
+      #status.error {
+        color: var(--figma-color-text-danger, #e03e1a);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Import from Variant</h1>
+    <p>In Variant, choose Export → Figma, then pick the .figma.json file here.</p>
+    <div class="drop" id="drop">Drop the .figma.json file here, or click to choose it</div>
+    <input type="file" id="file" accept=".json,application/json" hidden />
+    <label class="check"
+      ><input type="checkbox" id="vars" checked /> Create variables from the design tokens</label
+    >
+    <button id="go" disabled>Import</button>
+    <div id="status"></div>
+    <script>
+      const drop = document.getElementById('drop')
+      const input = document.getElementById('file')
+      const go = document.getElementById('go')
+      const status = document.getElementById('status')
+      let json = null
+      const setStatus = (text, error) => {
+        status.textContent = text
+        status.className = error ? 'error' : ''
+      }
+      const read = async (file) => {
+        if (!file) return
+        json = await file.text()
+        drop.textContent = file.name
+        go.disabled = false
+        setStatus('')
+      }
+      drop.onclick = () => input.click()
+      input.onchange = () => read(input.files[0])
+      drop.ondragover = (e) => {
+        e.preventDefault()
+        drop.classList.add('over')
+      }
+      drop.ondragleave = () => drop.classList.remove('over')
+      drop.ondrop = (e) => {
+        e.preventDefault()
+        drop.classList.remove('over')
+        read(e.dataTransfer.files[0])
+      }
+      go.onclick = () => {
+        go.disabled = true
+        setStatus('Importing…')
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: 'import',
+              json,
+              variables: document.getElementById('vars').checked,
+            },
+          },
+          '*',
+        )
+      }
+      onmessage = (e) => {
+        const m = e.data.pluginMessage
+        if (!m) return
+        if (m.type === 'progress') setStatus(m.message)
+        if (m.type === 'done') {
+          setStatus(m.message)
+          go.disabled = false
+        }
+        if (m.type === 'error') {
+          setStatus(m.message, true)
+          go.disabled = false
+        }
+      }
+    </script>
+  </body>
+</html>

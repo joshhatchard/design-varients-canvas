@@ -35,6 +35,22 @@ async function toDataUrl(url: string, signal?: AbortSignal): Promise<string | nu
   }
 }
 
+/** An image source as a data URL: data: kept, http(s) fetched (CORS permitting), anything else null. */
+export async function inlineImageSrc(
+  src: string,
+  base: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (src.startsWith('data:image/')) return src
+  let abs: string
+  try {
+    abs = new URL(src, base).href
+  } catch {
+    return null
+  }
+  return /^https?:/.test(abs) ? toDataUrl(abs, signal) : null
+}
+
 /** Clones the body with every remote <img> (and srcset) replaced by a data URL. */
 async function inlinedBody(doc: Document, signal?: AbortSignal): Promise<HTMLElement> {
   const clone = doc.body.cloneNode(true) as HTMLElement
@@ -45,8 +61,7 @@ async function inlinedBody(doc: Document, signal?: AbortSignal): Promise<HTMLEle
       img.removeAttribute('loading')
       const src = img.getAttribute('src')
       if (!src || src.startsWith('data:')) return
-      const abs = new URL(src, doc.baseURI).href
-      const data = /^https?:/.test(abs) ? await toDataUrl(abs, signal) : null
+      const data = await inlineImageSrc(src, doc.baseURI, signal)
       if (data) img.setAttribute('src', data)
       else img.removeAttribute('src')
     }),

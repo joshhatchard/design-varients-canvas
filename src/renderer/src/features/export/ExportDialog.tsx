@@ -40,8 +40,13 @@ const FORMATS: { value: Format; label: string; help: string }[] = [
     help: 'An image of each screen, at the size it has on the canvas.',
   },
   {
+    value: 'figma',
+    label: 'Figma',
+    help: 'A .figma.json file for the Variant Figma plugin (plugins/figma in the repo), which builds editable frames with your tokens as Figma variables.',
+  },
+  {
     value: 'project',
-    label: 'Project file',
+    label: 'Project',
     help: 'The whole project (screens, variants, design system, chat) as a .variant.json file to back up or move to another computer.',
   },
 ]
