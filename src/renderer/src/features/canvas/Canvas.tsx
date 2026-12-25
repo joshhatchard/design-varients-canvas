@@ -25,6 +25,7 @@ import { SelectionHandles } from './ResizeHandles'
 import { Rulers } from './Rulers'
 import { isNearViewport } from './culling'
 import { ZoomMenu } from './ZoomMenu'
+import { ContextMenu } from './ContextMenu'
 import { VariantGroupNodes } from '../variants/VariantGroupNodes'
 
 /**
@@ -246,6 +247,13 @@ export function Canvas() {
           endMarquee()
         }
       }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if (e.target === ref.current)
+          useCanvas
+            .getState()
+            .openContextMenu({ x: e.clientX, y: e.clientY, target: { kind: 'canvas' } })
+      }}
       onPointerCancel={() => {
         panning.current = null
         setIsPanning(false)
@@ -288,8 +296,11 @@ export function Canvas() {
         <Rulers viewport={viewport} size={size} selection={selectionBounds} />
       )}
       {screens.length === 0 && <EmptyCanvasHint />}
+      <ContextMenu />
       <div
-        className="absolute bottom-3 right-3 flex flex-col items-end gap-2"
+        className="absolute bottom-3 flex flex-col items-end gap-2"
+        // Stay clear of floating side panels (Workspace sets --dv-safe-right).
+        style={{ right: 'calc(var(--dv-safe-right, 0px) + 12px)' }}
         onPointerDown={(e) => e.stopPropagation()}
       >
         {showMinimap && screens.length > 0 && size.width > 0 && (
@@ -302,13 +313,13 @@ export function Canvas() {
 }
 
 function Grid({ viewport }: { viewport: CanvasViewport }) {
-  const size = 24 * viewport.zoom
+  const size = 20 * viewport.zoom
   if (size < 6) return null
   return (
     <div
-      className="pointer-events-none absolute inset-0 opacity-40"
+      className="pointer-events-none absolute inset-0"
       style={{
-        backgroundImage: 'radial-gradient(circle, var(--color-line-strong) 1px, transparent 1px)',
+        backgroundImage: 'radial-gradient(circle, var(--color-canvas-dot) 1px, transparent 1px)',
         backgroundSize: `${size}px ${size}px`,
         backgroundPosition: `${-viewport.x * viewport.zoom}px ${-viewport.y * viewport.zoom}px`,
       }}

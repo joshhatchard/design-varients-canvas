@@ -4,6 +4,7 @@ import { cn } from '../lib/utils'
 import { getBridge } from '../platform'
 import { useProject } from '../state/project-store'
 import { useUI } from '../state/ui-store'
+import { SaveIndicator } from './SaveIndicator'
 
 export function TopBar() {
   const name = useProject((s) => s.project?.name ?? '')
@@ -38,6 +39,7 @@ export function TopBar() {
           value={name}
           onChange={(e) => rename(e.target.value)}
         />
+        <SaveIndicator />
       </div>
       <div className="no-drag flex items-center gap-1">
         <Button variant="ghost" size="icon" title="Settings" onClick={() => openSettings()}>

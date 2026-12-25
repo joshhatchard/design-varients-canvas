@@ -35,6 +35,9 @@ export async function testProvider(
 ): Promise<ProviderTestResult> {
   const now = options.now ?? (() => performance.now())
   const timeoutMs = options.timeoutMs ?? TEST_TIMEOUT_MS
+  // Bridges that implement the engine's own test (install, sign-in, one-word
+  // reply, plain error messages) get it; others fall back to detect + run.
+  if (bridge.ai.test) return viaBridgeTest(bridge, id, now)
   let status: ProviderStatus
   try {
     status = await bridge.ai.detectOne(id)
@@ -73,6 +76,41 @@ export async function testProvider(
     return { ok: false, status, ms: Math.round(now() - started), error: errorMessage(e) }
   } finally {
     clearTimeout(timer)
+  }
+}
+
+async function viaBridgeTest(
+  bridge: DvBridge,
+  id: ProviderId,
+  now: () => number,
+): Promise<ProviderTestResult> {
+  const started = now()
+  try {
+    const [r, status] = await Promise.all([
+      bridge.ai.test!(id),
+      bridge.ai.detectOne(id).catch((e): ProviderStatus => ({
+        id,
+        label: id,
+        available: false,
+        detail: errorMessage(e),
+      })),
+    ])
+    const ms = r.latencyMs ?? Math.round(now() - started)
+    const merged: ProviderStatus = {
+      ...status,
+      available: status.available || r.ok,
+      version: status.version ?? r.version,
+    }
+    return r.ok
+      ? { ok: true, status: merged, ms, reply: r.message }
+      : { ok: false, status: merged, ms, error: r.message }
+  } catch (e) {
+    return {
+      ok: false,
+      status: { id, label: id, available: false },
+      ms: Math.round(now() - started),
+      error: errorMessage(e),
+    }
   }
 }
 

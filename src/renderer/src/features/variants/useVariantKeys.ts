@@ -28,8 +28,9 @@ function isTyping(t: EventTarget | null): boolean {
  *   ← / →  flip options in place on the screen (original included)
  *   Enter  pick the option currently flipped in
  *   G      bring the group into view
- * In compare mode 1..9 pick a column (the current version doesn't count) and
- * Esc closes it; compare is modal, so other shortcuts are held back meanwhile.
+ * In compare mode 1..9 pick a column (the current version doesn't count),
+ * ← → move the focus between columns, Enter picks the focused one and Esc
+ * closes it; compare is modal, so other shortcuts are held back meanwhile.
  *
  * Listens in the capture phase and stops keys it uses, so while options are
  * open ← / → flip instead of nudging the screen (app/useShortcuts.ts).
@@ -49,10 +50,20 @@ export function useVariantKeys(): void {
       if (compare) {
         take(e)
         const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
-        if (e.key === 'Escape') useVariantUI.getState().closeCompare()
-        else if (digit && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-          const screen = project?.screens.find((s) => s.id === compare.screenId)
-          const id = screen && pickableColumns(screen, compare.variantIds)[Number(digit) - 1]
+        const ui = useVariantUI.getState()
+        const screen = project?.screens.find((s) => s.id === compare.screenId)
+        const cols = screen ? pickableColumns(screen, compare.variantIds) : []
+        const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+        if (e.key === 'Escape') ui.closeCompare()
+        else if (digit && plain) {
+          const id = cols[Number(digit) - 1]
+          if (id) pickFromCompare(id)
+        } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && cols.length) {
+          const step = e.key === 'ArrowRight' ? 1 : -1
+          const at = compare.focus ?? -1
+          ui.updateCompare({ focus: (((at + step) % cols.length) + cols.length) % cols.length })
+        } else if (e.key === 'Enter' && compare.focus !== undefined) {
+          const id = cols[compare.focus]
           if (id) pickFromCompare(id)
         }
         return

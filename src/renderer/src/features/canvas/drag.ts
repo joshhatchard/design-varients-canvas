@@ -1,12 +1,13 @@
 import type { FrameRect, Screen, ScreenId } from '@shared/types'
 import { boundsOf } from './viewport'
 import { snapRect, type Guide } from './snapping'
-import { groupFramePositions, openGroup } from './layout'
+import { openGroup } from './layout'
+import { variantGroupRects } from '../variants/layout'
 
-/** Every rect a screen occupies on the canvas: its frame plus an open variant row. */
+/** Every rect a screen occupies on the canvas: its frame plus its open variant group. */
 export function screenRects(s: Screen): FrameRect[] {
   const g = openGroup(s)
-  return [s.frame, ...(g ? groupFramePositions(s, g) : [])]
+  return [s.frame, ...(g ? variantGroupRects(s, g) : [])]
 }
 
 export interface DragStart {
