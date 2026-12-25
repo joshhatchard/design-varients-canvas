@@ -212,7 +212,7 @@ describe('ExportDialog', () => {
     makeProject()
     act(() => useUI.getState().setExportOpen(true))
     render(<ExportDialog />)
-    fireEvent.click(screen.getByRole('radio', { name: 'Project file' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Project' }))
     await act(async () => {
       fireEvent.click(screen.getByTestId('export-confirm'))
     })
@@ -223,5 +223,50 @@ describe('ExportDialog', () => {
     )
     const text = new TextDecoder().decode(saveAs.mock.calls[0]![1])
     expect(JSON.parse(text).format).toBe('variant-project')
+  })
+})
+
+describe('figma capture helpers', () => {
+  it('parses computed box shadows and drops empty layers', async () => {
+    const { parseBoxShadow } = await import('./figma-capture')
+    const s = parseBoxShadow(
+      'rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.06) 0px 1px 2px 0px, rgb(79, 70, 229) 0px 0px 0px 2px inset',
+    )
+    expect(s).toHaveLength(2)
+    expect(s[0]).toMatchObject({ x: 0, y: 1, blur: 2, spread: 0, inset: false })
+    expect(s[0]!.color.a).toBe(0.06)
+    expect(s[1]).toMatchObject({ spread: 2, inset: true })
+    expect(parseBoxShadow('none')).toEqual([])
+  })
+
+  it('exports a Figma file through runExport', async () => {
+    const p = makeProject()
+    const res = await runExport(
+      { project: p, format: 'figma' },
+      fakeDeps({
+        capture: async (_r, o) => ({
+          name: o.name,
+          width: 100,
+          height: 100,
+          canvasX: o.canvasX ?? 0,
+          canvasY: o.canvasY ?? 0,
+          root: {
+            type: 'frame',
+            name: o.name,
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 100,
+            fills: [],
+            children: [],
+          },
+        }),
+      }),
+    )
+    expect(res.fileName).toBe('acme.figma.json')
+    const file = JSON.parse(new TextDecoder().decode(res.data))
+    expect(file.format).toBe('variant-figma')
+    expect(file.screens.map((s: { name: string }) => s.name)).toEqual(['Home', 'Pricing'])
+    expect(file.tokens.colors.primary).toBeTruthy()
   })
 })

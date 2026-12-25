@@ -6,7 +6,15 @@ import { buildZip } from '@shared/export/zip'
 import type { Project, Screen, ScreenId } from '@shared/types'
 import { currentVariant } from '../../state/project-store'
 import { exportFileName } from '../settings/export-naming'
+import {
+  FIGMA_EXPORT_FORMAT,
+  FIGMA_EXPORT_VERSION,
+  tokensForFigma,
+  type FigmaExport,
+  type FScreen,
+} from '@shared/export/figma-format'
 import { bytesToBase64, embedGoogleFonts } from './fonts'
+import { captureForFigma, type CaptureOptions } from './figma-capture'
 import { screenToPng, type PngOptions } from './png'
 import { renderOffscreen, type RenderOptions, type RenderedScreen } from './render'
 
@@ -15,7 +23,7 @@ import { renderOffscreen, type RenderOptions, type RenderedScreen } from './rend
  * the format needs real CSS or pixels, and packages the result as one file
  * (a single .html / .png) or a .zip.
  */
-export type ExportFormat = 'react' | 'html' | 'png'
+export type ExportFormat = 'react' | 'html' | 'png' | 'figma'
 
 export interface ExportRequest {
   project: Project
@@ -43,6 +51,7 @@ export interface ExportResult {
 
 export interface ExportDeps {
   render: (o: RenderOptions) => Promise<RenderedScreen>
+  capture?: (s: RenderedScreen, o: CaptureOptions) => Promise<FScreen>
   toPng: (s: RenderedScreen, o: PngOptions) => Promise<Uint8Array>
   embedFonts: (url: string) => Promise<string | null>
 }
@@ -51,6 +60,7 @@ const defaultDeps: ExportDeps = {
   render: renderOffscreen,
   toPng: screenToPng,
   embedFonts: (url) => embedGoogleFonts(url),
+  capture: captureForFigma,
 }
 
 interface Job {
@@ -152,6 +162,48 @@ export async function runExport(
       fileName: `${base}-react.zip`,
       mime: 'application/zip',
       data: await buildZip(files, { root: base }),
+      warnings,
+    }
+  }
+
+  if (req.format === 'figma') {
+    const capture = deps.capture ?? captureForFigma
+    const figmaTokens = tokensForFigma(tokens)
+    const screens: FScreen[] = []
+    for (const [i, job] of jobs.entries()) {
+      check(req.signal)
+      progress(i, `Reading ${job.screen.name}`)
+      try {
+        screens.push(
+          await withRender(job, (r) =>
+            capture(r, {
+              name: job.screen.name,
+              canvasX: job.screen.frame.x,
+              canvasY: job.screen.frame.y,
+              tokens: figmaTokens,
+              signal: req.signal,
+            }),
+          ),
+        )
+      } catch (e) {
+        if ((e as Error)?.name === 'AbortError') throw e
+        warnings.push(`Couldn't read ${job.screen.name} for Figma.`)
+      }
+    }
+    if (screens.length === 0) throw new Error("Couldn't read any screens for Figma.")
+    progress(total, 'Packaging')
+    const file: FigmaExport = {
+      format: FIGMA_EXPORT_FORMAT,
+      version: FIGMA_EXPORT_VERSION,
+      projectName: req.project.name,
+      exportedAt: new Date().toISOString(),
+      tokens: figmaTokens,
+      screens,
+    }
+    return {
+      fileName: `${base}.figma.json`,
+      mime: 'application/json',
+      data: new TextEncoder().encode(JSON.stringify(file)),
       warnings,
     }
   }

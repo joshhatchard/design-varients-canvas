@@ -14,6 +14,7 @@ export default tseslint.config(
       'node_modules',
       'coverage',
       'playwright-report',
+      'plugins/*/dist',
     ],
   },
   js.configs.recommended,
@@ -34,6 +35,13 @@ export default tseslint.config(
   {
     files: ['src/main/**/*.ts', 'src/preload/**/*.ts', '*.config.ts', 'tests/**/*.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Figma plugin sandbox: `figma` and `__html__` are globals there.
+    files: ['plugins/figma/**/*.{ts,mjs}'],
+    languageOptions: {
+      globals: { ...globals.node, figma: 'readonly', __html__: 'readonly' },
+    },
   },
   {
     files: ['**/*.d.ts'],
