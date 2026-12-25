@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { frameRuntime } from './frame-runtime'
+import { morphChildren } from './morph'
+import { runtimeScript } from './srcdoc'
+
+type Posted = Record<string, unknown> & { type: string; frameId: string }
+
+let n = 0
+let frameId = ''
+let posted: Posted[] = []
+const tick = () => new Promise((r) => setTimeout(r, 40))
+const fromApp = (data: Record<string, unknown>) =>
+  window.dispatchEvent(new MessageEvent('message', { data: { target: 'dv-frame', ...data } }))
+const ofType = (t: string) => posted.filter((m) => m.frameId === frameId && m.type === t)
+
+beforeEach(() => {
+  frameId = `scr_test:var_${n++}`
+  posted = []
+  document.body.innerHTML =
+    '<div id="dv-root"><main data-dv-id="el_main01"><button data-dv-id="el_btn001">Go</button><p>plain</p></main></div>'
+  vi.spyOn(window, 'postMessage').mockImplementation((m: unknown) => {
+    posted.push(m as Posted)
+  })
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('frame runtime', () => {
+  it('reports ready and selection in select mode', async () => {
+    frameRuntime({ frameId, interactive: false }, morphChildren)
+    window.dispatchEvent(new Event('load'))
+    expect(ofType('ready')).toHaveLength(1)
+    expect(document.documentElement.classList.contains('dv-select')).toBe(true)
+
+    const btn = document.querySelector('button')!
+    btn.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    expect(ofType('select').at(-1)).toMatchObject({ elementId: 'el_btn001', shift: true })
+
+    // Clicking an element without its own id selects the nearest ancestor with one.
+    document.querySelector('p')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(ofType('select').at(-1)).toMatchObject({ elementId: 'el_main01' })
+  })
+
+  it('reports hover and boxes for hovered and tracked elements', async () => {
+    frameRuntime({ frameId, interactive: false }, morphChildren)
+    document.querySelector('button')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    expect(ofType('hover').at(-1)).toMatchObject({ elementId: 'el_btn001' })
+    const boxes = ofType('boxes').at(-1)!
+    expect(boxes.hoverId).toBe('el_btn001')
+    expect((boxes.boxes as Record<string, { tag: string }>).el_btn001!.tag).toBe('button')
+
+    fromApp({ type: 'track', elementIds: ['el_main01', 'el_missing'] })
+    const tracked = ofType('boxes').at(-1)!.boxes as Record<string, unknown>
+    expect(tracked).toHaveProperty('el_main01')
+    expect(tracked.el_missing).toBeNull()
+  })
+
+  it('ignores pointer events in prototype mode and forwards only app keys', () => {
+    frameRuntime({ frameId, interactive: true }, morphChildren)
+    document.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(ofType('select')).toHaveLength(0)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true }))
+    expect(ofType('keydown').map((m) => m.key)).toEqual(['z'])
+
+    fromApp({ type: 'set-interactive', interactive: false })
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+    expect(ofType('keydown').at(-1)).toMatchObject({ key: 'Delete' })
+  })
+
+  it('applies html updates in place', async () => {
+    frameRuntime({ frameId, interactive: false }, morphChildren)
+    const btn = document.querySelector('button')
+    fromApp({
+      type: 'set-html',
+      html: '<main data-dv-id="el_main01"><button data-dv-id="el_btn001">Start</button><p>plain</p><footer>f</footer></main>',
+    })
+    expect(document.querySelector('button')).toBe(btn)
+    expect(btn!.textContent).toBe('Start')
+    expect(document.querySelector('footer')).not.toBeNull()
+    await tick()
+    expect(ofType('resize').length).toBeGreaterThan(0)
+  })
+
+  it('injects as a self-contained script', () => {
+    // Runs the exact string the srcdoc embeds, with no access to this module.
+    new Function(runtimeScript(frameId, false))()
+    window.dispatchEvent(new Event('load'))
+    expect(ofType('ready')).toHaveLength(1)
+    fromApp({ type: 'highlight', elementId: 'el_btn001' })
+    expect(ofType('boxes').at(-1)!.boxes).toHaveProperty('el_btn001')
+  })
+})

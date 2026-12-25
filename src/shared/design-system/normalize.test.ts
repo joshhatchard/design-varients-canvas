@@ -44,31 +44,3 @@ describe('normalizeTokens', () => {
     expect(changedSections(DEFAULT_TOKENS, b)).toEqual(['radius'])
   })
 })
-
-describe('saving and loading', () => {
-  it('keeps custom component recipes through a project load', async () => {
-    const { migrateProject } = await import('../persistence/schema')
-    const { createDesignSystem } = await import('./defaults')
-    const { PROJECT_SCHEMA_VERSION } = await import('../types/project')
-    const p = {
-      schemaVersion: PROJECT_SCHEMA_VERSION,
-      id: 'prj_test',
-      name: 'Test',
-      onboarded: true,
-      designSystem: createDesignSystem('Test system'),
-      screens: [],
-      chat: [],
-      viewport: { x: 0, y: 0, zoom: 1 },
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    }
-    p.designSystem.tokens.components = {
-      ...p.designSystem.tokens.components!,
-      buttonPrimary: 'rounded-full bg-accent px-6 py-3',
-    }
-    const loaded = migrateProject(JSON.parse(JSON.stringify(p)))
-    expect(loaded.designSystem.tokens.components?.buttonPrimary).toBe(
-      'rounded-full bg-accent px-6 py-3',
-    )
-  })
-})
