@@ -12,21 +12,29 @@ import { toggleId } from './geometry'
  * frame, selection outline. Element selection comes from the iframe protocol.
  * Dragging the label moves the screen (and the rest of the selection), with
  * snapping; see useScreenDrag.
- * TODO(canvas workstream): resize handles, device toggle, context menu.
+ * Resize handles live in ResizeHandles (screen space).
+ * TODO(canvas workstream): device toggle, context menu.
  */
 export function ScreenNode({
   screen,
   zoom,
   onWheel,
+  live = true,
 }: {
   screen: Screen
   zoom: number
   onWheel: (dx: number, dy: number, zoomGesture: boolean, cx: number, cy: number) => void
+  /** False when far off-screen: render a placeholder instead of the iframe. */
+  live?: boolean
 }) {
   const tokens = useProject((s) => s.project!.designSystem.tokens)
   const selected = useUI((s) => s.selectedScreenIds.includes(screen.id))
   const selectedEl = useUI((s) =>
     s.selectedElement?.screenId === screen.id ? s.selectedElement.elementId : null,
+  )
+  // Hovering a layer row highlights the element when nothing is selected here.
+  const hoveredEl = useUI((s) =>
+    s.hoveredElement?.screenId === screen.id ? s.hoveredElement.elementId : null,
   )
   const selectScreens = useUI((s) => s.selectScreens)
   const selectElement = useUI((s) => s.selectElement)
@@ -66,14 +74,16 @@ export function ScreenNode({
         className={cn('relative bg-white shadow-lg', selected && 'outline outline-brand')}
         style={{ height: screen.frame.height, outlineWidth: 2 / zoom }}
       >
-        {variant?.html ? (
+        {variant?.html && !live ? (
+          <div className="h-full w-full bg-white" data-testid="screen-placeholder" />
+        ) : variant?.html ? (
           <ScreenFrame
             frameId={`${screen.id}:${variant.id}`}
             html={variant.html}
             tokens={tokens}
             width={screen.frame.width}
             height={screen.frame.height}
-            highlightId={selectedEl}
+            highlightId={selectedEl ?? hoveredEl}
             onMessage={onFrameMessage}
           />
         ) : (

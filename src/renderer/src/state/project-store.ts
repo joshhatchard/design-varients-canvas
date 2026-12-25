@@ -38,6 +38,12 @@ import { DEVICE_SIZES, PROJECT_SCHEMA_VERSION } from '@shared/types'
 export interface ProjectState {
   project: Project | null
   dirty: boolean
+  /** Undo history: previous project snapshots (immer keeps them cheap via structural sharing). */
+  past: Project[]
+  future: Project[]
+
+  undo(): void
+  redo(): void
 
   newProject(name?: string): Project
   load(project: Project): void
@@ -56,7 +62,14 @@ export interface ProjectState {
     id: ScreenId,
     patch: Partial<Pick<Screen, 'name' | 'device' | 'frame' | 'brief'>>,
   ): void
+  /**
+   * Move several screens at once as one undo step. Calls with the same set of
+   * ids inside the coalesce window (a drag, held arrow keys) merge into one step.
+   */
+  moveScreens(moves: { id: ScreenId; x: number; y: number }[]): void
   removeScreen(id: ScreenId): void
+  /** Remove several screens as one undo step. */
+  removeScreens(ids: ScreenId[]): void
   duplicateScreen(id: ScreenId): ScreenId | null
 
   /** Creates a group with `count` pending variants; returns their ids. */
@@ -107,32 +120,80 @@ export function createEmptyProject(name = 'Untitled'): Project {
 }
 
 const SCREEN_GAP = 160
+const HISTORY_LIMIT = 100
+/** Successive changes with the same key inside this window become one undo step (drags, typing). */
+const COALESCE_MS = 600
+
+type HistoryMode = 'record' | 'skip' | { coalesce: string }
 
 export const useProject = create<ProjectState>()(
   immer((set, get) => {
-    /** Mutate the open project; bumps updatedAt and marks dirty. */
-    const mutate = (fn: (p: Project) => void) =>
+    let lastCoalesce: { key: string; at: number } | null = null
+    /**
+     * Mutate the open project; bumps updatedAt, marks dirty and records undo
+     * history. Streaming/background updates pass 'skip' so they don't flood it.
+     */
+    const mutate = (fn: (p: Project) => void, history: HistoryMode = 'record') => {
+      const before = get().project
+      if (!before) return
+      let record = history === 'record'
+      if (typeof history === 'object') {
+        const now = Date.now()
+        record = !(
+          lastCoalesce &&
+          lastCoalesce.key === history.coalesce &&
+          now - lastCoalesce.at < COALESCE_MS
+        )
+        lastCoalesce = { key: history.coalesce, at: now }
+      } else lastCoalesce = null
       set((s) => {
         if (!s.project) return
         fn(s.project)
         s.project.updatedAt = nowIso()
         s.dirty = true
+        if (record) {
+          s.past.push(before as never)
+          if (s.past.length > HISTORY_LIMIT) s.past.shift()
+          s.future = []
+        }
       })
+    }
     const findScreen = (p: Project, id: ScreenId) => p.screens.find((s) => s.id === id)
 
     return {
       project: null,
       dirty: false,
+      past: [],
+      future: [],
+
+      undo: () =>
+        set((s) => {
+          const prev = s.past.pop()
+          if (!prev || !s.project) return
+          s.future.push(s.project)
+          s.project = { ...prev, viewport: s.project.viewport }
+          s.dirty = true
+          lastCoalesce = null
+        }),
+      redo: () =>
+        set((s) => {
+          const next = s.future.pop()
+          if (!next || !s.project) return
+          s.past.push(s.project)
+          s.project = { ...next, viewport: s.project.viewport }
+          s.dirty = true
+          lastCoalesce = null
+        }),
 
       newProject(name) {
         const p = createEmptyProject(name)
-        set({ project: p, dirty: true })
+        set({ project: p, dirty: true, past: [], future: [] })
         return p
       },
-      load: (project) => set({ project, dirty: false }),
-      close: () => set({ project: null, dirty: false }),
-      rename: (name) => mutate((p) => void (p.name = name)),
-      markOnboarded: () => mutate((p) => void (p.onboarded = true)),
+      load: (project) => set({ project, dirty: false, past: [], future: [] }),
+      close: () => set({ project: null, dirty: false, past: [], future: [] }),
+      rename: (name) => mutate((p) => void (p.name = name), { coalesce: 'rename' }),
+      markOnboarded: () => mutate((p) => void (p.onboarded = true), 'skip'),
       setViewport: (v) =>
         set((s) => {
           if (s.project) s.project.viewport = v
@@ -162,11 +223,35 @@ export const useProject = create<ProjectState>()(
         return id
       },
       updateScreen: (id, patch) =>
-        mutate((p) => {
-          const s = findScreen(p, id)
-          if (s) Object.assign(s, patch, { updatedAt: nowIso() })
-        }),
+        mutate(
+          (p) => {
+            const s = findScreen(p, id)
+            if (s) Object.assign(s, patch, { updatedAt: nowIso() })
+          },
+          { coalesce: `screen:${id}:${Object.keys(patch).sort().join(',')}` },
+        ),
+      moveScreens: (moves) =>
+        mutate(
+          (p) => {
+            const now = nowIso()
+            for (const m of moves) {
+              const s = findScreen(p, m.id)
+              if (!s) continue
+              s.frame.x = m.x
+              s.frame.y = m.y
+              s.updatedAt = now
+            }
+          },
+          {
+            coalesce: `move:${moves
+              .map((m) => m.id)
+              .sort()
+              .join(',')}`,
+          },
+        ),
       removeScreen: (id) => mutate((p) => void (p.screens = p.screens.filter((s) => s.id !== id))),
+      removeScreens: (ids) =>
+        mutate((p) => void (p.screens = p.screens.filter((s) => !ids.includes(s.id)))),
       duplicateScreen(id) {
         const src = get().project && findScreen(get().project!, id)
         if (!src) return null
@@ -218,12 +303,16 @@ export const useProject = create<ProjectState>()(
         mutate((p) => {
           const v = findScreen(p, screenId)?.variants.find((x) => x.id === variantId)
           if (v) Object.assign(v, patch)
-        }),
+        }, 'skip'),
       setGroupStatus: (screenId, groupId, status) =>
-        mutate((p) => {
-          const g = findScreen(p, screenId)?.variantGroups.find((x) => x.id === groupId)
-          if (g) g.status = status
-        }),
+        mutate(
+          (p) => {
+            const g = findScreen(p, screenId)?.variantGroups.find((x) => x.id === groupId)
+            if (g) g.status = status
+          },
+          // Dismissing a group is a user action; generation status changes are not.
+          status === 'cancelled' ? 'record' : 'skip',
+        ),
       pickVariant: (screenId, groupId, variantId) =>
         mutate((p) => {
           const s = findScreen(p, screenId)
@@ -254,31 +343,37 @@ export const useProject = create<ProjectState>()(
           Object.assign(p.designSystem, patch, { updatedAt: nowIso() })
         }),
       setTokens: (tokens) =>
-        mutate((p) => {
-          p.designSystem.tokens = tokens
-          p.designSystem.updatedAt = nowIso()
-        }),
+        mutate(
+          (p) => {
+            p.designSystem.tokens = tokens
+            p.designSystem.updatedAt = nowIso()
+          },
+          { coalesce: 'tokens' },
+        ),
       addDesignSystemGroup(group) {
         const id = newVariantGroupId()
-        mutate((p) => void p.designSystem.variantGroups.push({ ...group, id, createdAt: nowIso() }))
+        mutate(
+          (p) => void p.designSystem.variantGroups.push({ ...group, id, createdAt: nowIso() }),
+          'skip',
+        )
         return id
       },
       updateDesignSystemGroup: (id, patch) =>
         mutate((p) => {
           const g = p.designSystem.variantGroups.find((x) => x.id === id)
           if (g) Object.assign(g, patch)
-        }),
+        }, 'skip'),
 
       addMessage(msg) {
         const id = newChatMessageId()
-        mutate((p) => void p.chat.push({ ...msg, id, createdAt: nowIso() }))
+        mutate((p) => void p.chat.push({ ...msg, id, createdAt: nowIso() }), 'skip')
         return id
       },
       updateMessage: (id, patch) =>
         mutate((p) => {
           const m = p.chat.find((x) => x.id === id)
           if (m) Object.assign(m, patch)
-        }),
+        }, 'skip'),
     }
   }),
 )
