@@ -93,3 +93,25 @@ describe('batched edits and key handling', () => {
     useUI.getState().setTool('move')
   })
 })
+
+describe('custom shortcuts', () => {
+  it('uses Settings overrides for forwarded and window keys', async () => {
+    const { useSettings } = await import('../../state/settings-store')
+    setup()
+    useUI.getState().goProject()
+    const prev = useSettings.getState().settings
+    useSettings.setState({ settings: { ...prev, shortcuts: { 'tool.hand': 'KeyJ' } } })
+    const key = (k: string, code: string) => ({
+      key: k,
+      code,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+    })
+    useUI.getState().setTool('move')
+    expect(handleShortcutKey(key('h', 'KeyH'))).toBe(false)
+    expect(useUI.getState().tool).toBe('move')
+    useSettings.setState({ settings: prev })
+  })
+})

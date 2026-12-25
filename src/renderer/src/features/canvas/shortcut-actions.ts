@@ -4,7 +4,9 @@ import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { runCanvasCommand } from './commands'
 import { useCanvas } from './canvas-store'
-import { resolveShortcut, type KeyLike, type ShortcutAction } from './shortcuts'
+import { useSettings } from '../../state/settings-store'
+import { resolveShortcutWithOverrides } from '../settings/shortcuts'
+import type { KeyLike, ShortcutAction } from './shortcuts'
 
 /**
  * Handles one key press for the editor, from the window or forwarded from a
@@ -20,7 +22,8 @@ export function handleShortcutKey(e: KeyLike): boolean {
     }
     return false
   }
-  const action = resolveShortcut(e)
+  // Honours rebinding from Settings > Shortcuts; with none it is the canvas key map.
+  const action = resolveShortcutWithOverrides(e, useSettings.getState().settings.shortcuts)
   return action ? perform(action) : false
 }
 
