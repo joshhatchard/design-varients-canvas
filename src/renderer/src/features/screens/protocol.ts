@@ -11,6 +11,16 @@ export interface ElementRect {
   height: number
 }
 
+/**
+ * An element's box in the frame's own viewport (CSS px, before canvas zoom),
+ * plus its tag name for the selection label. Used to draw outlines over the
+ * iframe. Unlike `ElementRect` in hover/select messages, these are viewport
+ * coordinates: they already account for the frame's scroll position.
+ */
+export interface ElementBox extends ElementRect {
+  tag: string
+}
+
 /** iframe → app */
 export type FrameToApp =
   | { source: 'dv-frame'; frameId: string; type: 'ready'; contentHeight: number }
@@ -40,6 +50,31 @@ export type FrameToApp =
   | {
       source: 'dv-frame'
       frameId: string
+      /**
+       * Boxes for the tracked elements (see `track`), the highlighted one and
+       * the hovered one. Sent whenever any of them may have moved; `null` means
+       * the element isn't in the document.
+       */
+      type: 'boxes'
+      boxes: Record<string, ElementBox | null>
+      hoverId: ElementId | null
+    }
+  | {
+      source: 'dv-frame'
+      frameId: string
+      /** Keys pressed while focus is inside the frame (select mode: all; prototype mode: Escape and Cmd/Ctrl chords). */
+      type: 'keydown'
+      key: string
+      code: string
+      metaKey: boolean
+      ctrlKey: boolean
+      shiftKey: boolean
+      altKey: boolean
+      repeat: boolean
+    }
+  | {
+      source: 'dv-frame'
+      frameId: string
       type: 'wheel'
       deltaX: number
       deltaY: number
@@ -56,6 +91,10 @@ export type AppToFrame =
   | { target: 'dv-frame'; type: 'set-interactive'; interactive: boolean }
   | { target: 'dv-frame'; type: 'highlight'; elementId: ElementId | null }
   | { target: 'dv-frame'; type: 'request-rect'; elementId: ElementId }
+  /** Elements whose boxes the frame should keep reporting (e.g. hovered in the layers panel). */
+  | { target: 'dv-frame'; type: 'track'; elementIds: ElementId[] }
+  /** Scroll the frame so the element is visible. */
+  | { target: 'dv-frame'; type: 'scroll-to'; elementId: ElementId }
 
 export function isFrameMessage(data: unknown): data is FrameToApp {
   return (
