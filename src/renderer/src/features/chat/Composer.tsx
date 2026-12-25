@@ -1,6 +1,6 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { ArrowUp, ImagePlus, Square, X } from 'lucide-react'
-import type { ChatAttachment } from '@shared/types'
+import type { ChatAttachment, Screen } from '@shared/types'
 import { describeElement } from '@shared/html/element-ids'
 import { Button } from '../../components/ui/button'
 import { Textarea } from '../../components/ui/input'
@@ -14,10 +14,12 @@ import { useChat } from './chat-store'
 import { COMMANDS } from './commands'
 import { sendChatMessage, stopChat } from './controller'
 
+const NO_SCREENS: Screen[] = []
+
 export function Composer() {
   const sel = useUI((s) => s.selectedElement)
   const screenIds = useUI((s) => s.selectedScreenIds)
-  const screens = useProject((s) => s.project?.screens ?? [])
+  const screens = useProject((s) => s.project?.screens ?? NO_SCREENS)
   const busy = useChat((s) => !!s.turn)
   const interviewing = useChat((s) => !!s.interview)
   const [text, setText] = useState('')

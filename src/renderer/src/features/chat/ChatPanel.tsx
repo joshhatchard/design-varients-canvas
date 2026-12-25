@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react'
+import type { ChatMessage } from '@shared/types'
 import { Sparkles } from 'lucide-react'
 import { useProject } from '../../state/project-store'
 import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
 import { sendChatMessage } from './controller'
+
+const NO_MESSAGES: ChatMessage[] = []
 
 const STARTERS = [
   'Add a landing page',
@@ -18,7 +21,7 @@ const STARTERS = [
  * (image attachments, slash commands, stop).
  */
 export function ChatPanel() {
-  const messages = useProject((s) => s.project?.chat ?? [])
+  const messages = useProject((s) => s.project?.chat ?? NO_MESSAGES)
   const listRef = useRef<HTMLDivElement>(null)
   const lastContent = messages[messages.length - 1]?.content
 

@@ -18,6 +18,7 @@ import {
   generateDesignSystemVariants,
   generateElementVariants,
   generateScreenVariants,
+  getVariantCount,
 } from '../../state/generation'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
@@ -54,7 +55,7 @@ const project = () => {
   if (!p) throw new Error('No project open')
   return p
 }
-const variantCount = () => Math.min(8, Math.max(1, useSettings.getState().settings.variantCount))
+const variantCount = getVariantCount
 const isAbort = (e: unknown, signal?: AbortSignal) =>
   signal?.aborted ||
   (e instanceof Error && e.name === 'AbortError') ||
