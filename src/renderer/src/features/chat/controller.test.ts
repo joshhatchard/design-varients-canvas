@@ -209,4 +209,72 @@ describe('chat controller', () => {
         .map((m) => m.content),
     ).toEqual(['first'])
   })
+
+  describe('page interview', () => {
+    it('asks a second round at deep depth, then designs with both answers', async () => {
+      depth('deep')
+      await sendChatMessage('Add a pricing page')
+      const q1 = last().questions![0]!
+      await answerPageInterview({ answers: { [q1.id]: 'Northwind' } })
+      expect(useChat.getState().interview).not.toBeNull()
+      expect(last().content).toBe('A bit more:')
+      const q2 = last().questions![0]!
+      expect(q2.kind).toBe('multi')
+      await answerPageInterview({ answers: { [q2.id]: ['Calm', 'Premium'] } })
+      expect(useChat.getState().interview).toBeNull()
+      const brief = screens()[0]!.brief!
+      expect(brief.notes).toContain('Northwind')
+      expect(brief.notes).toContain('Calm, Premium')
+    })
+
+    it('a slash command drops the pending interview', async () => {
+      depth('standard')
+      await sendChatMessage('Add a pricing page')
+      expect(useChat.getState().interview).not.toBeNull()
+      await sendChatMessage('/help')
+      expect(useChat.getState().interview).toBeNull()
+      expect(screens()).toHaveLength(0)
+      expect(last().content).toContain('/page')
+    })
+
+    it('falls back to built-in page questions when the AI fails', async () => {
+      depth('standard')
+      const mock = mockRunner()
+      ai.impl = async (input, options) => {
+        if (input.prompt.includes('Asked so far')) throw new Error('offline')
+        return mock(input, options)
+      }
+      await sendChatMessage('Add a pricing page')
+      const qs = last().questions!
+      expect(qs.map((q) => q.question)).toEqual([
+        'What should the Pricing page get people to do?',
+        'Which sections should it have?',
+      ])
+      expect(qs[1]!.options).toContain('Plan cards')
+      await answerPageInterview({
+        answers: { [qs[0]!.id]: 'Start a trial', [qs[1]!.id]: ['Plan cards', 'FAQ'] },
+      })
+      expect(screens()[0]!.brief).toMatchObject({
+        purpose: 'Start a trial',
+        sections: ['Plan cards', 'FAQ'],
+      })
+    })
+
+    it('stop during an interview step ends the interview', async () => {
+      depth('standard')
+      ai.impl = (_input, options) =>
+        new Promise((_, reject) =>
+          options?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Cancelled', 'AbortError')),
+          ),
+        )
+      const p = sendChatMessage('Add a pricing page')
+      await vi.waitFor(() => expect(useChat.getState().turn).not.toBeNull())
+      stopChat()
+      await p
+      expect(useChat.getState().interview).toBeNull()
+      expect(last().content).toMatch(/Stopped/)
+      expect(screens()).toHaveLength(0)
+    })
+  })
 })
