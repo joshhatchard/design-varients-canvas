@@ -19,6 +19,7 @@ export function App() {
   const hasProject = useProject((s) => !!s.project)
   const theme = useSettings((s) => s.settings.theme)
   const load = useSettings((s) => s.load)
+  const reduceMotion = useSettings((s) => s.settings.ui?.reduceMotion ?? false)
 
   useEffect(() => void load(), [load])
   useEffect(() => {
@@ -26,6 +27,9 @@ export function App() {
       theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
     document.documentElement.classList.toggle('dark', dark)
   }, [theme])
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduce-motion', reduceMotion)
+  }, [reduceMotion])
   useAutosave()
   useShortcuts()
   useEffect(() => {
