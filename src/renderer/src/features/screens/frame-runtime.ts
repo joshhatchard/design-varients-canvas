@@ -31,6 +31,7 @@ export function frameRuntime(
   let tracked: string[] = []
   let lastBoxes = ''
   let rafPending = false
+  let snapTimer: ReturnType<typeof setTimeout> | null = null
 
   const root = document.getElementById('dv-root') as HTMLElement
   const html = document.documentElement
@@ -81,6 +82,32 @@ export function frameRuntime(
       rafPending = false
       sendBoxes(false)
     })
+  }
+
+  /** Current DOM + compiled CSS (Tailwind's <style>, not the raw @theme source). */
+  const sendSnapshot = () => {
+    if (snapTimer) clearTimeout(snapTimer)
+    snapTimer = null
+    const css = Array.from(document.querySelectorAll('style'))
+      .filter((s) => s.id !== 'dv-theme' && (!s.type || s.type === 'text/css'))
+      .map((s) => s.textContent || '')
+      .join('\n')
+    const fonts = document.getElementById('dv-fonts')
+    post({
+      type: 'snapshot',
+      html: root.innerHTML,
+      css,
+      fontsUrl: (fonts && fonts.getAttribute('href')) || null,
+      viewportWidth: innerWidth,
+      viewportHeight: innerHeight,
+      scrollY: scrollY,
+      contentHeight: contentHeight(),
+    })
+  }
+  /** Debounced: Tailwind compiles new classes asynchronously after a DOM change. */
+  const scheduleSnapshot = (delay = 600) => {
+    if (snapTimer) clearTimeout(snapTimer)
+    snapTimer = setTimeout(sendSnapshot, delay)
   }
 
   const setHover = (id: string | null, el: Element | null) => {
@@ -177,7 +204,14 @@ export function frameRuntime(
     },
     { passive: false },
   )
-  window.addEventListener('scroll', scheduleBoxes, { passive: true })
+  window.addEventListener(
+    'scroll',
+    () => {
+      scheduleBoxes()
+      scheduleSnapshot(1000)
+    },
+    { passive: true },
+  )
   window.addEventListener('resize', scheduleBoxes)
   // Images and fonts finishing late move things around.
   document.addEventListener('load', scheduleBoxes, true)
@@ -191,6 +225,7 @@ export function frameRuntime(
       t.innerHTML = String(m.html)
       morph(root, t.content)
       if (hoverId && !byId(hoverId)) setHover(null, null)
+      scheduleSnapshot()
       requestAnimationFrame(() => {
         post({ type: 'resize', contentHeight: contentHeight() })
         sendBoxes(false)
@@ -201,6 +236,7 @@ export function frameRuntime(
       const fonts = document.getElementById('dv-fonts') as HTMLLinkElement | null
       if (fonts && m.fontsUrl && fonts.getAttribute('href') !== m.fontsUrl) fonts.href = m.fontsUrl
       scheduleBoxes()
+      scheduleSnapshot()
     } else if (m.type === 'set-interactive') {
       setMode(!!m.interactive)
     } else if (m.type === 'highlight') {
@@ -213,6 +249,8 @@ export function frameRuntime(
       const el = byId(m.elementId)
       if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       scheduleBoxes()
+    } else if (m.type === 'request-snapshot') {
+      sendSnapshot()
     } else if (m.type === 'request-rect') {
       const el = byId(m.elementId)
       if (el) post({ type: 'select', elementId: m.elementId, rect: docRect(el), shift: false })
@@ -227,7 +265,10 @@ export function frameRuntime(
     ro.observe(document.body)
     ro.observe(root)
   }
-  const ready = () => post({ type: 'ready', contentHeight: contentHeight() })
+  const ready = () => {
+    post({ type: 'ready', contentHeight: contentHeight() })
+    scheduleSnapshot()
+  }
   if (document.readyState === 'complete') ready()
   else window.addEventListener('load', ready)
 }

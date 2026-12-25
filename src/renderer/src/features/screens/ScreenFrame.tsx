@@ -6,6 +6,8 @@ import { useProject } from '../../state/project-store'
 import { buildSrcDoc } from './srcdoc'
 import { isFrameMessage, type AppToFrame, type ElementBox, type FrameToApp } from './protocol'
 import { ScreenOverlay } from './ScreenOverlay'
+import { toSnapshot } from './snapshot'
+import { setSnapshot } from './snapshot-cache'
 
 export interface ScreenFrameProps {
   /** Unique per rendered frame (a variant can be shown twice). */
@@ -105,6 +107,8 @@ export function ScreenFrame({
         setFrameHover(m.hoverId)
       }
       if (m.type === 'hover') setFrameHover(m.elementId)
+      // Keep the latest static copy for when the canvas culls this frame.
+      if (m.type === 'snapshot') setSnapshot(frameId, toSnapshot(m))
       latest.current.onMessage?.(m)
     }
     window.addEventListener('message', handler)

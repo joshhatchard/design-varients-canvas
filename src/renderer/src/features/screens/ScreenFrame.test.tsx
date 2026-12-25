@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { ScreenFrame } from './ScreenFrame'
+import { getSnapshot } from './snapshot-cache'
 
 afterEach(cleanup)
 
@@ -87,5 +88,38 @@ describe('ScreenFrame', () => {
     })
     expect(screen.queryByTestId('dv-overlay')).toBeNull()
     expect(screen.getByTestId('dv-streaming')).toBeInTheDocument()
+  })
+
+  it('keeps the latest snapshot the frame sends', () => {
+    const { container } = render(
+      <ScreenFrame
+        frameId="scr_snap:var_a"
+        html={html}
+        tokens={DEFAULT_TOKENS}
+        width={390}
+        height={844}
+      />,
+    )
+    const iframe = container.querySelector('iframe')!
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            source: 'dv-frame',
+            frameId: 'scr_snap:var_a',
+            type: 'snapshot',
+            html: '<p onclick="x()">hi</p>',
+            css: '.a{b:c}',
+            fontsUrl: null,
+            viewportWidth: 390,
+            viewportHeight: 844,
+            scrollY: 0,
+            contentHeight: 900,
+          },
+          source: iframe.contentWindow,
+        }),
+      )
+    })
+    expect(getSnapshot('scr_snap:var_a')).toMatchObject({ html: '<p>hi</p>', width: 390 })
   })
 })
