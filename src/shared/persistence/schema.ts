@@ -156,6 +156,14 @@ function normalizeDesignSystem(raw: unknown, projectName: string): DesignSystem 
     } as DesignSystem['brief'],
     guidelines: arr(raw.guidelines),
     variantGroups: groups,
+    // Version history (design-system workstream): drop malformed entries.
+    ...(Array.isArray(raw.history)
+      ? {
+          history: arr<NonNullable<DesignSystem['history']>[number]>(raw.history)
+            .filter((v) => isObj(v) && typeof v.id === 'string' && isObj(v.tokens))
+            .map((v) => ({ ...v, tokens: normalizeTokens(v.tokens) })),
+        }
+      : {}),
     updatedAt: str(raw.updatedAt, fresh.updatedAt),
   }
 }

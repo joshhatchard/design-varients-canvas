@@ -255,6 +255,205 @@ export const PRESETS: DesignSystemPreset[] = [
     spacing: { unit: 4, density: 'spacious' },
     shadows: { sm: 'none', md: '0 10px 30px rgb(0 0 0 / 0.5)', lg: '0 30px 80px rgb(0 0 0 / 0.6)' },
   }),
+  preset('mono', 'Mono', 'Greyscale only, Swiss grid, one ink colour. Lets content lead.', {
+    colors: paletteFrom({
+      background: '#fafafa',
+      foreground: '#111111',
+      primary: '#111111',
+      accent: '#e5e5e5',
+      surface: '#f1f1f1',
+    }),
+    typography: {
+      ...DEFAULT_TOKENS.typography,
+      fonts: {
+        sans: font('Inter'),
+        display: font('Inter', [600, 700, 800]),
+        mono: font('JetBrains Mono', [400, 500]),
+      },
+      scaleRatio: 1.333,
+      headingTracking: -0.04,
+    },
+    radius: { sm: '2px', md: '4px', lg: '6px', xl: '8px', full: '9999px' },
+    shadows: { sm: 'none', md: 'none', lg: '0 12px 32px rgb(0 0 0 / 0.08)' },
+  }),
+  preset('terminal', 'Terminal', 'Green on black, monospace everything. For dev tools and CLIs.', {
+    colors: paletteFrom({
+      background: '#0a0f0a',
+      foreground: '#c8f7c5',
+      primary: '#22c55e',
+      accent: '#facc15',
+      surface: '#111a11',
+    }),
+    typography: {
+      fonts: {
+        sans: font('JetBrains Mono', [400, 500, 700]),
+        display: font('JetBrains Mono', [600, 700, 800]),
+        mono: font('JetBrains Mono', [400, 500]),
+      },
+      baseSize: 15,
+      scaleRatio: 1.2,
+      lineHeight: 1.55,
+      headingTracking: 0,
+    },
+    radius: { sm: '2px', md: '3px', lg: '4px', xl: '6px', full: '9999px' },
+    spacing: { unit: 4, density: 'compact' },
+    shadows: { sm: 'none', md: '0 0 0 1px rgb(34 197 94 / 0.25)', lg: '0 0 24px rgb(34 197 94 / 0.2)' },
+  }),
+  preset('pastel', 'Pastel', 'Soft lilac and mint, airy and gentle. Wellness and journaling.', {
+    colors: paletteFrom({
+      background: '#fdfbff',
+      foreground: '#2e2a3a',
+      primary: '#8b5cf6',
+      accent: '#a7f3d0',
+      surface: '#f5f0ff',
+    }),
+    typography: {
+      ...DEFAULT_TOKENS.typography,
+      fonts: {
+        sans: font('Nunito', [400, 600, 700]),
+        display: font('Quicksand', [500, 600, 700]),
+        mono: font('DM Mono', [400, 500]),
+      },
+      lineHeight: 1.6,
+      headingTracking: 0,
+    },
+    radius: { sm: '10px', md: '14px', lg: '20px', xl: '28px', full: '9999px' },
+    spacing: { unit: 4, density: 'spacious' },
+    shadows: {
+      sm: '0 1px 3px rgb(139 92 246 / 0.08)',
+      md: '0 8px 24px rgb(139 92 246 / 0.1)',
+      lg: '0 20px 50px rgb(139 92 246 / 0.14)',
+    },
+  }),
+  preset('sunset', 'Sunset', 'Hot orange and pink, loud headlines. Launches and consumer apps.', {
+    colors: paletteFrom({
+      background: '#fff7f0',
+      foreground: '#2a0f0a',
+      primary: '#ea580c',
+      accent: '#db2777',
+      surface: '#ffeadb',
+    }),
+    typography: {
+      ...DEFAULT_TOKENS.typography,
+      fonts: {
+        sans: font('Plus Jakarta Sans'),
+        display: font('Bricolage Grotesque', [600, 700, 800]),
+        mono: font('JetBrains Mono', [400, 500]),
+      },
+      scaleRatio: 1.414,
+      headingTracking: -0.03,
+    },
+    radius: { sm: '8px', md: '12px', lg: '18px', xl: '28px', full: '9999px' },
+    components: {
+      ...DEFAULT_COMPONENTS,
+      buttonPrimary:
+        'inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-bold text-primary-foreground shadow-lg transition-colors hover:bg-primary/90',
+    },
+  }),
+  preset('nordic', 'Nordic', 'Cool blue-greys, quiet and precise. B2B dashboards and admin.', {
+    colors: paletteFrom({
+      background: '#f4f6f8',
+      foreground: '#1b2430',
+      primary: '#3b6e8f',
+      accent: '#88a9c3',
+      surface: '#ffffff',
+    }),
+    typography: {
+      ...DEFAULT_TOKENS.typography,
+      fonts: {
+        sans: font('Figtree'),
+        display: font('Figtree', [600, 700]),
+        mono: font('IBM Plex Mono', [400, 500]),
+      },
+      baseSize: 15,
+      scaleRatio: 1.2,
+    },
+    radius: { sm: '4px', md: '6px', lg: '10px', xl: '14px', full: '9999px' },
+    spacing: { unit: 4, density: 'compact' },
+    shadows: {
+      sm: '0 1px 2px rgb(27 36 48 / 0.06)',
+      md: '0 4px 10px rgb(27 36 48 / 0.08)',
+      lg: '0 14px 32px rgb(27 36 48 / 0.12)',
+    },
+  }),
+  preset('retro', 'Retro', '70s mustard and brown, chunky serif. Coffee shops and zines.', {
+    colors: paletteFrom({
+      background: '#f7efe0',
+      foreground: '#3b2414',
+      primary: '#9c4a1a',
+      accent: '#e0a526',
+      surface: '#efe2c9',
+    }),
+    typography: {
+      fonts: {
+        sans: font('Work Sans', [400, 500, 600]),
+        display: font('Abril Fatface', [400]),
+        mono: font('Space Mono', [400, 700]),
+      },
+      baseSize: 17,
+      scaleRatio: 1.333,
+      lineHeight: 1.55,
+      headingTracking: 0,
+    },
+    radius: { sm: '6px', md: '10px', lg: '16px', xl: '24px', full: '9999px' },
+    shadows: {
+      sm: '0 1px 0 rgb(59 36 20 / 0.15)',
+      md: '3px 3px 0 rgb(59 36 20 / 0.2)',
+      lg: '6px 6px 0 rgb(59 36 20 / 0.25)',
+    },
+  }),
+  preset('neon', 'Neon', 'Near-black with magenta and cyan glow. Games, music, nightlife.', {
+    colors: paletteFrom({
+      background: '#09060f',
+      foreground: '#f3eaff',
+      primary: '#e040fb',
+      accent: '#22d3ee',
+      surface: '#140d22',
+    }),
+    typography: {
+      ...DEFAULT_TOKENS.typography,
+      fonts: {
+        sans: font('Sora'),
+        display: font('Unbounded', [500, 600, 700]),
+        mono: font('JetBrains Mono', [400, 500]),
+      },
+      scaleRatio: 1.333,
+    },
+    radius: { sm: '6px', md: '10px', lg: '14px', xl: '20px', full: '9999px' },
+    shadows: {
+      sm: '0 0 0 1px rgb(224 64 251 / 0.25)',
+      md: '0 0 20px rgb(224 64 251 / 0.25)',
+      lg: '0 0 48px rgb(34 211 238 / 0.25)',
+    },
+  }),
+  preset('clinic', 'Clinic', 'Calm teal, big readable type, clear forms. Health and public services.', {
+    colors: paletteFrom({
+      background: '#ffffff',
+      foreground: '#0f2a2e',
+      primary: '#0f766e',
+      accent: '#f59e0b',
+      surface: '#f0f9f8',
+    }),
+    typography: {
+      ...DEFAULT_TOKENS.typography,
+      fonts: {
+        sans: font('Lexend', [400, 500, 600]),
+        display: font('Lexend', [600, 700]),
+        mono: font('IBM Plex Mono', [400, 500]),
+      },
+      baseSize: 18,
+      scaleRatio: 1.2,
+      lineHeight: 1.6,
+      headingTracking: -0.01,
+    },
+    radius: { sm: '6px', md: '8px', lg: '12px', xl: '16px', full: '9999px' },
+    spacing: { unit: 4, density: 'spacious' },
+    components: {
+      ...DEFAULT_COMPONENTS,
+      input:
+        'w-full rounded-md border-2 border-border bg-background px-4 py-3 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-4 focus:ring-ring',
+    },
+  }),
 ]
 
 export function getPreset(id: string): DesignSystemPreset | undefined {

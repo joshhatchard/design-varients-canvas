@@ -1,21 +1,25 @@
+import { applyChanges } from '@shared/design-system/diff'
 import { exportDesignMd, importDesignMd } from '@shared/design-system/designmd'
+import { currentVersionId, recordVersion } from '@shared/design-system/history'
 import { normalizeTokens } from '@shared/design-system/normalize'
 import { getPreset } from '@shared/design-system/presets'
 import { designSystemChangePrompt, parseDesignSystemChange } from '@shared/design-system/prompt'
 import { tokensToThemeCss } from '@shared/design-system/css'
 import { importFromSite, type SiteImportResult } from '@shared/design-system/site-import'
-import type { DesignTokens, TokenSection, VariantGroupId } from '@shared/types'
+import type { DesignSystemVersion, DesignTokens, TokenSection, VariantGroupId } from '@shared/types'
 import { emit } from '../../lib/event-bus'
 import { getBridge } from '../../platform'
 import { runAI } from '../../state/ai-runner'
 import { generateDesignSystemVariants } from '../../state/generation'
 import { useProject } from '../../state/project-store'
+import { useDsEditor, type Proposal } from './editor-store'
 import { fetchSite } from './fetch-site'
 
 /**
  * Design-system actions used by the panel and the editor. Every token write
- * goes through `applyTokens`, which sanitises, so whatever reaches the store
- * (and every screen's stylesheet) is complete and safe.
+ * goes through `applyTokens` (sanitised), and every whole change (preset,
+ * option, prompt, import, restore) through `commitTokens`, which also saves a
+ * version to the history so it can be rolled back.
  */
 
 const ds = () => {
@@ -32,6 +36,45 @@ export function applyTokens(tokens: DesignTokens): void {
   useProject.getState().setTokens(normalizeTokens(tokens, ds().tokens))
 }
 
+type VersionMeta = { label: string; source: DesignSystemVersion['source'] }
+
+/** Applies tokens and records a version in the history. */
+export function commitTokens(tokens: DesignTokens, meta: VersionMeta): void {
+  const next = normalizeTokens(tokens, ds().tokens)
+  const history = recordVersion(ds(), next, meta)
+  useProject.getState().setTokens(next)
+  useProject.getState().updateDesignSystem({ history })
+}
+
+/** Saves the current tokens (e.g. after manual edits) as a named version. */
+export function saveVersion(label = 'Manual edits'): void {
+  const d = ds()
+  const history = d.history ?? []
+  const last = history.at(-1)
+  const next = last
+    ? recordVersion({ tokens: last.tokens, history }, d.tokens, { label, source: 'manual' })
+    : [
+        {
+          id: `dsv_${Date.now().toString(36)}`,
+          label,
+          source: 'manual' as const,
+          sections: [],
+          tokens: structuredClone(d.tokens),
+          createdAt: new Date().toISOString(),
+        },
+      ]
+  useProject.getState().updateDesignSystem({ history: next })
+}
+
+/** Rolls back to a saved version (unsaved manual edits are saved first). */
+export function restoreVersion(id: string): void {
+  const v = ds().history?.find((x) => x.id === id)
+  if (!v) return
+  if ((ds().history ?? []).length && currentVersionId(ds()) === null) saveVersion('Edits before restore')
+  commitTokens(structuredClone(v.tokens), { label: `Restored "${v.label}"`, source: 'restore' })
+  emit({ type: 'toast', level: 'info', message: `Restored "${v.label}"` })
+}
+
 /** Edit a copy of the current tokens and apply it. */
 export function patchTokens(edit: (draft: DesignTokens) => void): void {
   const draft = structuredClone(ds().tokens)
@@ -42,21 +85,62 @@ export function patchTokens(edit: (draft: DesignTokens) => void): void {
 export function applyPreset(id: string): void {
   const preset = getPreset(id)
   if (!preset) return
-  applyTokens(structuredClone(preset.tokens))
+  commitTokens(structuredClone(preset.tokens), { label: `${preset.name} preset`, source: 'preset' })
   emit({ type: 'toast', level: 'info', message: `Applied the ${preset.name} preset` })
 }
 
-/** Change the system directly from a prompt (no variants). Returns the AI's summary. */
+/** Asks the AI for a change and returns it as a proposal (nothing is applied yet). */
+export async function proposeChange(
+  request: string,
+  section?: TokenSection,
+  signal?: AbortSignal,
+): Promise<Proposal> {
+  const before = structuredClone(ds().tokens)
+  const text = await runAI(designSystemChangePrompt({ ds: ds(), request, section }), { signal })
+  const { tokens, summary } = parseDesignSystemChange(text, before, section)
+  return {
+    title: 'Proposed change',
+    source: 'From your prompt',
+    summary,
+    prompt: request,
+    section,
+    before,
+    after: tokens,
+    meta: { label: summary || request, source: 'prompt' },
+  }
+}
+
+/** Tokens with only some of a proposal's changes, for live previews while unticking. */
+export function normalizeForPreview(
+  before: DesignTokens,
+  after: DesignTokens,
+  paths: string[],
+): DesignTokens {
+  return normalizeTokens(applyChanges(before, after, paths), before)
+}
+
+/** Shows a proposal in the editor (opening it if needed). */
+export function showProposal(p: Proposal): void {
+  useDsEditor.getState().setProposal(p)
+}
+
+/** Applies the ticked changes of a proposal and saves a version. */
+export function applyProposal(p: Proposal, selectedPaths: Iterable<string>): void {
+  const paths = [...selectedPaths]
+  commitTokens(applyChanges(p.before, p.after, paths), p.meta)
+  p.onApplied?.()
+  useDsEditor.getState().setProposal(null)
+}
+
+/** Change the system directly from a prompt (no review). Returns the AI's summary. */
 export async function changeByPrompt(
   request: string,
   section?: TokenSection,
   signal?: AbortSignal,
 ): Promise<string> {
-  const before = ds().tokens
-  const text = await runAI(designSystemChangePrompt({ ds: ds(), request, section }), { signal })
-  const { tokens, summary } = parseDesignSystemChange(text, before, section)
-  applyTokens(tokens)
-  return summary
+  const p = await proposeChange(request, section, signal)
+  commitTokens(p.after, p.meta)
+  return p.summary ?? ''
 }
 
 /** N variants of the whole system or one section (shown as candidate groups). */
@@ -69,10 +153,50 @@ export function applyCandidate(groupId: VariantGroupId, candidateId: string): vo
   const g = ds().variantGroups.find((x) => x.id === groupId)
   const c = g?.candidates.find((x) => x.id === candidateId)
   if (!c) return
-  applyTokens(structuredClone(c.tokens))
+  commitTokens(structuredClone(c.tokens), { label: c.label, source: 'variant' })
   useProject
     .getState()
     .updateDesignSystemGroup(groupId, { status: 'resolved', chosenCandidateId: candidateId })
+}
+
+/** A candidate as a proposal, to compare before and after and pick parts of it. */
+export function candidateProposal(groupId: VariantGroupId, candidateId: string): Proposal | null {
+  const g = ds().variantGroups.find((x) => x.id === groupId)
+  const c = g?.candidates.find((x) => x.id === candidateId)
+  if (!g || !c) return null
+  return {
+    title: c.label,
+    source: `Option from "${g.prompt || 'explore'}"`,
+    summary: c.rationale,
+    before: structuredClone(ds().tokens),
+    after: previewTokensFor(c.tokens),
+    meta: { label: c.label, source: 'variant' },
+    onApplied: () =>
+      useProject
+        .getState()
+        .updateDesignSystemGroup(groupId, { status: 'resolved', chosenCandidateId: candidateId }),
+  }
+}
+
+/** A preset as a proposal. */
+export function presetProposal(id: string): Proposal | null {
+  const preset = getPreset(id)
+  if (!preset) return null
+  return {
+    title: `${preset.name} preset`,
+    source: preset.description,
+    before: structuredClone(ds().tokens),
+    after: normalizeTokens(preset.tokens, ds().tokens),
+    meta: { label: `${preset.name} preset`, source: 'preset' },
+  }
+}
+
+/** Regenerate: a fresh set of options with the same prompt and scope. */
+export function regenerateGroup(groupId: VariantGroupId): void {
+  const g = ds().variantGroups.find((x) => x.id === groupId)
+  if (!g) return
+  dismissGroup(groupId)
+  void exploreVariants(g.prompt, g.scope.kind === 'section' ? g.scope.section : undefined)
 }
 
 export function dismissGroup(groupId: VariantGroupId): void {
@@ -91,6 +215,23 @@ export async function importFromUrl(url: string): Promise<SiteImportResult> {
 
 export function importFromPastedSource(html: string, css = ''): SiteImportResult {
   return importFromSite({ html, css: css ? [css] : [] }, ds().tokens)
+}
+
+/** An import (site or file) as a proposal to review before applying. */
+export function importProposal(
+  title: string,
+  tokens: DesignTokens,
+  source: string,
+  guidelines: string[] = [],
+): Proposal {
+  return {
+    title,
+    source,
+    before: structuredClone(ds().tokens),
+    after: normalizeTokens(tokens, ds().tokens),
+    meta: { label: title, source: 'import' },
+    onApplied: guidelines.length ? () => addGuidelines(guidelines) : undefined,
+  }
 }
 
 /** Parses DESIGN.md or a tokens JSON file without applying it. */
@@ -115,7 +256,16 @@ export function parseDesignFile(text: string): ReturnType<typeof importDesignMd>
 
 /** Applies an imported design file: tokens, plus any new guidelines. */
 export function applyDesignFile(result: ReturnType<typeof importDesignMd>): void {
-  applyTokens(result.tokens)
+  commitTokens(result.tokens, {
+    label: result.name ? `Imported ${result.name}` : 'Imported file',
+    source: 'import',
+  })
+  addGuidelines(result.guidelines)
+}
+
+/** Adds guidelines that aren't there yet (case-insensitive). */
+export function addGuidelines(texts: string[]): void {
+  const result = { guidelines: texts }
   const existing = ds().guidelines
   const known = new Set(existing.map((g) => g.text.trim().toLowerCase()))
   const added = result.guidelines
