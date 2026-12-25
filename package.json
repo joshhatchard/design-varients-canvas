@@ -24,6 +24,7 @@
     "package:linux": "electron-vite build && electron-builder --linux"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@radix-ui/react-slot": "^1.5.4",
     "@tailwindcss/browser": "^4.3.5",
     "class-variance-authority": "^0.7.1",
