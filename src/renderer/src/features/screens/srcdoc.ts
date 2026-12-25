@@ -26,6 +26,7 @@ ${fonts ? `<link id="dv-fonts" rel="stylesheet" href="${escapeAttr(fonts)}">` : 
 <script>${inlineScript(tailwindBrowser)}</script>
 <style type="text/tailwindcss" id="dv-theme">${tokensToThemeCss(args.tokens).replace(/<\/style/gi, '<\\/style')}</style>
 <style>
+  [data-dv-id] { scroll-margin: 24px; }
   html.dv-select, html.dv-select * { cursor: default !important; user-select: none; -webkit-user-select: none; }
 </style>
 </head><body>

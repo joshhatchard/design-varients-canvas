@@ -179,12 +179,12 @@ describe.runIf(posix)('Claude Code provider', () => {
         onEvent,
         new AbortController().signal,
       ),
-    ).rejects.toThrow('Not logged in')
+    ).rejects.toThrow("Claude Code isn't signed in")
     delete process.env.FAKE_AUTH_FAIL
-    expect(events.at(-1)).toMatchObject({
-      type: 'error',
-      message: 'Not logged in · Please run /login',
-    })
+    expect(events.at(-1)).toMatchObject({ type: 'error' })
+    expect((events.at(-1) as { message: string }).message).toBe(
+      "Claude Code isn't signed in. Open a terminal, run `claude` and sign in, then try again.\n\nDetails: Not logged in · Please run /login",
+    )
     expect(events.some((e) => e.type === 'delta')).toBe(false)
   })
 

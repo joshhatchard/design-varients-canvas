@@ -144,3 +144,26 @@ describe('Canvas resize, rulers and culling', () => {
     expect(screen.queryByTestId('screen-placeholder')).toBeNull()
   })
 })
+
+describe('Canvas store integration', () => {
+  it('undoes a whole multi-screen drag in one step', () => {
+    const { a, b } = setup()
+    act(() => useUI.getState().selectScreens([a, b]))
+    const label = screen.getByText('Landing')
+    fireEvent.pointerDown(label, { button: 0, clientX: 0, clientY: 0, pointerId: 1 })
+    for (const x of [10, 20, 30, 40])
+      fireEvent.pointerMove(label, { clientX: x, clientY: 5, pointerId: 1, metaKey: true })
+    fireEvent.pointerUp(label, { pointerId: 1 })
+    expect(useProject.getState().project!.screens.map((s) => s.frame.x)).toEqual([40, 640])
+    act(() => useProject.getState().undo())
+    expect(useProject.getState().project!.screens.map((s) => s.frame.x)).toEqual([0, 600])
+  })
+
+  it('shows a device toggle beside each screen name', () => {
+    setup()
+    const toggles = screen.getAllByRole('radiogroup', { name: 'Frame size' })
+    expect(toggles).toHaveLength(2)
+    fireEvent.click(screen.getAllByRole('radio', { name: 'Desktop frame' })[0]!)
+    expect(useProject.getState().project!.screens[0]!.device).not.toBe('mobile')
+  })
+})
