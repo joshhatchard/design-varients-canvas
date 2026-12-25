@@ -48,6 +48,19 @@ describe('ChatPanel', () => {
     expect(screen.queryByTestId('page-interview')).toBeNull()
   })
 
+  it('answers the page interview by typing in the composer', async () => {
+    useSettings.setState({
+      settings: { ...structuredClone(DEFAULT_SETTINGS), interviewDepth: 'standard' },
+    })
+    render(<ChatPanel />)
+    send('Add a pricing page')
+    await screen.findByTestId('page-interview')
+    expect(input().placeholder).toMatch(/Answer in your own words/)
+    send('Three plans, monthly and yearly')
+    expect(await screen.findByRole('button', { name: 'Show variants' })).toBeTruthy()
+    expect(useProject.getState().project!.screens[0]!.brief?.notes).toContain('monthly and yearly')
+  })
+
   it('shows the slash command menu and completes a command', () => {
     render(<ChatPanel />)
     fireEvent.change(input(), { target: { value: '/he' } })

@@ -47,8 +47,12 @@ export function useScreenDrag(screenId: ScreenId, zoom: number) {
         snap: !(e.metaKey || e.ctrlKey),
         threshold: SNAP_PX / zoom,
       })
-      const update = useProject.getState().updateScreen
-      for (const [id, frame] of Object.entries(frames)) update(id as ScreenId, { frame })
+      // One batch per move; the store merges a drag of the same set into one undo step.
+      useProject
+        .getState()
+        .moveScreens(
+          Object.entries(frames).map(([id, f]) => ({ id: id as ScreenId, x: f.x, y: f.y })),
+        )
       useCanvas.getState().setGuides(guides)
     },
     onPointerUp() {
