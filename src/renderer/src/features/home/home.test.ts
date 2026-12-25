@@ -14,7 +14,7 @@ import {
   projectNameFromPrompt,
 } from './project-actions'
 import { createProjectFromTemplate, TEMPLATES, templateFrames } from './templates'
-import { fitFrames, svgDataUrl, thumbnailSvg } from './thumbnail'
+import { fitFrames, svgDataUrl, thumbnailSvg } from './thumbnail-svg'
 
 describe('thumbnails', () => {
   const size = { width: 280, height: 168, padding: 16 }

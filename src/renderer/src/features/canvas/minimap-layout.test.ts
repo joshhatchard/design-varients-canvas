@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minimapLayout } from './minimap'
+import { minimapLayout } from './minimap-layout'
 
 describe('minimapLayout', () => {
   const size = { width: 200, height: 100 }

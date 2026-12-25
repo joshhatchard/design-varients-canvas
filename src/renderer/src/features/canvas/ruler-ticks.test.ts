@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { niceStep, rulerTicks } from './rulers'
+import { niceStep, rulerTicks } from './ruler-ticks'
 
 describe('rulers', () => {
   it('rounds steps to 1/2/5 × 10ⁿ', () => {
