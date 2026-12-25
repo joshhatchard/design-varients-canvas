@@ -20,6 +20,7 @@ import { cn } from '../../lib/utils'
 import { getBridge } from '../../platform'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
+import { useSettings } from '../../state/settings-store'
 import { DesignSystemCard } from './DesignSystemCard'
 import { useHomeDetails } from './home-store'
 import {
@@ -29,6 +30,7 @@ import {
   renameProject,
   type SortKey,
 } from './project-actions'
+import { Onboarding } from './Onboarding'
 import { ProjectCard } from './ProjectCard'
 import { TemplateCard } from './TemplateCard'
 import { createProjectFromTemplate, TEMPLATES, type ProjectTemplate } from './templates'
@@ -51,6 +53,7 @@ export function ProjectHome() {
   const [sort, setSort] = useState<SortKey>('edited')
   const [pendingDelete, setPendingDelete] = useState<ProjectSummary | null>(null)
   const details = useHomeDetails((s) => s.details)
+  const showOnboarding = useSettings((s) => s.loaded && !s.settings.onboardingCompleted)
   const ensure = useHomeDetails((s) => s.ensure)
 
   const refresh = useCallback(async () => {
@@ -83,7 +86,14 @@ export function ProjectHome() {
     useUI.getState().goProject()
   }
 
+  /** Making a project from home counts as being past first-run setup. */
+  const markOnboarded = () => {
+    if (!useSettings.getState().settings.onboardingCompleted)
+      void useSettings.getState().update({ onboardingCompleted: true })
+  }
+
   const createBlank = async () => {
+    markOnboarded()
     const p = useProject.getState().newProject('Untitled')
     await getBridge().projects.save(p)
     useUI.getState().goProject()
@@ -92,6 +102,7 @@ export function ProjectHome() {
 
   const startFromTemplate = async (t: ProjectTemplate) => {
     if (t.runInterview) return createBlank()
+    markOnboarded()
     const p = createProjectFromTemplate(t)
     await getBridge().projects.save(p)
     await openProject(p)
@@ -218,7 +229,12 @@ export function ProjectHome() {
                   )}
                 </div>
 
-                <section aria-labelledby="start-heading" className="mb-10">
+                {showOnboarding && <Onboarding onStart={(t) => void startFromTemplate(t)} />}
+
+                <section
+                  aria-labelledby="start-heading"
+                  className={cn('mb-10', showOnboarding && 'hidden')}
+                >
                   <div className="mb-3 flex items-center justify-between">
                     <h2 id="start-heading" className="text-ui-lg font-medium text-ink-2">
                       Start from a template
