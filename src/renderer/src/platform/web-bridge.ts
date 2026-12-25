@@ -8,6 +8,7 @@ import { createMockProvider } from '@shared/ai/providers/mock'
 import { fallbackChain, runWithFallback, testProvider } from '@shared/ai/fallback'
 import { trackRun, UsageLog, type UsageRecord } from '@shared/ai/usage'
 import { idb } from './idb'
+import { createKvTrash } from './trash'
 
 /**
  * Browser implementation of the bridge. Local CLIs can't run in a browser, so
@@ -15,6 +16,7 @@ import { idb } from './idb'
  */
 export function createWebBridge(): DvBridge {
   let settings: AppSettings = structuredClone(DEFAULT_SETTINGS)
+  const trash = createKvTrash(idb)
   const listeners = new Set<(e: AIStreamEvent) => void>()
   const runs = new Map<string, AbortController>()
   // Per-generation usage, kept in IndexedDB on this device.
@@ -60,7 +62,10 @@ export function createWebBridge(): DvBridge {
         return raw == null ? null : migrateProject(raw)
       },
       save: (p) => idb.set(`project:${p.id}`, p),
-      delete: (id) => idb.del(`project:${id}`),
+      delete: (id) => trash.trash(id),
+      listTrash: () => trash.list(),
+      restore: (trashId) => trash.restore(trashId),
+      deleteForever: (trashId) => trash.deleteForever(trashId),
     },
     settings: {
       async load() {
@@ -151,6 +156,19 @@ export function createWebBridge(): DvBridge {
         a.click()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
         return name
+      },
+      openText(extensions) {
+        return new Promise((resolve) => {
+          const input = document.createElement('input')
+          input.type = 'file'
+          input.accept = extensions.map((e) => (e.startsWith('.') ? e : `.${e}`)).join(',')
+          input.onchange = async () => {
+            const file = input.files?.[0]
+            resolve(file ? { name: file.name, text: await file.text() } : null)
+          }
+          input.addEventListener('cancel', () => resolve(null))
+          input.click()
+        })
       },
       pickImages() {
         return new Promise((resolve) => {

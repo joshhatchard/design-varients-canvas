@@ -1,6 +1,7 @@
-import { createDesignSystem, DEFAULT_TOKENS, EMPTY_BRIEF } from '../design-system/defaults'
+import { createDesignSystem, EMPTY_BRIEF } from '../design-system/defaults'
+import { normalizeTokens } from '../design-system/normalize'
 import { nowIso } from '../ids'
-import type { DesignSystem, DesignTokens } from '../types/design-system'
+import type { DesignSystem } from '../types/design-system'
 import type { Project, ProjectSummary } from '../types/project'
 import { PROJECT_SCHEMA_VERSION } from '../types/project'
 import type { Screen, Variant } from '../types/screen'
@@ -106,37 +107,6 @@ const num = (v: unknown, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? v : fallback
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
 
-function normalizeTokens(raw: unknown): DesignTokens {
-  const t = isObj(raw) ? raw : {}
-  const d = structuredClone(DEFAULT_TOKENS)
-  const typo = isObj(t.typography) ? t.typography : {}
-  const fonts = isObj(typo.fonts) ? typo.fonts : {}
-  return {
-    colors: {
-      ...d.colors,
-      ...(isObj(t.colors) ? (t.colors as Json) : {}),
-    } as DesignTokens['colors'],
-    ...(isObj(t.darkColors) ? { darkColors: t.darkColors as DesignTokens['darkColors'] } : {}),
-    typography: {
-      ...d.typography,
-      ...typo,
-      fonts: {
-        sans: { ...d.typography.fonts.sans, ...(isObj(fonts.sans) ? fonts.sans : {}) },
-        display: { ...d.typography.fonts.display, ...(isObj(fonts.display) ? fonts.display : {}) },
-        mono: { ...d.typography.fonts.mono, ...(isObj(fonts.mono) ? fonts.mono : {}) },
-      },
-    } as DesignTokens['typography'],
-    radius: { ...d.radius, ...(isObj(t.radius) ? t.radius : {}) } as DesignTokens['radius'],
-    spacing: { ...d.spacing, ...(isObj(t.spacing) ? t.spacing : {}) } as DesignTokens['spacing'],
-    shadows: { ...d.shadows, ...(isObj(t.shadows) ? t.shadows : {}) } as DesignTokens['shadows'],
-    // Component recipes (design-system workstream). Sanitised when rendered.
-    components: {
-      ...d.components!,
-      ...(isObj(t.components) ? t.components : {}),
-    } as DesignTokens['components'],
-  }
-}
-
 function normalizeDesignSystem(raw: unknown, projectName: string): DesignSystem {
   const fresh = createDesignSystem(`${projectName} system`)
   if (!isObj(raw)) return fresh
@@ -156,6 +126,14 @@ function normalizeDesignSystem(raw: unknown, projectName: string): DesignSystem 
     } as DesignSystem['brief'],
     guidelines: arr(raw.guidelines),
     variantGroups: groups,
+    // Version history (design-system workstream): drop malformed entries.
+    ...(Array.isArray(raw.history)
+      ? {
+          history: arr<NonNullable<DesignSystem['history']>[number]>(raw.history)
+            .filter((v) => isObj(v) && typeof v.id === 'string' && isObj(v.tokens))
+            .map((v) => ({ ...v, tokens: normalizeTokens(v.tokens) })),
+        }
+      : {}),
     updatedAt: str(raw.updatedAt, fresh.updatedAt),
   }
 }

@@ -337,6 +337,32 @@ describe('caller options: Stop and reference images', () => {
   })
 })
 
+describe('one option again, and keeping every option', () => {
+  it('regenerates one option in place, asking it to differ from its siblings', async () => {
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const g = await gen.generateScreenVariants(id, 'landing')
+    const target = screenOf(id).variantGroups[0]!.variantIds[1]!
+    ai.prompts = []
+    expect(await gen.retryVariant(id, g, target)).toBe(true)
+    const s = screenOf(id)
+    expect(s.variantGroups[0]!.variantIds).toHaveLength(3)
+    expect(s.variants.find((v) => v.id === target)!.status).toBe('ready')
+    expect(s.variantGroups[0]!.status).toBe('open')
+    expect(ai.prompts.some((p) => p.includes('clearly different from these options'))).toBe(true)
+  })
+
+  it('keeps every page option as its own screen', async () => {
+    const id = useProject.getState().addScreen({ name: 'Pricing' })
+    const g = await gen.generateScreenVariants(id, 'pricing')
+    const ids = gen.keepAllAsPages(id, g)
+    expect(ids).toHaveLength(3)
+    const names = useProject.getState().project!.screens.map((s) => s.name)
+    expect(names).toEqual(['Pricing', 'Pricing A', 'Pricing B', 'Pricing C'])
+    expect(currentVariant(screenOf(ids[0]!))!.html.length).toBeGreaterThan(0)
+    expect(screenOf(id).variantGroups[0]!.status).toBe('resolved')
+  })
+})
+
 describe('element edits', () => {
   it('applies small edits to the selected element only, as a new version', async () => {
     const { screenId, baseId, html } = await normalisedBase()

@@ -94,7 +94,9 @@ export interface ProjectState {
     variant: Omit<Variant, 'id' | 'screenId' | 'createdAt' | 'status'>,
   ): VariantId
 
-  updateDesignSystem(patch: Partial<Pick<DesignSystem, 'name' | 'brief' | 'guidelines'>>): void
+  updateDesignSystem(
+    patch: Partial<Pick<DesignSystem, 'name' | 'brief' | 'guidelines' | 'history'>>,
+  ): void
   setTokens(tokens: DesignTokens): void
   addDesignSystemGroup(group: Omit<DesignSystemVariantGroup, 'id' | 'createdAt'>): VariantGroupId
   updateDesignSystemGroup(id: VariantGroupId, patch: Partial<DesignSystemVariantGroup>): void

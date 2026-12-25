@@ -301,3 +301,89 @@ describe('inspect panel', () => {
     expect(scr(screenId).currentVariantId).toBe(baseId)
   })
 })
+
+describe('Figma layout', () => {
+  it('shows element options as cropped previews beside the screen, joined by lines', () => {
+    const { screenId, groupId, variantIds, btn } = setup()
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    expect(rtl.getByTestId('element-connectors').querySelectorAll('path')).toHaveLength(3)
+    const crops = rtl.getAllByTestId('element-crop')
+    expect(crops).toHaveLength(3)
+    // hidden until the frame reports where the element is, then shifted so it sits at the top
+    expect(crops[0]!.style.opacity).toBe('0')
+    act(() =>
+      frames.get(`${screenId}:${variantIds[0]}:crop`)!({
+        source: 'dv-frame',
+        frameId: `${screenId}:${variantIds[0]}:crop`,
+        type: 'boxes',
+        boxes: { [btn]: { x: 0, y: 320, width: 200, height: 48, tag: 'button' } },
+        hoverId: null,
+      }),
+    )
+    const crop = rtl.getAllByTestId('element-crop')[0]!
+    expect(crop.style.transform).toBe('translateY(-320px)')
+    expect(crop.style.opacity).toBe('1')
+    expect(rtl.getAllByRole('button', { name: /Accept/ })).toHaveLength(3)
+  })
+
+  it('regenerates one element option on its own', () => {
+    const spy = vi.spyOn(generation, 'retryVariant').mockResolvedValue(true)
+    const { screenId, groupId, variantIds } = setup()
+    const s = scr(screenId)
+    render(
+      <VariantGroupNodes
+        screen={s}
+        group={s.variantGroups.find((g) => g.id === groupId)!}
+        zoom={1}
+        onWheel={() => {}}
+      />,
+    )
+    fireEvent.click(rtl.getAllByRole('button', { name: 'Make this option again' })[2]!)
+    expect(spy).toHaveBeenCalledWith(screenId, groupId, variantIds[2])
+  })
+
+  it('the pick bar keeps or extends the option shown', () => {
+    const spy = vi.spyOn(generation, 'moreLikeThis').mockResolvedValue(null)
+    const { screenId, variantIds } = setup()
+    render(<VariantsLayer />)
+    expect(rtl.getByTestId('variant-tray').textContent).toContain('1 of 3')
+    fireEvent.click(rtl.getByRole('button', { name: /More like A/ }))
+    expect(spy).toHaveBeenCalledWith(screenId, variantIds[0])
+    fireEvent.click(rtl.getByRole('button', { name: /Keep A/ }))
+    expect(scr(screenId).currentVariantId).toBe(variantIds[0])
+  })
+
+  it('compare: arrows move the focus, Enter uses it, Mobile re-renders at phone size', () => {
+    const { screenId, variantIds } = setup()
+    render(<VariantsLayer />)
+    fireEvent.click(rtl.getByTitle('Compare'))
+    fireEvent.click(rtl.getByRole('radio', { name: /Mobile/ }))
+    expect(useVariantUI.getState().compare!.device).toBe('mobile')
+    expect(
+      rtl.getAllByTestId('frame').some((f) => f.getAttribute('data-frame')!.endsWith(':cmp:390')),
+    ).toBe(true)
+    press('ArrowRight')
+    press('ArrowRight')
+    expect(useVariantUI.getState().compare!.focus).toBe(1)
+    press('Enter')
+    expect(scr(screenId).currentVariantId).toBe(variantIds[1])
+  })
+
+  it('compare: keep all as pages turns each option into its own screen', () => {
+    const { screenId } = setup('screen')
+    render(<VariantsLayer />)
+    fireEvent.click(rtl.getByTitle('Compare'))
+    fireEvent.click(rtl.getByRole('button', { name: /Keep all as pages/ }))
+    const names = useProject.getState().project!.screens.map((s) => s.name)
+    expect(names).toEqual(['Landing', 'Landing A', 'Landing B', 'Landing C'])
+    expect(scr(screenId).variantGroups[0]!.status).toBe('resolved')
+  })
+})
