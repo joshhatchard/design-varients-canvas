@@ -14,7 +14,7 @@ Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: tru
 beforeEach(() => {
   useProject.getState().close()
   useUI.getState().selectScreens([])
-  useCanvas.setState({ guides: [], marquee: null, showMinimap: true })
+  useCanvas.setState({ guides: [], marquee: null, showMinimap: true, showRulers: false })
 })
 
 function setup() {
@@ -94,5 +94,53 @@ describe('Canvas', () => {
     fireEvent.click(screen.getByTestId('zoom-menu-button'))
     fireEvent.click(screen.getByRole('menuitem', { name: /Hide minimap/ }))
     expect(screen.queryByTestId('minimap')).toBeNull()
+  })
+})
+
+describe('Canvas resize, rulers and culling', () => {
+  it('resizes the selected screen from a handle and names the device', () => {
+    const { a } = setup()
+    act(() => useUI.getState().selectScreens([a]))
+    const h = screen.getByTestId('resize-e')
+    fireEvent.pointerDown(h, { button: 0, clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(h, { clientX: 50, clientY: 0, pointerId: 1, metaKey: true })
+    fireEvent.pointerUp(h, { pointerId: 1 })
+    const s = useProject.getState().project!.screens[0]!
+    expect(s.frame).toMatchObject({ x: 0, y: 0, width: 440, height: 844 })
+    expect(s.device).toBe('custom')
+    expect(useUI.getState().selectedScreenIds).toEqual([a])
+  })
+
+  it('shows handles only for a single selection', () => {
+    const { a, b } = setup()
+    expect(screen.queryByTestId('resize-e')).toBeNull()
+    act(() => useUI.getState().selectScreens([a, b]))
+    expect(screen.queryByTestId('resize-e')).toBeNull()
+  })
+
+  it('toggles rulers from the zoom menu', () => {
+    setup()
+    expect(screen.queryByTestId('rulers')).toBeNull()
+    fireEvent.click(screen.getByTestId('zoom-menu-button'))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Show rulers/ }))
+    expect(screen.getByTestId('rulers')).toBeTruthy()
+  })
+
+  it('replaces far off-screen frames with a placeholder', () => {
+    const st = useProject.getState()
+    st.newProject('Demo')
+    const near = st.addScreen({ name: 'Near', device: 'mobile', at: { x: 0, y: 0 } })
+    const far = st.addScreen({ name: 'Far', device: 'mobile', at: { x: 20000, y: 0 } })
+    for (const id of [near, far])
+      st.commitVariant(id, {
+        label: 'V',
+        html: '<main data-dv-id="el_main01"></main>',
+        source: { kind: 'import' },
+      })
+    st.setViewport({ x: 0, y: 0, zoom: 1 })
+    render(<Canvas />)
+    expect(screen.getAllByTestId('screen-placeholder')).toHaveLength(1)
+    act(() => useUI.getState().selectScreens([far]))
+    expect(screen.queryByTestId('screen-placeholder')).toBeNull()
   })
 })

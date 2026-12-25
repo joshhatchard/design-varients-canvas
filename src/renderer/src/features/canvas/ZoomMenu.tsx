@@ -19,6 +19,8 @@ export function ZoomMenu({ zoom }: { zoom: number }) {
   const ref = useRef<HTMLDivElement>(null)
   const showMinimap = useCanvas((s) => s.showMinimap)
   const toggleMinimap = useCanvas((s) => s.toggleMinimap)
+  const showRulers = useCanvas((s) => s.showRulers)
+  const toggleRulers = useCanvas((s) => s.toggleRulers)
 
   useEffect(() => {
     if (!open) return
@@ -46,7 +48,10 @@ export function ZoomMenu({ zoom }: { zoom: number }) {
       { label: 'Zoom to 100%', hint: '⇧0', run: () => runCanvasCommand('zoomTo', 1) },
       { label: 'Zoom to 200%', run: () => runCanvasCommand('zoomTo', 2) },
     ],
-    [{ label: showMinimap ? 'Hide minimap' : 'Show minimap', run: toggleMinimap }],
+    [
+      { label: showRulers ? 'Hide rulers' : 'Show rulers', hint: '⇧R', run: toggleRulers },
+      { label: showMinimap ? 'Hide minimap' : 'Show minimap', run: toggleMinimap },
+    ],
   ]
 
   return (
