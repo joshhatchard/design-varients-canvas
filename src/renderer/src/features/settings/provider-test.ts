@@ -88,14 +88,12 @@ async function viaBridgeTest(
   try {
     const [r, status] = await Promise.all([
       bridge.ai.test!(id),
-      bridge.ai
-        .detectOne(id)
-        .catch((e): ProviderStatus => ({
-          id,
-          label: id,
-          available: false,
-          detail: errorMessage(e),
-        })),
+      bridge.ai.detectOne(id).catch((e): ProviderStatus => ({
+        id,
+        label: id,
+        available: false,
+        detail: errorMessage(e),
+      })),
     ])
     const ms = r.latencyMs ?? Math.round(now() - started)
     const merged: ProviderStatus = {
