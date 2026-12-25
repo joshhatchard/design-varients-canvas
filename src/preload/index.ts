@@ -13,6 +13,9 @@ const bridge: DvBridge = {
     load: (id) => ipcRenderer.invoke(IPC.projectsLoad, id),
     save: (p) => ipcRenderer.invoke(IPC.projectsSave, p),
     delete: (id) => ipcRenderer.invoke(IPC.projectsDelete, id),
+    listTrash: () => ipcRenderer.invoke(IPC.projectsListTrash),
+    restore: (trashId) => ipcRenderer.invoke(IPC.projectsRestore, trashId),
+    deleteForever: (trashId) => ipcRenderer.invoke(IPC.projectsDeleteForever, trashId),
   },
   settings: {
     load: () => ipcRenderer.invoke(IPC.settingsLoad),
@@ -35,6 +38,7 @@ const bridge: DvBridge = {
   files: {
     saveAs: (name, data, mime) => ipcRenderer.invoke(IPC.filesSaveAs, name, data, mime),
     pickImages: () => ipcRenderer.invoke(IPC.filesPickImages),
+    openText: (extensions) => ipcRenderer.invoke(IPC.filesOpenText, extensions),
   },
   net: {
     fetchText: (url) => ipcRenderer.invoke(IPC.netFetchText, url),

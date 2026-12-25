@@ -39,7 +39,12 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
   return (
     <div
       data-testid="variant-tray"
-      className="pointer-events-auto absolute bottom-[60px] left-1/2 z-10 max-w-[calc(100%-24px)] -translate-x-1/2 rounded-xl border border-line bg-panel p-2 shadow-2xl"
+      // Centre on the canvas area not covered by floating panels (Workspace sets the vars).
+      style={{
+        left: 'calc(var(--dv-safe-left, 0px) + (100% - var(--dv-safe-left, 0px) - var(--dv-safe-right, 0px)) / 2)',
+        maxWidth: 'calc(100% - var(--dv-safe-left, 0px) - var(--dv-safe-right, 0px) - 24px)',
+      }}
+      className="pointer-events-auto absolute bottom-[60px] z-10 -translate-x-1/2 rounded-xl border border-line bg-panel p-2 shadow-2xl"
     >
       <div className="flex items-center gap-2 px-1 pb-1">
         {group.status === 'generating' && <Loader2 className="h-3 w-3 animate-spin text-ink-3" />}

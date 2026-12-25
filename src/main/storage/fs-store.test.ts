@@ -107,6 +107,33 @@ describe('FsStore', () => {
     expect(await store.listTrash()).toHaveLength(1)
   })
 
+  it('lists trash with names and restores a duplicate under a new id', async () => {
+    let t = 0
+    const store = new FsStore(dir, { now: () => (t += 1000) })
+    await store.saveProject(project('prj_a', 'Alpha'))
+    await store.deleteProject('prj_a')
+    const [item] = await store.listTrashSummaries()
+    expect(item).toMatchObject({ id: 'prj_a', name: 'Alpha', screenCount: 0 })
+    await store.saveProject(project('prj_a', 'Alpha again'))
+    const restored = await store.restoreFromTrash(item!.trashId)
+    expect(restored?.id).not.toBe('prj_a')
+    expect(restored?.name).toBe('Alpha (restored)')
+    expect((await store.listProjects()).map((p) => p.name).sort()).toEqual([
+      'Alpha (restored)',
+      'Alpha again',
+    ])
+  })
+
+  it('deletes trash entries for good, ignoring unknown ones', async () => {
+    const store = new FsStore(dir)
+    await store.saveProject(project('prj_a'))
+    await store.deleteProject('prj_a')
+    await store.deleteFromTrash('../../etc/passwd')
+    const [item] = await store.listTrashSummaries()
+    await store.deleteFromTrash(item!.trashId)
+    expect(await store.listTrashSummaries()).toHaveLength(0)
+  })
+
   it('fills new nested settings defaults over old files', async () => {
     const store = new FsStore(dir)
     await writeFile(join(dir, 'settings.json'), JSON.stringify({ canvas: { showGrid: false } }))
