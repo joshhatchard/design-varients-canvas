@@ -35,6 +35,11 @@ export function normalizeSettings(input: Partial<AppSettings> | null | undefined
     export: { ...d.export, ...s.export },
     ui: { ...d.ui, ...s.ui },
     shortcuts: { ...s.shortcuts },
+    // A fallback to the same engine is no fallback.
+    fallbackProvider:
+      s.fallbackProvider && s.fallbackProvider !== (s.provider ?? d.provider)
+        ? s.fallbackProvider
+        : undefined,
     telemetry: false,
   }
 }

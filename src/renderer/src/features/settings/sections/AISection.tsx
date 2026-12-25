@@ -11,7 +11,7 @@ import { getBridge } from '../../../platform'
 import { useSettings } from '../../../state/settings-store'
 import { ANTHROPIC_MODELS, ENGINE_INFO } from '../options'
 import { formatDuration, testProvider, type ProviderTestResult } from '../provider-test'
-import { SettingsSection } from '../SettingsRow'
+import { SettingsRow, SettingsSection } from '../SettingsRow'
 
 const ENGINE_ORDER: ProviderId[] = ['claude-code', 'codex', 'anthropic', 'mock']
 
@@ -69,7 +69,36 @@ export function AISection() {
           />
         ))}
       </div>
+      <FallbackRow settings={settings} />
     </SettingsSection>
+  )
+}
+
+function FallbackRow({ settings }: { settings: AppSettings }) {
+  const update = useSettings((s) => s.update)
+  const main = ENGINE_INFO[settings.provider].name
+  return (
+    <SettingsRow
+      className="mt-4"
+      label="Fallback engine"
+      description={`If ${main} hits a usage limit or can't run, Variant tries this one instead.`}
+    >
+      <Select<ProviderId | 'none'>
+        aria-label="Fallback engine"
+        className="w-52"
+        value={settings.fallbackProvider ?? 'none'}
+        onValueChange={(v) =>
+          void update((s) => ({ ...s, fallbackProvider: v === 'none' ? undefined : v }))
+        }
+        options={[
+          { value: 'none', label: 'None' },
+          ...ENGINE_ORDER.filter((id) => id !== settings.provider).map((id) => ({
+            value: id,
+            label: ENGINE_INFO[id].name,
+          })),
+        ]}
+      />
+    </SettingsRow>
   )
 }
 
@@ -92,7 +121,12 @@ function EngineCard({
   const info = ENGINE_INFO[id]
   const selected = settings.provider === id
   const isWeb = getBridge().platform === 'web'
-  const choose = () => void update({ provider: id })
+  const choose = () =>
+    void update((s) => ({
+      ...s,
+      provider: id,
+      fallbackProvider: s.fallbackProvider === id ? undefined : s.fallbackProvider,
+    }))
 
   return (
     <div
@@ -117,6 +151,7 @@ function EngineCard({
             </button>
             <StatusBadge status={status} detecting={detecting} />
             {selected && <Badge tone="accent">Default</Badge>}
+            {settings.fallbackProvider === id && <Badge>Fallback</Badge>}
           </div>
           <p className="mt-0.5 text-ui-md text-ink-2">{info.blurb}</p>
           {status && !status.available && status.detail && (

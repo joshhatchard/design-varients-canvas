@@ -14,8 +14,8 @@ export const DEVICE_OPTIONS = (Object.keys(DEVICE_SIZES) as DevicePreset[]).map(
 }))
 
 export const ANTHROPIC_MODELS = [
+  { value: 'claude-opus-5-6', label: 'Claude Opus 5.6 (recommended)' },
   { value: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6' },
-  { value: 'claude-opus-5-6', label: 'Claude Opus 5.6' },
   { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
   { value: 'claude-fable-5-2', label: 'Claude Fable 5.2' },
 ]

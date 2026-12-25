@@ -23,6 +23,11 @@ export interface AppSettings {
   /** How many variants each generation produces (1..8). */
   variantCount: number
   provider: ProviderId
+  /**
+   * Engine to retry with when the main one hits a usage limit or can't run
+   * (e.g. Claude Code first, then the API key). Undefined = no fallback.
+   */
+  fallbackProvider?: ProviderId
   providers: ProviderSettings
   /** Max parallel AI runs (each variant can be its own run). */
   maxConcurrency: number
@@ -63,7 +68,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   providers: {
     'claude-code': {},
     codex: {},
-    anthropic: { model: 'claude-sonnet-5-6' },
+    anthropic: { model: 'claude-opus-5-6' },
     mock: {},
   },
   maxConcurrency: 3,

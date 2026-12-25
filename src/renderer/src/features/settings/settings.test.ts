@@ -41,6 +41,15 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ maxConcurrency: 0 }).maxConcurrency).toBe(1)
     expect(normalizeSettings(null)).toEqual(normalizeSettings(DEFAULT_SETTINGS))
   })
+  it('drops a fallback that equals the main engine', () => {
+    expect(
+      normalizeSettings({ provider: 'codex', fallbackProvider: 'codex' }).fallbackProvider,
+    ).toBeUndefined()
+    expect(
+      normalizeSettings({ provider: 'claude-code', fallbackProvider: 'anthropic' })
+        .fallbackProvider,
+    ).toBe('anthropic')
+  })
   it('keeps the API key', () => {
     const s = normalizeSettings({
       providers: { ...DEFAULT_SETTINGS.providers, anthropic: { apiKey: 'k', model: 'm' } },

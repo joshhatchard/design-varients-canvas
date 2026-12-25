@@ -63,6 +63,18 @@ describe('SettingsDialog', () => {
     await waitFor(() => expect(useSettings.getState().settings.provider).toBe('mock'))
   })
 
+  it('sets a fallback engine, never the default itself', async () => {
+    useUI.setState({ settings: { open: true, tab: 'ai' } })
+    render(<SettingsDialog />)
+    const select = screen.getByLabelText('Fallback engine') as HTMLSelectElement
+    expect([...select.options].map((o) => o.value)).toEqual(['none', 'codex', 'anthropic', 'mock'])
+    fireEvent.change(select, { target: { value: 'anthropic' } })
+    await waitFor(() => expect(useSettings.getState().settings.fallbackProvider).toBe('anthropic'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Anthropic API key' }))
+    await waitFor(() => expect(useSettings.getState().settings.provider).toBe('anthropic'))
+    expect(useSettings.getState().settings.fallbackProvider).toBeUndefined()
+  })
+
   it('records a new shortcut', async () => {
     useUI.setState({ settings: { open: true, tab: 'shortcuts' } })
     render(<SettingsDialog />)
