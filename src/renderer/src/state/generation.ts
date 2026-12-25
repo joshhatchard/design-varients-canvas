@@ -9,6 +9,7 @@ import {
 } from '@shared/html/element-ids'
 import { mergeSection } from '@shared/design-system/css'
 import type {
+  AIImageInput,
   ElementId,
   Screen,
   ScreenId,
@@ -67,6 +68,26 @@ export const SIMILAR_NUDGES = [
   'density: slightly tighter or roomier',
 ]
 
+/**
+ * Options callers (chat, inspect) can pass to any generation:
+ * - images: reference images the AI should use for layout and mood;
+ * - signal: the caller's own Stop. Aborting it cancels the work, the same as
+ *   cancelGroup for variant groups.
+ */
+export interface GenerationOptions {
+  images?: AIImageInput[]
+  signal?: AbortSignal
+}
+
+/**
+ * Engine options from GenerationOptions. Spread into engine calls; `images`
+ * only reaches the AI once the engine accepts it (AI engine PR #22), and is
+ * ignored before that.
+ */
+function engineExtras(opts: GenerationOptions): { images?: AIImageInput[] } {
+  return opts.images?.length ? { images: opts.images } : {}
+}
+
 export function cancelGroup(groupId: VariantGroupId): void {
   controllers.get(groupId)?.abort()
 }
@@ -91,6 +112,8 @@ async function runGroup(args: {
   ) => Promise<Result[]>
   /** Turns one model result into the variant's full screen HTML. */
   toScreenHtml: (r: ParsedScreen) => string
+  /** The caller's Stop; aborting it cancels the group. */
+  signal?: AbortSignal
 }): Promise<VariantGroupId> {
   const { screenId } = args
   const { groupId, variantIds } = useProject.getState().startVariantGroup({
@@ -102,6 +125,9 @@ async function runGroup(args: {
   })
   const ac = new AbortController()
   controllers.set(groupId, ac)
+  const stop = () => ac.abort()
+  if (args.signal?.aborted) ac.abort()
+  else args.signal?.addEventListener('abort', stop, { once: true })
   emit({ type: 'canvas/focus-group', screenId, groupId })
   const update = (i: number, patch: Partial<Omit<Variant, 'id' | 'screenId'>>) =>
     useProject.getState().updateVariant(screenId, variantIds[i]!, patch)
@@ -148,6 +174,7 @@ async function runGroup(args: {
     if (!aborted) emit({ type: 'toast', level: 'error', message: toError(e).message })
   } finally {
     controllers.delete(groupId)
+    args.signal?.removeEventListener('abort', stop)
   }
   return groupId
 }
@@ -156,9 +183,11 @@ async function runGroup(args: {
 export async function generateScreenVariants(
   screenId: ScreenId,
   request: string,
+  opts: GenerationOptions = {},
 ): Promise<VariantGroupId> {
   const count = variantCount()
   return runGroup({
+    signal: opts.signal,
     screenId,
     scope: { kind: 'screen' },
     prompt: request,
@@ -174,18 +203,23 @@ export async function generateScreenVariants(
         count,
         signal,
         onProgress: ({ index, partial }) => onPartial(index, partial),
+        ...engineExtras(opts),
       }),
     toScreenHtml: (r) => normalizeScreenHtml(r.html),
   })
 }
 
 /** Add a new screen by prompt, then generate its variants. */
-export async function addScreenByPrompt(name: string, request: string): Promise<ScreenId> {
+export async function addScreenByPrompt(
+  name: string,
+  request: string,
+  opts: GenerationOptions = {},
+): Promise<ScreenId> {
   const id = useProject
     .getState()
     .addScreen({ name, device: useSettings.getState().settings.defaultDevice })
   emit({ type: 'canvas/focus-screen', screenId: id })
-  void generateScreenVariants(id, request)
+  void generateScreenVariants(id, request, opts)
   return id
 }
 
@@ -193,14 +227,15 @@ export async function addScreenByPrompt(name: string, request: string): Promise<
  * N variants of one element or section. Each option is stored as a full-screen
  * variant with just that subtree swapped, so it previews in place; picking it
  * drops the subtree back into the page (see applyVariant).
- * `baseVariantId` defaults to the screen's current version.
+ * `opts.baseVariantId` defaults to the screen's current version.
  */
 export async function generateElementVariants(
   screenId: ScreenId,
   elementId: ElementId,
   request: string,
-  baseVariantId?: VariantId,
+  opts: GenerationOptions & { baseVariantId?: VariantId } = {},
 ): Promise<VariantGroupId | null> {
+  const { baseVariantId } = opts
   const screen = findScreen(screenId)
   const base = baseVariantId
     ? screen?.variants.find((v) => v.id === baseVariantId)
@@ -208,6 +243,7 @@ export async function generateElementVariants(
   if (!screen || !base?.html || !getElementHtml(base.html, elementId)) return null
   const count = variantCount()
   return runGroup({
+    signal: opts.signal,
     screenId,
     scope: { kind: 'element', elementId },
     prompt: request,
@@ -223,6 +259,7 @@ export async function generateElementVariants(
         request,
         count,
         signal,
+        ...engineExtras(opts),
       }),
     toScreenHtml: (r) => replaceElement(base.html, elementId, r.html),
   })
@@ -411,17 +448,29 @@ export async function regenerateGroup(
   if (g.scope.kind === 'element')
     return (
       (await generateElementVariants(screenId, g.scope.elementId, g.prompt)) ??
-      generateElementVariants(screenId, g.scope.elementId, g.prompt, parent)
+      generateElementVariants(screenId, g.scope.elementId, g.prompt, { baseVariantId: parent })
     )
   return generateScreenVariants(screenId, g.prompt)
 }
 
 /** Direct edit of the current variant (no choice): becomes a new current variant. */
-export async function editScreen(screenId: ScreenId, request: string): Promise<void> {
+export async function editScreen(
+  screenId: ScreenId,
+  request: string,
+  opts: GenerationOptions = {},
+): Promise<void> {
   const screen = findScreen(screenId)
   const base = currentVariant(screen)
-  if (!base) return void generateScreenVariants(screenId, request)
-  const r = await engine.editScreen({ runner: runAI, project: project(), html: base.html, request })
+  if (!base) return void generateScreenVariants(screenId, request, opts)
+  const r = await engine.editScreen({
+    runner: runAI,
+    project: project(),
+    html: base.html,
+    request,
+    signal: opts.signal,
+    ...engineExtras(opts),
+  })
+  if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
   useProject.getState().commitVariant(screenId, {
     label: r.name ?? 'Edited',
     html: normalizeScreenHtml(r.html, { previous: base.html }),
@@ -434,6 +483,7 @@ export async function editScreen(screenId: ScreenId, request: string): Promise<v
 export async function generateDesignSystemVariants(
   request: string,
   section?: TokenSection,
+  opts: GenerationOptions = {},
 ): Promise<VariantGroupId> {
   const store = useProject.getState()
   const groupId = store.addDesignSystemGroup({
@@ -442,13 +492,25 @@ export async function generateDesignSystemVariants(
     candidates: [],
     status: 'generating',
   })
-  const results = await engine.generateDesignSystemCandidates({
-    runner: runAI,
-    project: project(),
-    request,
-    section,
-    count: variantCount(),
-  })
+  let results: Awaited<ReturnType<typeof engine.generateDesignSystemCandidates>>
+  try {
+    results = await engine.generateDesignSystemCandidates({
+      runner: runAI,
+      project: project(),
+      request,
+      section,
+      count: variantCount(),
+      signal: opts.signal,
+      ...engineExtras(opts),
+    })
+    if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
+  } catch (e) {
+    useProject.getState().updateDesignSystemGroup(groupId, {
+      status: 'error',
+      error: opts.signal?.aborted ? 'Stopped' : toError(e).message,
+    })
+    throw e
+  }
   const base = project().designSystem.tokens
   const candidates = results
     .filter((r): r is Exclude<typeof r, Error> => !(r instanceof Error))
