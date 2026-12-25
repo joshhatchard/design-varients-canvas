@@ -25,6 +25,7 @@ import { createPortal } from 'react-dom'
 import { Button, SegmentedControl, Tabs } from '../../components/ui'
 import { cn } from '../../lib/utils'
 import { useProject } from '../../state/project-store'
+import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
 import { patchTokens } from './actions'
 import { useDsEditor, type EditorTab, type SectionTab } from './editor-store'
@@ -33,7 +34,7 @@ import { CommitInput } from './editors/fields'
 import { ExportPanel, GuidelinesPanel, ImportPanel, PresetsPanel } from './editors/LibraryPanels'
 import { ComponentEditor, RadiusEditor, ShadowEditor, SpacingEditor } from './editors/ShapeEditors'
 import { TypographyEditor } from './editors/TypographyEditor'
-import { timeAgo } from './format'
+import { editorRightInset, timeAgo } from './format'
 import { HistoryList } from './HistoryList'
 import { ProposedChange } from './ProposedChange'
 import { ScreenPreview } from './ScreenPreview'
@@ -511,6 +512,7 @@ export function DesignSystemEditorHost({ inPanel = false }: { inPanel?: boolean 
   const open = useUI((s) => s.designSystem.open)
   const close = useUI((s) => s.closeDesignSystem)
   const rightWidth = useUI((s) => s.rightPanelWidth)
+  const docked = useSettings((s) => s.settings.ui?.dockPanels ?? false)
   const clearProposal = useDsEditor((s) => s.setProposal)
   const id = useId()
   const owner = useDsEditor((s) => s.hosts[0]?.id === id)
@@ -525,7 +527,7 @@ export function DesignSystemEditorHost({ inPanel = false }: { inPanel?: boolean 
       role="dialog"
       aria-label="Design system"
       className="fixed bottom-0 left-0 top-10 z-40 border-t border-line"
-      style={{ right: inPanel ? 0 : rightWidth + 1 }}
+      style={{ right: editorRightInset({ inPanel, docked, rightWidth }) }}
     >
       <DesignSystemEditor
         onClose={() => {
