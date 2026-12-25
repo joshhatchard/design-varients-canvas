@@ -1,5 +1,4 @@
-import type { DevicePreset, FrameRect } from '@shared/types'
-import { DEVICE_SIZES } from '@shared/types'
+import type { FrameRect } from '@shared/types'
 import { snapRect, type Guide } from './snapping'
 
 /** The 8 resize handles: n, s, e, w and the corners. */
@@ -128,12 +127,4 @@ export function handleCursor(h: Handle): string {
       : h === 'ne' || h === 'sw'
         ? 'nesw-resize'
         : 'nwse-resize'
-}
-
-/** Device preset whose size matches, else 'custom'. */
-export function deviceFor(width: number, height: number): DevicePreset | 'custom' {
-  const hit = (Object.keys(DEVICE_SIZES) as DevicePreset[]).find(
-    (d) => DEVICE_SIZES[d].width === width && DEVICE_SIZES[d].height === height,
-  )
-  return hit ?? 'custom'
 }

@@ -5,19 +5,29 @@ import type {
   AIStreamEvent,
   ProviderId,
   ProviderStatus,
+  ProviderTestResult,
 } from '@shared/types/ai'
 import type { AppSettings } from '@shared/types/settings'
+import { fallbackChain, runWithFallback, testProvider } from '@shared/ai/fallback'
 import { createAnthropicProvider } from '@shared/ai/providers/anthropic'
 import { createMockProvider } from '@shared/ai/providers/mock'
 import { createClaudeCodeProvider } from './providers/claude-code'
 import { createCodexProvider } from './providers/codex'
 
-/** Owns provider instances and in-flight runs in the main process. */
+/**
+ * Owns provider instances and in-flight runs in the main process. A run goes
+ * to the requested provider and, if that fails before writing anything, to
+ * the fallback engine from settings (see shared/ai/fallback.ts).
+ */
 export class AIRegistry {
   private providers: Record<ProviderId, AIProvider>
   private runs = new Map<string, AbortController>()
 
-  constructor(private getSettings: () => AppSettings) {
+  constructor(
+    private getSettings: () => AppSettings,
+    /** For tests: replace providers. */
+    overrides: Partial<Record<ProviderId, AIProvider>> = {},
+  ) {
     const s = () => this.getSettings().providers
     this.providers = {
       'claude-code': createClaudeCodeProvider({
@@ -35,7 +45,16 @@ export class AIRegistry {
         defaultModel: () => s().anthropic.model,
       }),
       mock: createMockProvider(),
+      ...overrides,
     }
+  }
+
+  /** The model configured for a provider in settings, if any. */
+  private modelFor(id: ProviderId): string | undefined {
+    const p = this.getSettings().providers
+    if (id === 'claude-code' || id === 'codex') return p[id].model || undefined
+    if (id === 'anthropic') return p.anthropic.model || undefined
+    return undefined
   }
 
   detectAll(): Promise<ProviderStatus[]> {
@@ -46,13 +65,27 @@ export class AIRegistry {
     return this.providers[id].detect()
   }
 
+  /** Short connection test for Settings → AI. */
+  test(id: ProviderId): Promise<ProviderTestResult> {
+    const provider = this.providers[id]
+    if (!provider) throw new Error(`Unknown provider ${id}`)
+    return testProvider(provider, { model: this.modelFor(id) })
+  }
+
   async run(req: AIRunRequest, emit: (e: AIStreamEvent) => void): Promise<AIRunResult> {
-    const provider = this.providers[req.provider]
-    if (!provider) throw new Error(`Unknown provider ${req.provider}`)
+    if (!this.providers[req.provider]) throw new Error(`Unknown provider ${req.provider}`)
+    const ids = fallbackChain(
+      req.provider,
+      req.fallbackProviders ?? [this.getSettings().fallbackProvider],
+    )
+    const chain = ids.map((id, i) => ({
+      provider: this.providers[id],
+      model: i === 0 ? (req.model ?? this.modelFor(id)) : this.modelFor(id),
+    }))
     const ac = new AbortController()
     this.runs.set(req.runId, ac)
     try {
-      return await provider.run(req, emit, ac.signal)
+      return await runWithFallback({ req, chain, emit, signal: ac.signal })
     } finally {
       this.runs.delete(req.runId)
     }

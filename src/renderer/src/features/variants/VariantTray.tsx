@@ -60,7 +60,12 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
       data-testid="variant-tray"
       role="region"
       aria-label="Variants"
-      className="pointer-events-auto absolute bottom-[60px] left-1/2 z-10 w-[404px] max-w-[calc(100%-24px)] -translate-x-1/2 rounded-xl bg-panel p-3 shadow-[var(--shadow-panel)]"
+      // Centre on the canvas area not covered by floating panels (Workspace sets the vars).
+      style={{
+        left: 'calc(var(--dv-safe-left, 0px) + (100% - var(--dv-safe-left, 0px) - var(--dv-safe-right, 0px)) / 2)',
+        maxWidth: 'calc(100% - var(--dv-safe-left, 0px) - var(--dv-safe-right, 0px) - 24px)',
+      }}
+      className="pointer-events-auto absolute bottom-[60px] z-10 w-[404px] -translate-x-1/2 rounded-xl bg-panel p-3 shadow-[var(--shadow-panel)]"
     >
       <div className="flex items-center gap-2">
         {group.status === 'generating' ? (

@@ -165,7 +165,7 @@ export function Composer() {
         </div>
       )}
 
-      <div className="relative">
+      <div className="relative rounded-xl border border-transparent bg-panel-2 focus-within:border-brand">
         <Textarea
           ref={inputRef}
           data-testid="chat-input"
@@ -206,12 +206,12 @@ export function Composer() {
               submit()
             }
           }}
-          className="pb-8 pr-9"
+          className="min-h-[88px] rounded-xl border-0 bg-transparent px-3 pb-9 pt-2.5 text-ui-lg hover:border-0 focus:border-0"
         />
         <Button
           size="icon"
           variant="ghost"
-          className="absolute bottom-1.5 left-1.5 h-6 w-6"
+          className="absolute bottom-2 left-2 h-6 w-6"
           onClick={() => void pick()}
           aria-label="Attach images"
           title="Attach images (or paste / drop them)"
@@ -222,7 +222,7 @@ export function Composer() {
           <Button
             size="icon"
             variant="secondary"
-            className="absolute bottom-1.5 right-1.5 h-6 w-6"
+            className="absolute bottom-2 right-2 h-6 w-6 rounded-full"
             onClick={stopChat}
             aria-label="Stop"
             data-testid="chat-stop"
@@ -234,7 +234,7 @@ export function Composer() {
           <Button
             size="icon"
             variant="primary"
-            className="absolute bottom-1.5 right-1.5 h-6 w-6"
+            className="absolute bottom-2 right-2 h-6 w-6 rounded-full"
             onClick={submit}
             aria-label="Send"
             disabled={!text.trim() && !attachments.length}

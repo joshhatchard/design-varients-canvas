@@ -8,6 +8,10 @@ import { useUI, type Tool } from '../state/ui-store'
  * Bottom tool pill (Figma UI3 style), centred over the canvas.
  * Spec: height 44, radius full, 8px from the bottom.
  */
+/** Horizontal centre of the canvas area not covered by floating panels. */
+export const CENTER =
+  'calc(var(--dv-safe-left, 0px) + (100% - var(--dv-safe-left, 0px) - var(--dv-safe-right, 0px)) / 2)'
+
 export function ToolPill() {
   const tool = useUI((s) => s.tool)
   const setTool = useUI((s) => s.setTool)
@@ -18,7 +22,8 @@ export function ToolPill() {
   return (
     <div
       data-testid="tool-pill"
-      className="pointer-events-auto absolute bottom-2 left-1/2 z-20 flex h-11 -translate-x-1/2 items-center gap-0.5 rounded-full bg-panel px-1.5 shadow-[var(--shadow-panel)]"
+      style={{ left: CENTER }}
+      className="pointer-events-auto absolute bottom-2 z-20 flex h-11 -translate-x-1/2 items-center gap-0.5 rounded-full bg-panel px-1.5 shadow-[var(--shadow-panel)]"
     >
       {tools.map((t) => (
         <PillButton key={t.id} label={t.label} active={tool === t.id} onClick={() => setTool(t.id)}>

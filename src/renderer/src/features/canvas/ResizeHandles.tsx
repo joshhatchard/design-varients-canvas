@@ -5,7 +5,8 @@ import { useUI } from '../../state/ui-store'
 import { useCanvas } from './canvas-store'
 import { canvasToScreen } from './viewport'
 import { screenRects } from './drag'
-import { HANDLES, deviceFor, handleCursor, resizeFrame, type Handle } from './resize'
+import { HANDLES, handleCursor, resizeFrame, type Handle } from './resize'
+import { deviceForSize } from '../screens/device'
 import { SNAP_PX } from './useScreenDrag'
 
 const SIZE = 8
@@ -77,7 +78,7 @@ export function ResizeHandles({ viewport, screen }: { viewport: CanvasViewport; 
             )
             useProject
               .getState()
-              .updateScreen(screen.id, { frame, device: deviceFor(frame.width, frame.height) })
+              .updateScreen(screen.id, { frame, device: deviceForSize(frame.width, frame.height) })
             useCanvas.getState().setGuides(guides)
           }}
           onPointerUp={() => {

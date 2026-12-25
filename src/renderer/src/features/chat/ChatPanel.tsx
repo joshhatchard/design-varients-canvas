@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ChatMessage } from '@shared/types'
 import { Sparkles } from 'lucide-react'
+import { Chip } from '../../components/ui/badge'
 import { useProject } from '../../state/project-store'
 import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
@@ -42,21 +43,18 @@ export function ChatPanel() {
         aria-live="polite"
       >
         {messages.length === 0 && (
-          <div className="mt-8 px-2 text-center text-ui-md text-ink-3">
-            <Sparkles className="mx-auto mb-2 h-5 w-5" />
+          <div className="mt-10 px-2 text-center text-ui-lg text-ink-2">
+            <div className="mx-auto mb-3 flex h-8 w-8 items-center justify-center rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300">
+              <Sparkles className="h-4 w-4" />
+            </div>
             <div>
               Describe a page to start, or select something on the canvas and ask for variants.
             </div>
             <div className="mt-4 flex flex-wrap justify-center gap-1.5">
               {STARTERS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => void sendChatMessage(s)}
-                  className="rounded-full border border-line-strong px-2.5 py-1 text-ui text-ink-2 hover:bg-panel-hover hover:text-ink"
-                >
+                <Chip key={s} tone="ai" type="button" onClick={() => void sendChatMessage(s)}>
                   {s}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>

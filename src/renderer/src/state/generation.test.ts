@@ -362,3 +362,27 @@ describe('one option again, and keeping every option', () => {
     expect(screenOf(id).variantGroups[0]!.status).toBe('resolved')
   })
 })
+
+describe('element edits', () => {
+  it('applies small edits to the selected element only, as a new version', async () => {
+    const { screenId, baseId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const h1 = elementIdByTag(html, 'h1')
+    ai.respond = (p) =>
+      p.includes('{"ops"')
+        ? JSON.stringify({ ops: [{ op: 'text', id: btn, value: 'Sign up' }] })
+        : null
+    const id = (await gen.editElement(screenId, btn, 'say Sign up'))!
+    const cur = currentVariant(screenOf(screenId))!
+    expect(cur.id).toBe(id)
+    expect(cur.source).toMatchObject({ kind: 'edit', parentVariantId: baseId })
+    expect(getElementHtml(cur.html, btn)).toContain('Sign up')
+    expect(getElementHtml(cur.html, h1)).toBe(getElementHtml(html, h1))
+    expect(cur.label).toBe('Edit: say Sign up')
+  })
+
+  it('returns null for an element that is not on the screen', async () => {
+    const { screenId } = await normalisedBase()
+    expect(await gen.editElement(screenId, 'el_missing1', 'x')).toBeNull()
+  })
+})

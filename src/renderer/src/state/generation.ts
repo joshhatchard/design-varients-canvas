@@ -79,11 +79,7 @@ export interface GenerationOptions {
   signal?: AbortSignal
 }
 
-/**
- * Engine options from GenerationOptions. Spread into engine calls; `images`
- * only reaches the AI once the engine accepts it (AI engine PR #22), and is
- * ignored before that.
- */
+/** Engine options from GenerationOptions (reference images, when there are any). */
 function engineExtras(opts: GenerationOptions): { images?: AIImageInput[] } {
   return opts.images?.length ? { images: opts.images } : {}
 }
@@ -588,6 +584,39 @@ export async function editScreen(
   })
 }
 
+/**
+ * Small direct edit of one element ("make it bigger", "say Sign up instead"):
+ * the engine returns id-addressed edits for that element only, so nothing
+ * else on the screen is regenerated. The result becomes a new current version.
+ */
+export async function editElement(
+  screenId: ScreenId,
+  elementId: ElementId,
+  request: string,
+  opts: GenerationOptions = {},
+): Promise<VariantId | null> {
+  const screen = findScreen(screenId)
+  const base = currentVariant(screen)
+  if (!screen || !base?.html || !getElementHtml(base.html, elementId)) return null
+  const r = await engine.editElement({
+    runner: runAI,
+    project: project(),
+    screenHtml: base.html,
+    elementId,
+    request,
+    signal: opts.signal,
+    ...engineExtras(opts),
+  })
+  if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
+  const short = request.trim().replace(/\s+/g, ' ')
+  return useProject.getState().commitVariant(screenId, {
+    label: short ? `Edit: ${short.length > 40 ? `${short.slice(0, 39)}…` : short}` : 'Edited',
+    html: normalizeScreenHtml(r.html, { previous: base.html }),
+    rationale: r.violations.length ? `Off-system: ${r.violations.join('; ')}` : undefined,
+    source: { kind: 'edit', prompt: request, parentVariantId: base.id },
+  })
+}
+
 /** Variants of the whole design system or one section. */
 export async function generateDesignSystemVariants(
   request: string,
@@ -679,6 +708,7 @@ export async function sendChat(text: string): Promise<void> {
       project: p,
       message: text,
       selection: selDesc,
+      allowElementEdit: !!sel,
     })
     const say = (content: string, producedGroupId?: VariantGroupId) =>
       useProject.getState().updateMessage(replyId, { content, status: 'done', producedGroupId })
@@ -699,6 +729,16 @@ export async function sendChat(text: string): Promise<void> {
         await editScreen(intent.screenId, intent.request)
         say('Done.')
         break
+      case 'element-edit': {
+        if (!sel) {
+          say('Select an element on the canvas first, then ask again.')
+          break
+        }
+        say('Editing that element.')
+        await editElement(sel.screenId, sel.elementId, intent.request)
+        say('Done.')
+        break
+      }
       case 'element-variants': {
         if (!sel) {
           say('Select an element on the canvas first, then ask again.')
