@@ -5,6 +5,7 @@ import { migrateProject, summarizeRaw } from '@shared/persistence/schema'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types/settings'
 import { createAnthropicProvider } from '@shared/ai/providers/anthropic'
 import { createMockProvider } from '@shared/ai/providers/mock'
+import { testProvider } from '@shared/ai/fallback'
 import { idb } from './idb'
 
 /**
@@ -88,6 +89,14 @@ export function createWebBridge(): DvBridge {
         } finally {
           runs.delete(req.runId)
         }
+      },
+      async test(id) {
+        const p = providers[id]
+        if (!p)
+          return { id, ok: false, errorKind: 'not-installed', message: unavailable(id).detail }
+        return testProvider(p, {
+          model: id === 'anthropic' ? settings.providers.anthropic.model : undefined,
+        })
       },
       async cancel(runId) {
         runs.get(runId)?.abort()

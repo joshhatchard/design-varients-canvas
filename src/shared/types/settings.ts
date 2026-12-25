@@ -15,6 +15,11 @@ export interface AppSettings {
   /** How many variants each generation produces (1..8). */
   variantCount: number
   provider: ProviderId
+  /**
+   * Engine to switch to when the main one fails before answering (not
+   * installed, signed out, usage limit, outage). Unset means no fallback.
+   */
+  fallbackProvider?: ProviderId
   providers: ProviderSettings
   /** Max parallel AI runs (each variant can be its own run). */
   maxConcurrency: number

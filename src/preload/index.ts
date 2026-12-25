@@ -23,6 +23,7 @@ const bridge: DvBridge = {
     detectOne: (id) => ipcRenderer.invoke(IPC.aiDetectOne, id),
     run: (req) => ipcRenderer.invoke(IPC.aiRun, req),
     cancel: (runId) => ipcRenderer.invoke(IPC.aiCancel, runId),
+    test: (id) => ipcRenderer.invoke(IPC.aiTest, id),
     onEvent: (listener) => {
       const h = (_e: Electron.IpcRendererEvent, ev: AIStreamEvent) => listener(ev)
       ipcRenderer.on(IPC.aiEvent, h)
