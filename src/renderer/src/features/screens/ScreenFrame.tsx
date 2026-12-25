@@ -6,6 +6,7 @@ import { useProject } from '../../state/project-store'
 import { buildSrcDoc } from './srcdoc'
 import { isFrameMessage, type AppToFrame, type ElementBox, type FrameToApp } from './protocol'
 import { ScreenOverlay } from './ScreenOverlay'
+import { replayContextMenu } from './frame-events'
 import { registerFrame } from './frame-registry'
 
 export interface ScreenFrameProps {
@@ -133,6 +134,7 @@ export function ScreenFrame({
         setFrameHover(m.hoverId)
       }
       if (m.type === 'hover') setFrameHover(m.elementId)
+      if (m.type === 'contextmenu' && ref.current) replayContextMenu(ref.current, m)
       latest.current.onMessage?.(m)
     }
     window.addEventListener('message', handler)
