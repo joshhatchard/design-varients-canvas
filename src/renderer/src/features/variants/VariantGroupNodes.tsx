@@ -234,11 +234,12 @@ function PageStrip({
             style={{ left: pos.x, top: pos.y, width: pos.width }}
             onPointerDown={(e) => e.stopPropagation()}
           >
-            {/* Letter chip + name get the whole width; the hover actions float over its end. */}
+            {/* Letter chip + name first; the hover actions take only the room they need
+                (icon-only More like this for a microflow's narrow cards). */}
             <div
               data-testid="variant-card-label"
-              className="absolute flex w-full items-center"
-              style={{ top: fs(-28), height: fs(20), fontSize: fs(12) }}
+              className="absolute flex w-full items-center justify-between"
+              style={{ top: fs(-28), height: fs(20), fontSize: fs(12), gap: fs(6) }}
             >
               <button
                 className="flex min-w-0 flex-1 items-center text-left"
@@ -252,10 +253,10 @@ function PageStrip({
                 {showLabels && (
                   <span
                     className={cn(
-                      'min-w-0 shrink truncate whitespace-nowrap',
+                      'min-w-0 truncate whitespace-nowrap',
                       flipped ? 'text-ink' : 'text-ink-2',
                     )}
-                    style={{ minWidth: fs(48) }}
+                    style={{ minWidth: Math.min(fs(64), pos.width / 3) }}
                   >
                     {v.label}
                   </span>
@@ -265,8 +266,8 @@ function PageStrip({
               </button>
               {v.status === 'ready' && (
                 <span
-                  className="pointer-events-none absolute right-0 flex items-center bg-canvas opacity-0 transition-opacity group-hover/card:pointer-events-auto group-hover/card:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
-                  style={{ gap: fs(4), paddingLeft: fs(6) }}
+                  className="flex shrink-0 items-center opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100"
+                  style={{ gap: fs(4) }}
                 >
                   <CanvasButton
                     fs={fs}
@@ -274,7 +275,8 @@ function PageStrip({
                     title="More like this"
                     onClick={() => void moreLikeThis(screen.id, v.id)}
                   >
-                    <Sparkles style={{ width: fs(11), height: fs(11) }} /> More like this
+                    <Sparkles style={{ width: fs(11), height: fs(11) }} />
+                    {!flow && ' More like this'}
                   </CanvasButton>
                   <CanvasButton
                     fs={fs}
