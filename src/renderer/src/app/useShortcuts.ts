@@ -6,7 +6,7 @@ import { handleShortcutKey } from '../features/canvas/shortcut-actions'
  * features/canvas/shortcut-actions.ts):
  * V / H tools · ⇧1 fit · ⇧2 selection · ⇧0 / ⌘0 100% · ⌘+ / ⌘- zoom ·
  * ⌘A select all screens · ⌘D duplicate · Delete/Backspace remove screens ·
- * arrows nudge (⇧ = 10) · ⇧R rulers · Esc clear · ⌘\ layers panel · ⌘K chat · ⌘, settings ·
+ * arrows nudge (⇧ = 10) · ⇧R rulers · Esc clear · ⌘\ sidebar · ⌘K chat · ⌘, settings ·
  * ⌘Z undo · ⇧⌘Z / ⌘Y redo. Keys pressed inside a screen frame are forwarded
  * by the frame and handled the same way (see ScreenNode).
  */

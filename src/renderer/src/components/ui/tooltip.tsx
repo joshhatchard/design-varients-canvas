@@ -1,12 +1,47 @@
-import type { ReactNode } from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import * as TooltipPrimitive from '@radix-ui/react-tooltip'
+import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '../../lib/utils'
 import { formatShortcut } from './shortcut-format'
 
+/* shadcn/ui tooltip primitives (Radix). Each Tooltip brings its own provider. */
+
+export function TooltipProvider({
+  delayDuration = 400,
+  ...props
+}: ComponentProps<typeof TooltipPrimitive.Provider>) {
+  return <TooltipPrimitive.Provider delayDuration={delayDuration} {...props} />
+}
+
+export const TooltipRoot = TooltipPrimitive.Root
+export const TooltipTrigger = TooltipPrimitive.Trigger
+
+export function TooltipContent({
+  className,
+  sideOffset = 6,
+  children,
+  ...props
+}: ComponentProps<typeof TooltipPrimitive.Content>) {
+  return (
+    <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Content
+        data-slot="tooltip-content"
+        sideOffset={sideOffset}
+        className={cn(
+          'z-[60] flex w-fit items-center gap-2 rounded-md bg-foreground px-2.5 py-1.5 text-ui-md whitespace-nowrap text-background animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </TooltipPrimitive.Content>
+    </TooltipPrimitive.Portal>
+  )
+}
+
 /**
- * Lightweight tooltip: shows after a short hover or on keyboard focus.
- * Wraps its child in an inline-flex span; no portal, so keep it off clipped edges
- * or pick `side`.
+ * Tooltip: shows after a short hover or on keyboard focus. Wraps its child in
+ * an inline-flex span (so disabled buttons still get one); the bubble is
+ * portalled, so clipped panels don't cut it off.
  */
 export function Tooltip({
   content,
@@ -21,55 +56,17 @@ export function Tooltip({
   delay?: number
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const id = useId()
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  const show = (now = false) => {
-    clearTimeout(timer.current)
-    if (now) setOpen(true)
-    else timer.current = setTimeout(() => setOpen(true), delay)
-  }
-  const hide = () => {
-    clearTimeout(timer.current)
-    setOpen(false)
-  }
-
   return (
-    <span
-      className="relative inline-flex"
-      onPointerEnter={() => show()}
-      onPointerLeave={hide}
-      onPointerDown={hide}
-      onFocus={(e) => isFocusVisible(e.target) && show(true)}
-      onBlur={hide}
-    >
-      {children}
-      {open && (
-        <span
-          role="tooltip"
-          id={id}
-          className={cn(
-            'pointer-events-none absolute z-[60] flex items-center gap-2 rounded-[6px] bg-neutral-900 px-2 py-1 text-ui-md whitespace-nowrap text-white shadow-lg',
-            side === 'bottom' && 'top-full left-1/2 mt-1.5 -translate-x-1/2',
-            side === 'top' && 'bottom-full left-1/2 mb-1.5 -translate-x-1/2',
-            side === 'left' && 'top-1/2 right-full mr-1.5 -translate-y-1/2',
-            side === 'right' && 'top-1/2 left-full ml-1.5 -translate-y-1/2',
-          )}
-        >
+    <TooltipProvider delayDuration={delay}>
+      <TooltipPrimitive.Root>
+        <TooltipPrimitive.Trigger asChild>
+          <span className="relative inline-flex">{children}</span>
+        </TooltipPrimitive.Trigger>
+        <TooltipContent side={side}>
           {content}
-          {shortcut && <span className="text-white/60">{formatShortcut(shortcut)}</span>}
-        </span>
-      )}
-    </span>
+          {shortcut && <span className="text-background/60">{formatShortcut(shortcut)}</span>}
+        </TooltipContent>
+      </TooltipPrimitive.Root>
+    </TooltipProvider>
   )
-}
-
-function isFocusVisible(el: Element): boolean {
-  try {
-    return el.matches(':focus-visible')
-  } catch {
-    return true
-  }
 }

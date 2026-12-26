@@ -26,7 +26,7 @@ Desktop app (Electron, macOS + Windows) with a web build from the same renderer.
   - `platform/` `getBridge()`: Electron bridge or `web-bridge.ts` (IndexedDB, API key + mock AI).
   - `state/` zustand: `project-store` (document + all mutations), `ui-store` (selection, panels, route), `settings-store`, `ai-runner` (AIRunner over the bridge, concurrency), `generation.ts` (orchestration: UI intents → engine → store).
   - `features/<module>/` one folder per workstream (see below). Features talk via stores + `lib/event-bus.ts`.
-  - `app/` shell: App, Workspace, TopBar, LayersPanel, RightPanel, autosave, shortcuts.
+  - `app/` shell: App, AppShell + Sidebar (one left sidebar on every screen), WindowBar, Workspace, LayersPanel (open project's pages/layers in the sidebar), RightPanel (agent chat only), autosave, shortcuts.
 - Screens render in sandboxed iframes (`features/screens`): srcdoc with inlined `@tailwindcss/browser`, the token theme, and a bridge script speaking `features/screens/protocol.ts` over postMessage.
 
 ## Workstreams and file ownership

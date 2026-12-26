@@ -1,7 +1,10 @@
 import { Minus, Plus } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
-/** − value + number stepper (Figma "Stepper"). */
+const stepButton =
+  'flex w-9 items-center justify-center text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50'
+
+/** − value + number stepper (36px, shadcn field look). */
 export function Stepper({
   value,
   min,
@@ -25,7 +28,7 @@ export function Stepper({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex h-8 items-stretch overflow-hidden rounded-[6px] border border-line-strong',
+        'inline-flex h-control items-stretch overflow-hidden rounded-md border border-input dark:bg-input/30',
         className,
       )}
     >
@@ -34,13 +37,13 @@ export function Stepper({
         aria-label={`Decrease ${ariaLabel}`}
         disabled={value <= min}
         onClick={() => set(value - step)}
-        className="flex w-8 items-center justify-center text-ink-2 hover:bg-panel-hover hover:text-ink disabled:opacity-40"
+        className={stepButton}
       >
-        <Minus className="h-3.5 w-3.5" />
+        <Minus className="size-4" />
       </button>
       <output
         aria-live="polite"
-        className="flex min-w-9 items-center justify-center border-x border-line-strong text-ui-md text-ink tabular-nums"
+        className="flex min-w-10 items-center justify-center border-x border-input text-ui-md text-foreground tabular-nums"
       >
         {value}
       </output>
@@ -49,9 +52,9 @@ export function Stepper({
         aria-label={`Increase ${ariaLabel}`}
         disabled={value >= max}
         onClick={() => set(value + step)}
-        className="flex w-8 items-center justify-center text-ink-2 hover:bg-panel-hover hover:text-ink disabled:opacity-40"
+        className={stepButton}
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="size-4" />
       </button>
     </div>
   )

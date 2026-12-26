@@ -21,8 +21,8 @@ export function SettingsRow({
   return (
     <div
       className={cn(
-        'flex gap-6 border-b border-line px-4 py-3 last:border-b-0',
-        stacked ? 'flex-col gap-2.5' : 'items-center justify-between',
+        'flex gap-8 border-b border-line px-5 py-4 last:border-b-0',
+        stacked ? 'flex-col gap-3' : 'items-center justify-between',
         className,
       )}
     >
@@ -58,18 +58,18 @@ export function SettingsSection({
   plain?: boolean
 }) {
   return (
-    <section className="mb-7">
-      <div className="mb-2 flex min-h-6 items-end justify-between gap-4">
+    <section className="mb-10">
+      <div className="mb-3 flex min-h-6 items-end justify-between gap-4">
         <div>
           <h3 className="dv-eyebrow text-ui-lg font-medium text-ink-2">{title}</h3>
-          {description && <p className="mt-0.5 text-ui-md text-ink-3">{description}</p>}
+          {description && <p className="mt-1 text-ui-md text-ink-3">{description}</p>}
         </div>
         {actions}
       </div>
       {plain ? (
         children
       ) : (
-        <div className="overflow-hidden rounded-xl border border-line bg-panel">{children}</div>
+        <div className="overflow-hidden rounded-lg border border-line bg-panel">{children}</div>
       )}
     </section>
   )
