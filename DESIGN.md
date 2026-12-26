@@ -342,6 +342,19 @@ Type (Techy): 13px body with 20px line height (`text-ui-md`), 12px/18px meta
 (`text-ui`), 14px/22px emphasis (`text-ui-lg`), 16px dialog titles. Section
 labels with `dv-eyebrow` turn into small mono caps in Techy.
 
+## Sticky notes and comments
+
+Notes live on the canvas itself, not inside a screen (`Project.notes`, `CanvasNote` in shared/types/project.ts).
+
+- **Add:** the bottom bar has Sticky note (S) and Comment (C). Pick one and click the canvas; the tool goes back to Move and the new note is ready to type in.
+- **Sticky notes** are paper-coloured cards (yellow, pink, blue, green) that scale with the canvas. Drag to move, double-click to edit, hover for colours and delete.
+- **Comments** are pins that stay the same size on screen at any zoom. Click a pin for its bubble, where you can resolve, reopen or delete it. Resolved pins fade.
+- A note left empty is removed when you click away. Moves and typing are one undo step per note.
+
+## Canvas colour
+
+In Techy the canvas sits a step lighter than the app chrome (dark `#19191b` against `#0a0a0a` panels; light `#f2f2f3` against white), so frames, panels and the canvas read as separate layers. It is the `--color-canvas` token in the Techy block of styles.css.
+
 ## Variants panel
 
 Picking between variants happens in a floating panel beside what they're for (the screen, or the selected section), joined to it by a curved line. This replaces the old pick bar above the tool pill, and it's the design Josh chose in his "Like this one" microflow.

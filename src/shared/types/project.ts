@@ -1,6 +1,6 @@
 import type { ChatMessage } from './chat'
 import type { DesignSystem } from './design-system'
-import type { IsoDate, ProjectId } from './ids'
+import type { IsoDate, NoteId, ProjectId } from './ids'
 import type { Screen } from './screen'
 
 export interface CanvasViewport {
@@ -8,6 +8,27 @@ export interface CanvasViewport {
   x: number
   y: number
   zoom: number
+}
+
+export const NOTE_COLORS = ['yellow', 'pink', 'blue', 'green'] as const
+export type NoteColor = (typeof NOTE_COLORS)[number]
+
+/**
+ * Something written on the canvas itself, not part of any screen: a sticky
+ * note (a coloured card that scales with the canvas) or a comment (a pin that
+ * stays the same size, with its text in a bubble). Positions are canvas space.
+ */
+export interface CanvasNote {
+  id: NoteId
+  kind: 'sticky' | 'comment'
+  x: number
+  y: number
+  text: string
+  /** Sticky notes only. */
+  color?: NoteColor
+  /** Comments only: resolved comments show as a small faded pin. */
+  resolved?: boolean
+  createdAt: IsoDate
 }
 
 export const PROJECT_SCHEMA_VERSION = 1
@@ -21,6 +42,8 @@ export interface Project {
   onboarded: boolean
   designSystem: DesignSystem
   screens: Screen[]
+  /** Sticky notes and comments on the canvas (absent in older files). */
+  notes?: CanvasNote[]
   chat: ChatMessage[]
   viewport: CanvasViewport
   /** Small PNG data URL for the project home grid. */
