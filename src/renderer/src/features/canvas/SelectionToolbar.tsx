@@ -48,6 +48,15 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
   const menuOpen = useCanvas((s) => s.insertMenuOpen)
   const setMenu = useCanvas((s) => s.setInsertMenu)
 
+  // A new selection (e.g. a click inside a frame, which the menu can't see) closes the menu.
+  const selKey = sel ? `${sel.screenId}/${sel.elementId}` : selectedIds.join(',')
+  const prevKey = useRef(selKey)
+  useEffect(() => {
+    if (prevKey.current === selKey) return
+    prevKey.current = selKey
+    setMenu(false)
+  }, [selKey, setMenu])
+
   let anchor: { left: number; top: number; align: 'right' | 'center' } | null = null
   if (sel) {
     if (box && box.screenId === sel.screenId && box.elementId === sel.elementId)
@@ -58,7 +67,7 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
     if (s) anchor = place(viewport, s.frame, 'center', 30)
   }
 
-  if (editing) return null
+  if (editing && editing.screenId === (sel?.screenId ?? selectedIds[0])) return null
   if (!anchor) return menuOpen ? <InsertMenu style={{ left: '50%', top: '30%' }} /> : null
   return (
     <div

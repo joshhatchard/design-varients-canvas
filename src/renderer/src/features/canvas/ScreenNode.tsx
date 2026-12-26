@@ -80,10 +80,9 @@ export function ScreenNode({
 
   const onFrameMessage = (m: FrameToApp) => {
     if (m.type === 'select' && variant) {
-      // The page root is the frame's background: select the screen, like Figma.
-      if (m.elementId && roots.includes(m.elementId) && !m.shift) selectScreens([screen.id])
-      else if (m.elementId)
-        selectElement({ screenId: screen.id, variantId: variant.id, elementId: m.elementId })
+      // The page root is the frame's background: it selects the screen, like Figma.
+      const id = m.elementId && !roots.includes(m.elementId) ? m.elementId : null
+      if (id) selectElement({ screenId: screen.id, variantId: variant.id, elementId: id })
       else if (m.shift) selectScreens(toggleId(useUI.getState().selectedScreenIds, screen.id))
       else selectScreens([screen.id])
     }
