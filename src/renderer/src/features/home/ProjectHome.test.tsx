@@ -77,7 +77,7 @@ beforeEach(() => {
   setBridge(f.bridge)
   useHomeDetails.setState({ details: {} })
   useProject.setState({ project: null })
-  useUI.setState({ route: { name: 'home' }, interviewOpen: false })
+  useUI.setState({ route: { name: 'home' }, interviewOpen: false, homeSection: 'recents' })
 })
 afterEach(() => {
   cleanup()
@@ -94,7 +94,7 @@ const cardNames = () =>
 describe('ProjectHome', () => {
   it('lists recent projects newest first; search jumps to All projects', async () => {
     render(<ProjectHome />)
-    await screen.findByText('Agency site')
+    await screen.findAllByText('Agency site')
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
       /^Good (morning|afternoon|evening)$/,
     )
@@ -111,7 +111,7 @@ describe('ProjectHome', () => {
     const seen: string[] = []
     const off = on('chat/focus-input', (e) => seen.push(e.prefill ?? ''))
     render(<ProjectHome />)
-    await screen.findByText('Agency site')
+    await screen.findAllByText('Agency site')
     const box = screen.getByLabelText('Describe what to design')
     fireEvent.change(box, { target: { value: 'a pricing page for a yoga studio' } })
     fireEvent.keyDown(box, { key: 'Enter' })
@@ -149,36 +149,40 @@ describe('ProjectHome', () => {
 
   it('renames, duplicates and deletes from the card menu', async () => {
     render(<ProjectHome />)
-    await screen.findByText('Banking app')
+    await screen.findAllByText('Banking app')
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Banking app' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
     const input = screen.getByLabelText('Project name')
     fireEvent.change(input, { target: { value: 'Wallet app' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(await screen.findByText('Wallet app')).toBeInTheDocument()
+    expect((await screen.findAllByText('Wallet app')).length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Wallet app' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }))
-    expect(await screen.findByText('Wallet app copy')).toBeInTheDocument()
+    expect((await screen.findAllByText('Wallet app copy')).length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Agency site' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Move to trash' }),
     )
-    await waitFor(() => expect(screen.queryByText('Agency site')).toBeNull())
+    await waitFor(() =>
+      expect(within(screen.getByRole('main')).queryAllByText('Agency site')).toHaveLength(0),
+    )
     expect([...store.values()].map((p) => p.name).sort()).toEqual(['Wallet app', 'Wallet app copy'])
   })
 
   it('restores from the trash and deletes for good', async () => {
     render(<ProjectHome />)
-    await screen.findByText('Banking app')
+    await screen.findAllByText('Banking app')
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Banking app' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Move to trash' }),
     )
-    await waitFor(() => expect(screen.queryByText('Banking app')).toBeNull())
+    await waitFor(() =>
+      expect(within(screen.getByRole('main')).queryAllByText('Banking app')).toHaveLength(0),
+    )
 
     fireEvent.click(screen.getByRole('button', { name: /^Trash/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Restore Banking app' }))
@@ -201,7 +205,7 @@ describe('ProjectHome', () => {
 
   it('shows design systems and starts a project from one', async () => {
     render(<ProjectHome />)
-    await screen.findByText('Agency site')
+    await screen.findAllByText('Agency site')
     fireEvent.click(screen.getByRole('button', { name: /^Design systems/ }))
     // Both projects use the default tokens, so they share one system card.
     const cards = await screen.findAllByTestId('design-system-card')
@@ -225,7 +229,7 @@ describe('ProjectHome', () => {
 
   it('⌘N starts a project and ⌘K focuses search', async () => {
     render(<ProjectHome />)
-    await screen.findByText('Agency site')
+    await screen.findAllByText('Agency site')
     fireEvent.keyDown(window, { key: 'k', metaKey: true })
     expect(screen.getByLabelText('Search projects')).toHaveFocus()
     fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
