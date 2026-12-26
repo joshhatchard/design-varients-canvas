@@ -13,6 +13,7 @@ import { useAutosave } from './useAutosave'
 import { useShortcuts } from './useShortcuts'
 import { Toaster } from './Toaster'
 import { CommandPalette } from './CommandPalette'
+import { useUIStyle } from './ui-style'
 
 export function App() {
   const route = useUI((s) => s.route)
@@ -22,11 +23,14 @@ export function App() {
   const reduceMotion = useSettings((s) => s.settings.ui?.reduceMotion ?? false)
   const accent = useSettings((s) => s.settings.ui?.accent ?? 'blue')
   const density = useSettings((s) => s.settings.ui?.density ?? 'compact')
+  const style = useUIStyle()
 
   useEffect(() => void load(), [load])
   useEffect(() => {
+    // ?theme=light|dark previews a theme without changing settings (design review).
+    const t = new URLSearchParams(location.search).get('theme') ?? theme
     const dark =
-      theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+      t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
     document.documentElement.classList.toggle('dark', dark)
   }, [theme])
   useEffect(() => {
@@ -35,7 +39,8 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.accent = accent
     document.documentElement.dataset.density = density
-  }, [accent, density])
+    document.documentElement.dataset.ds = style
+  }, [accent, density, style])
   useAutosave()
   useShortcuts()
   useEffect(() => {

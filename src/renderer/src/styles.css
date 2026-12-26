@@ -31,8 +31,19 @@
   --color-ok: #14ae5c;
   --color-warn: #ffc700;
   --color-danger: #f24822;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Primary buttons. Classic and Linear use the accent; Techy and Balanced go monochrome. */
+  --color-primary: var(--color-brand);
+  --color-primary-hover: var(--color-brand-hover);
+  --color-primary-ink: var(--color-brand-ink);
+  /* Bundled (offline) fonts: @fontsource-variable/inter, geist, geist-mono. */
+  --font-sans:
+    'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  /* Motion: fast and subtle. */
+  --duration-instant: 80ms;
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 240ms;
   --text-ui: 11px;
   --text-ui--line-height: 16px;
   --text-ui-md: 12px;
@@ -86,6 +97,7 @@ body,
   font-size: var(--text-ui);
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'cv11', 'ss01';
+  letter-spacing: var(--tracking-ui, 0);
   user-select: none;
 }
 
@@ -180,4 +192,204 @@ html[data-density='comfortable'] {
   --text-ui: 12px;
   --text-ui-md: 13px;
   --text-ui-lg: 14px;
+}
+
+/*
+ * Style candidates (Settings > Appearance > Style, or ?ds=… to preview).
+ * DESIGN.md explains each. Same token names as above, so every screen follows.
+ */
+
+/* A · Linear: cool near-black neutrals, one indigo accent, 13px type, soft depth. */
+html.dark[data-ds='linear'] {
+  --color-canvas: #0a0a0b;
+  --color-canvas-dot: #1d1e21;
+  --color-app: #08090a;
+  --color-panel: #0f1011;
+  --color-panel-2: #16171a;
+  --color-panel-hover: #1c1d21;
+  --color-overlay: #141517;
+  --color-line: #1f2023;
+  --color-line-strong: #2c2e33;
+  --color-ink: #f7f8f8;
+  --color-ink-2: #8a8f98;
+  --color-ink-3: #62666d;
+  --color-brand: #5e6ad2;
+  --color-brand-hover: #7179de;
+  --color-brand-subtle: rgb(94 106 210 / 0.18);
+  --color-select: #5e6ad2;
+  --shadow-panel: 0 0 0 1px var(--color-line), 0 8px 24px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 16px 40px rgb(0 0 0 / 0.5);
+}
+html:not(.dark)[data-ds='linear'] {
+  --color-canvas: #f4f5f8;
+  --color-canvas-dot: #dcdee4;
+  --color-app: #fbfbfc;
+  --color-panel: #ffffff;
+  --color-panel-2: #f4f5f8;
+  --color-panel-hover: #eceef2;
+  --color-overlay: #ffffff;
+  --color-line: #e6e7eb;
+  --color-line-strong: #d4d6dc;
+  --color-ink: #1b1c20;
+  --color-ink-2: #6b6f76;
+  --color-ink-3: #9ca0a8;
+  --color-brand: #5e6ad2;
+  --color-brand-hover: #4f5bc4;
+  --color-brand-subtle: rgb(94 106 210 / 0.12);
+  --color-select: #5e6ad2;
+  --shadow-panel: 0 0 0 1px var(--color-line), 0 4px 16px rgb(16 18 27 / 0.06);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 12px 32px rgb(16 18 27 / 0.12);
+}
+html[data-ds='linear'] {
+  --text-ui: 12px;
+  --text-ui--line-height: 16px;
+  --text-ui-md: 13px;
+  --text-ui-md--line-height: 18px;
+  --text-ui-lg: 14px;
+  --text-ui-lg--line-height: 20px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --tracking-ui: -0.005em;
+}
+
+/* B · Techy: Linear's rigour, Vercel/MagicPath feel. Pure greys, hairlines
+   instead of shadows, monochrome primary, Geist + Geist Mono, sharper corners. */
+html.dark[data-ds='techy'] {
+  --color-canvas: #0a0a0a;
+  --color-canvas-dot: #2a2a2a;
+  --color-app: #000000;
+  --color-panel: #0a0a0a;
+  --color-panel-2: #141414;
+  --color-panel-hover: #1c1c1c;
+  --color-overlay: #0f0f0f;
+  --color-line: #222222;
+  --color-line-strong: #333333;
+  --color-ink: #ededed;
+  --color-ink-2: #a1a1a1;
+  --color-ink-3: #6f6f6f;
+  --color-brand: #3291ff;
+  --color-brand-hover: #52a8ff;
+  --color-brand-subtle: rgb(50 145 255 / 0.16);
+  --color-select: #3291ff;
+  --color-primary: #ededed;
+  --color-primary-hover: #ffffff;
+  --color-primary-ink: #0a0a0a;
+  --shadow-panel: 0 0 0 1px var(--color-line);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 8px 24px rgb(0 0 0 / 0.5);
+  --shadow-frame: 0 0 0 1px var(--color-line);
+}
+html:not(.dark)[data-ds='techy'] {
+  --color-canvas: #fafafa;
+  --color-canvas-dot: #d9d9d9;
+  --color-app: #ffffff;
+  --color-panel: #ffffff;
+  --color-panel-2: #f5f5f5;
+  --color-panel-hover: #ebebeb;
+  --color-overlay: #ffffff;
+  --color-line: #eaeaea;
+  --color-line-strong: #d4d4d4;
+  --color-ink: #171717;
+  --color-ink-2: #666666;
+  --color-ink-3: #8f8f8f;
+  --color-brand: #0070f3;
+  --color-brand-hover: #0060d1;
+  --color-brand-subtle: rgb(0 112 243 / 0.1);
+  --color-select: #0070f3;
+  --color-primary: #171717;
+  --color-primary-hover: #383838;
+  --color-primary-ink: #ffffff;
+  --shadow-panel: 0 0 0 1px var(--color-line), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 8px 24px rgb(0 0 0 / 0.08);
+  --shadow-frame: 0 0 0 1px var(--color-line);
+}
+html[data-ds='techy'] {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --text-ui: 12px;
+  --text-ui--line-height: 16px;
+  --text-ui-md: 13px;
+  --text-ui-md--line-height: 18px;
+  --text-ui-lg: 14px;
+  --text-ui-lg--line-height: 20px;
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --tracking-ui: -0.01em;
+}
+/* Techy: section labels and figures in mono, like a spec sheet. */
+html[data-ds='techy'] .dv-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+html[data-ds='techy'] :is(kbd, [data-testid='save-indicator'], [data-testid='selection-size']) {
+  font-family: var(--font-mono);
+}
+
+/* C · Balanced: Linear neutrals and type, monochrome primary, softer
+   MagicPath-like corners and floating depth, indigo for selection. */
+html.dark[data-ds='balanced'] {
+  --color-canvas: #0c0c0e;
+  --color-canvas-dot: #232328;
+  --color-app: #09090b;
+  --color-panel: #131316;
+  --color-panel-2: #1a1a1e;
+  --color-panel-hover: #222227;
+  --color-overlay: #17171a;
+  --color-line: #26262b;
+  --color-line-strong: #34343a;
+  --color-ink: #f4f4f5;
+  --color-ink-2: #a1a1aa;
+  --color-ink-3: #71717a;
+  --color-brand: #6e79f2;
+  --color-brand-hover: #858ff5;
+  --color-brand-subtle: rgb(110 121 242 / 0.18);
+  --color-select: #6e79f2;
+  --color-primary: #f4f4f5;
+  --color-primary-hover: #ffffff;
+  --color-primary-ink: #09090b;
+  --shadow-panel: 0 0 0 1px var(--color-line), 0 12px 32px rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 20px 48px rgb(0 0 0 / 0.55);
+}
+html:not(.dark)[data-ds='balanced'] {
+  --color-canvas: #f2f2f4;
+  --color-canvas-dot: #d8d8de;
+  --color-app: #f7f7f8;
+  --color-panel: #ffffff;
+  --color-panel-2: #f4f4f5;
+  --color-panel-hover: #ececef;
+  --color-overlay: #ffffff;
+  --color-line: #e7e7ea;
+  --color-line-strong: #d6d6db;
+  --color-ink: #18181b;
+  --color-ink-2: #63636b;
+  --color-ink-3: #9a9aa2;
+  --color-brand: #5b66e8;
+  --color-brand-hover: #4a55dc;
+  --color-brand-subtle: rgb(91 102 232 / 0.1);
+  --color-select: #5b66e8;
+  --color-primary: #18181b;
+  --color-primary-hover: #3f3f46;
+  --color-primary-ink: #ffffff;
+  --shadow-panel: 0 0 0 1px var(--color-line), 0 8px 24px rgb(24 24 27 / 0.06);
+  --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 16px 40px rgb(24 24 27 / 0.12);
+}
+html[data-ds='balanced'] {
+  --text-ui: 12px;
+  --text-ui--line-height: 16px;
+  --text-ui-md: 13px;
+  --text-ui-md--line-height: 18px;
+  --text-ui-lg: 14px;
+  --text-ui-lg--line-height: 20px;
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --tracking-ui: -0.005em;
 }

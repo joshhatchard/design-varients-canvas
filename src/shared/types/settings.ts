@@ -5,6 +5,9 @@ export type ThemePreference = 'dark' | 'light' | 'system'
 export type AccentColor = 'blue' | 'violet' | 'green' | 'orange' | 'yellow' | 'pink'
 export type InterviewDepth = 'off' | 'quick' | 'standard' | 'deep'
 
+/** Candidate visual styles for the app chrome while one is chosen (DESIGN.md). */
+export type UIStyle = 'classic' | 'linear' | 'techy' | 'balanced'
+
 export interface ProviderSettings {
   'claude-code': { binaryPath?: string; model?: string; extraArgs?: string[] }
   codex: { binaryPath?: string; model?: string; extraArgs?: string[] }
@@ -66,6 +69,8 @@ export interface AppSettings {
     accent?: AccentColor
     /** Row heights in panels and menus. */
     density?: 'compact' | 'comfortable'
+    /** The app's visual style (DESIGN.md). Classic is the original Figma-like look. */
+    style?: UIStyle
   }
   /** Stop a generation that runs longer than this, in seconds (0 = never). */
   generationTimeoutSec?: number

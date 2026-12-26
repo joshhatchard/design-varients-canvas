@@ -40,3 +40,51 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  # Design review: screenshots of every main screen (tests/e2e/screens.spec.ts).
+  screens:
+    runs-on: ubuntu-latest
+    needs: check
+    continue-on-error: true
+    permissions:
+      contents: write
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true'
+      SCREENS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/e2e/screens.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: test-results/screens
+          retention-days: 14
+      # Also keep them on a side branch (screens/<pr or main>/), readable over git.
+      - name: Publish to the ci-screens branch
+        if: always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          SLOT: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+        run: |
+          [ -d test-results/screens ] || exit 0
+          cp -r test-results/screens /tmp/screens
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            if git fetch -q origin ci-screens; then git checkout -q -B ci-screens FETCH_HEAD
+            else git checkout -q --orphan ci-screens && git rm -rqf . ; fi
+            git clean -qfdx
+            rm -rf "screens/$SLOT" && mkdir -p screens && cp -r /tmp/screens "screens/$SLOT"
+            echo "${{ github.sha }}" > "screens/$SLOT/SOURCE"
+            git add screens && git commit -qm "Screens for $SLOT at ${{ github.sha }}" || exit 0
+            git push -q origin ci-screens && exit 0
+            sleep 5
+          done
+          exit 1

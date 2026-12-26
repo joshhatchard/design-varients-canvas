@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Canvas } from '../features/canvas/Canvas'
 import { VariantsLayer } from '../features/variants/VariantsLayer'
 import { cn } from '../lib/utils'
+import { useUIStyle } from './ui-style'
 import { useSettings } from '../state/settings-store'
 import { useUI } from '../state/ui-store'
 import { LayersPanel } from './LayersPanel'
@@ -28,7 +29,9 @@ export function Workspace() {
   const leftWidth = useUI((s) => s.leftPanelWidth)
   const rightWidth = useUI((s) => s.rightPanelWidth)
   const setPanelWidth = useUI((s) => s.setPanelWidth)
-  const docked = useSettings((s) => s.settings.ui?.dockPanels ?? false)
+  // The Linear style docks panels to the window edges, like Linear's sidebar.
+  const style = useUIStyle()
+  const docked = useSettings((s) => s.settings.ui?.dockPanels ?? false) || style === 'linear'
 
   const left = leftOpen ? (
     <Panel

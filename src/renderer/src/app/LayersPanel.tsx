@@ -99,7 +99,7 @@ function SectionHeader({
 }) {
   return (
     <div className="flex h-8 shrink-0 items-center justify-between px-4 pt-1">
-      <span className="text-ui font-medium text-ink-2">{title}</span>
+      <span className="dv-eyebrow text-ui font-medium text-ink-2">{title}</span>
       {action && (
         <button
           className="flex h-6 w-6 items-center justify-center rounded-sm text-ink-3 hover:bg-panel-hover hover:text-ink"

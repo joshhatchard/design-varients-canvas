@@ -22,7 +22,7 @@ export function Chip({ className, tone = 'neutral', selected, ...props }: ChipPr
       type="button"
       aria-pressed={selected}
       className={cn(
-        'inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-ui-md transition-colors focus-visible:outline-2 focus-visible:outline-brand [&_svg]:h-3 [&_svg]:w-3',
+        'inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-ui-md transition-colors focus-visible:outline-2 focus-visible:outline-brand [&_svg]:h-3 [&_svg]:w-3',
         tone === 'ai'
           ? 'bg-violet-500/12 text-violet-700 hover:bg-violet-500/20 dark:text-violet-300'
           : selected
