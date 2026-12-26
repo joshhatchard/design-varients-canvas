@@ -354,3 +354,12 @@ Notes live on the canvas itself, not inside a screen (`Project.notes`, `CanvasNo
 ## Canvas colour
 
 In Techy the canvas sits a step lighter than the app chrome (dark `#19191b` against `#0a0a0a` panels; light `#f2f2f3` against white), so frames, panels and the canvas read as separate layers. It is the `--color-canvas` token in the Techy block of styles.css.
+
+## Variants panel
+
+Picking between variants happens in a floating panel beside what they're for (the screen, or the selected section), joined to it by a curved line. This replaces the old pick bar above the tool pill, and it's the design Josh chose in his "Like this one" microflow.
+
+- Header: grip to drag the panel, "{section} variants", "2 of 3", and Regenerate all, Compare, Mix and Dismiss as icons.
+- Body: options top to bottom, each a thumbnail and its name. Click one to try it on the screen; click again for the original. More like this sits on the chosen row.
+- Footer: Cancel (back to the original) and Confirm variant, which is disabled until an option is chosen.
+- Microflow ways keep their own live cards and don't use the panel.

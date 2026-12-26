@@ -338,7 +338,7 @@ describe('Figma layout', () => {
     expect(rtl.getByTestId('variant-tray').textContent).toContain('1 of 3')
     fireEvent.click(rtl.getByRole('button', { name: /More like A/ }))
     expect(spy).toHaveBeenCalledWith(screenId, variantIds[0])
-    fireEvent.click(rtl.getByRole('button', { name: /Keep A/ }))
+    fireEvent.click(rtl.getByRole('button', { name: 'Confirm variant' }))
     expect(scr(screenId).currentVariantId).toBe(variantIds[0])
   })
 
