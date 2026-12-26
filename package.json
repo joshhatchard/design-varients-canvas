@@ -10,7 +10,7 @@
     "postinstall": "node scripts/ensure-electron.mjs",
     "setup:electron": "node scripts/ensure-electron.mjs",
     "predev": "node scripts/ensure-electron.mjs",
-    "dev": "electron-vite dev",
+    "dev": "node scripts/dev.mjs",
     "dev:web": "vite --config vite.web.config.ts",
     "build": "electron-vite build",
     "build:web": "vite build --config vite.web.config.ts",
