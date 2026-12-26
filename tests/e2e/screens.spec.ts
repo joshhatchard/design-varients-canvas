@@ -15,10 +15,13 @@ const styles = (process.env.SCREENS_DS ?? 'classic,linear,techy,balanced').split
 for (const ds of styles)
   for (const scheme of ['dark', 'light'] as const) {
     test(`screens (${ds}, ${scheme})`, async ({ page }) => {
+      test.setTimeout(300_000)
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
       const shot = async (name: string, prepare?: () => Promise<unknown>) => {
         try {
+          // Keyboard shortcuts go nowhere while a screen's iframe holds focus.
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
           if (prepare) await prepare()
           await page.waitForTimeout(400)
           await page.screenshot({
@@ -52,7 +55,9 @@ for (const ds of styles)
         await page.mouse.up()
         await page.getByTestId('blank-frame-ask').waitFor({ timeout: t })
       })
-      await page.getByTestId('chat-input').fill('Add a landing page for a design tool')
+      await page
+        .getByTestId('chat-input')
+        .fill('Add a landing page for a design tool', { timeout: t })
       await page.getByTestId('chat-input').press('Enter')
       await shot('04-page-interview', () =>
         page.getByTestId('page-interview').waitFor({ timeout: t }),
@@ -84,7 +89,9 @@ for (const ds of styles)
       // The design system editor opens from the command palette (no right-panel tab any more).
       await shot('09-design-system', async () => {
         await openPalette(page)
-        await page.getByPlaceholder('Search actions and screens').fill('Open design system')
+        await page
+          .getByPlaceholder('Search actions and screens')
+          .fill('Open design system', { timeout: t })
         await page.keyboard.press('Enter')
         await page.getByRole('dialog', { name: 'Design system' }).waitFor({ timeout: t })
       })
@@ -123,7 +130,7 @@ for (const ds of styles)
       )
       await shot('17-ds-picker', async () => {
         await page.getByTestId('new-design-system').click({ timeout: t })
-        await page.getByLabel('Describe the feel').fill('calm fintech')
+        await page.getByLabel('Describe the feel').fill('calm fintech', { timeout: t })
         await page.getByTestId('generate-systems').click()
         await expect(page.getByTestId('system-option')).toHaveCount(3, { timeout: 20_000 })
         await page.waitForTimeout(1500)
