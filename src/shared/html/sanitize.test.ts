@@ -85,3 +85,35 @@ describe('sanitizeScreenHtml', () => {
     expect(isSafeLinkUrl('vbscript:x')).toBe(false)
   })
 })
+
+describe('microflow attributes', () => {
+  it('keeps the vocabulary with valid values', () => {
+    const html =
+      '<div data-dv-id="el_abc123" data-dv-name="slides" data-dv-state="active"><button data-dv-action="next:slides select:dots">Next</button></div>'
+    expect(sanitizeScreenHtml(html)).toBe(html)
+  })
+
+  it('drops values outside the strict patterns', () => {
+    const out = sanitizeScreenHtml(
+      '<div data-dv-name="Bad Name" data-dv-state="hacked"><button data-dv-action="eval:x">a</button><button data-dv-action="toggle:menu;alert(1)">b</button><button data-dv-action="javascript:alert(1)">c</button></div>',
+    )
+    expect(out).not.toContain('data-dv-name')
+    expect(out).not.toContain('data-dv-state')
+    expect(out).not.toContain('data-dv-action')
+  })
+
+  it('drops unknown data-dv-* attributes but leaves other data attributes alone', () => {
+    const out = sanitizeScreenHtml(
+      '<div data-dv-run="x" data-dv-fonts="y" data-kind="card">a</div>',
+    )
+    expect(out).toBe('<div data-kind="card">a</div>')
+  })
+
+  it('allows at most four actions', () => {
+    const four = 'show:a hide:b toggle:c next:d'
+    expect(sanitizeScreenHtml(`<button data-dv-action="${four}">x</button>`)).toContain(four)
+    expect(sanitizeScreenHtml(`<button data-dv-action="${four} prev:e">x</button>`)).not.toContain(
+      'data-dv-action',
+    )
+  })
+})
