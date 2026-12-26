@@ -29,6 +29,7 @@ export const PURPOSE_LABELS: Record<AIPurpose, string> = {
   edit: 'Screen edits',
   element: 'Element variants',
   'element-edit': 'Element edits',
+  microflow: 'Microflow ways',
   'design-system': 'Design system',
   repair: 'Token fixes',
   interview: 'Interviews',

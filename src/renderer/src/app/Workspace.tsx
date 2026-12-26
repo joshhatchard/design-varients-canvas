@@ -3,6 +3,7 @@ import { Download } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Canvas } from '../features/canvas/Canvas'
 import { VariantsLayer } from '../features/variants/VariantsLayer'
+import { MicroflowPicker } from '../features/microflows/MicroflowPicker'
 import { cn } from '../lib/utils'
 import { useUIStyle } from './ui-style'
 import { useProject } from '../state/project-store'
@@ -65,6 +66,7 @@ export function Workspace() {
           <Canvas />
           <VariantsLayer />
           <ToolPill />
+          <MicroflowPicker />
         </main>
         <Panel
           width={rightWidth}

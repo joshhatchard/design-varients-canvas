@@ -1,10 +1,11 @@
-import type {
-  DesignTokens,
-  ElementId,
-  Screen,
-  Variant,
-  VariantGroup,
-  VariantId,
+import {
+  isMicroflow,
+  type DesignTokens,
+  type ElementId,
+  type Screen,
+  type Variant,
+  type VariantGroup,
+  type VariantId,
 } from '@shared/types'
 import {
   Blend,
@@ -52,6 +53,9 @@ type Fs = (px: number) => number
  * - either way, the option you flip to is drawn over the screen itself, with
  *   a bar above the screen to step through Original / A / B / C.
  * Number keys, arrows and Enter work too (useVariantKeys).
+ *
+ * For a microflow ("Try 3 ways"), every option frame is live: clicks run its
+ * interaction right there, and each card says in one line how it feels.
  */
 export function VariantGroupNodes({
   screen,
@@ -124,6 +128,7 @@ export function VariantGroupNodes({
             measureKey={contentKey(shown.id, screen.frame.width)}
             highlightId={elementId}
             streaming={shown.status === 'streaming'}
+            interactive={isMicroflow(screen) && shown.status === 'ready'}
             zoom={zoom}
             onMessage={passThrough}
           />
@@ -166,6 +171,7 @@ function PageStrip({
   // the canvas when zoomed far out so they never cover the page above.
   const fs: Fs = (px) => px * labelUnit(1 / zoomFs(1))
   const kept = !!screen.currentVariantId
+  const flow = isMicroflow(screen)
   const showLabels = useFrameLabels()
   const last = positions[positions.length - 1]!
   return (
@@ -185,7 +191,9 @@ function PageStrip({
       >
         <span className="shrink-0 text-ink">{screen.name}</span>
         <span className="min-w-0 truncate text-ink-3">
-          {options.length} variants · {kept ? 'pick one to replace the page' : 'not kept yet'}
+          {flow
+            ? `${options.length} ways · click through each, pick one`
+            : `${options.length} variants · ${kept ? 'pick one to replace the page' : 'not kept yet'}`}
         </span>
         {group.status === 'generating' && (
           <Loader2
@@ -267,6 +275,7 @@ function PageStrip({
                   measureKey={contentKey(v.id, pos.width)}
                   streaming={v.status === 'streaming'}
                   showOutlines={false}
+                  interactive={flow && v.status === 'ready'}
                   onMessage={(m) => {
                     if (m.type === 'select') setSlot(i + 1)
                     else passThrough(m)
@@ -276,6 +285,15 @@ function PageStrip({
                 <Placeholder v={v} fs={fs} />
               )}
             </div>
+            {flow && v.rationale && (
+              <p
+                data-testid="way-rationale"
+                className="absolute inset-x-0 text-ink-2"
+                style={{ top: pos.height + fs(8), fontSize: fs(12), lineHeight: 1.4 }}
+              >
+                {v.rationale}
+              </p>
+            )}
           </div>
         )
       })}

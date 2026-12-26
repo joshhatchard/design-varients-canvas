@@ -38,6 +38,7 @@ export type AIPurpose =
   | 'edit'
   | 'element'
   | 'element-edit'
+  | 'microflow'
   | 'design-system'
   | 'repair'
   | 'interview'

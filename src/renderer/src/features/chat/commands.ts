@@ -2,7 +2,7 @@ import type { TokenSection } from '@shared/types'
 
 /**
  * Chat commands that run without asking the AI what was meant:
- * - slash commands: /page, /variants, /edit, /system, /interview, /help
+ * - slash commands: /page, /variants, /edit, /flow, /system, /interview, /help
  * - plain "add a pricing page" style requests, so the common case is instant
  *   and deterministic (and works with the offline mock provider).
  */
@@ -11,6 +11,7 @@ export type ChatCommand =
   | { kind: 'add-page'; name: string; request: string }
   | { kind: 'variants'; request: string }
   | { kind: 'edit'; request: string }
+  | { kind: 'microflow'; request: string }
   | { kind: 'system'; section: TokenSection | null; request: string }
   | { kind: 'screenshot'; name: string; request: string }
   | { kind: 'interview' }
@@ -42,6 +43,12 @@ export const COMMANDS: CommandInfo[] = [
     args: '<change>',
     description: 'Change the selected screen directly',
     example: '/edit make the heading shorter',
+  },
+  {
+    name: 'flow',
+    args: '[what the interaction does]',
+    description: 'A new microflow, or 3 ways to do the selected one',
+    example: '/flow a menu that opens from the avatar',
   },
   {
     name: 'system',
@@ -121,6 +128,10 @@ export function parseSlashCommand(text: string): ChatCommand | null {
       return { kind: 'variants', request: rest }
     case 'edit':
       return rest ? { kind: 'edit', request: rest } : { kind: 'unknown', command: cmd }
+    case 'flow':
+    case 'microflow':
+    case 'ways':
+      return { kind: 'microflow', request: rest }
     case 'system':
     case 'ds': {
       const [first = '', ...more] = rest.split(/\s+/)

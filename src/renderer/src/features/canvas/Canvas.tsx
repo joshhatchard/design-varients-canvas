@@ -145,7 +145,8 @@ export function Canvas() {
     (rects: FrameRect[], maxZoom = 1) => {
       const b = boundsOf(rects)
       const el = ref.current
-      if (b && el) update(fitRect(b, el.clientWidth, el.clientHeight, 80, maxZoom))
+      if (b && el)
+        update(fitRect(b, el.clientWidth - coveredRight(el), el.clientHeight, 80, maxZoom))
     },
     [update],
   )
@@ -394,4 +395,17 @@ function EmptyCanvasHint() {
       </div>
     </div>
   )
+}
+
+/**
+ * How much of the canvas's right edge a floating panel (the agent chat) covers,
+ * so fitting frames into view keeps them out from under it.
+ */
+function coveredRight(canvas: HTMLElement): number {
+  const panel = document.querySelector('[data-testid="agent-panel"]')?.closest('aside')
+  if (!panel) return 0
+  const c = canvas.getBoundingClientRect()
+  const p = panel.getBoundingClientRect()
+  const overlaps = p.width > 0 && p.left < c.right && p.right > c.left && p.top < c.bottom
+  return overlaps ? Math.max(0, Math.min(c.right - p.left, c.width / 2)) : 0
 }

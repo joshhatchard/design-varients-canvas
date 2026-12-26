@@ -3,9 +3,10 @@ import type { PageBrief, Screen } from '../types/screen'
 import type { ChatMessage } from '../types/chat'
 import type { Project } from '../types/project'
 import type { ScreenId } from '../types/ids'
-import { DEVICE_SIZES } from '../types/screen'
+import { DEVICE_SIZES, isMicroflow } from '../types/screen'
 import { tokenRulesText } from './tokens'
 import { componentClassesForPrompt } from '../design-system/prompt'
+import { MICROFLOW_VOCABULARY } from '../microflows/vocabulary'
 
 /**
  * Prompt builders. Every builder returns { system, prompt } for an AIRunner.
@@ -209,6 +210,16 @@ export function currentHtml(screen: Screen): string | null {
   return screen.variants.find((v) => v.id === screen.currentVariantId)?.html ?? null
 }
 
+/**
+ * Microflows: a small frame holding ONE live interaction. Added to prompts for
+ * microflow frames; the mock provider recognises "microflow frame".
+ */
+export function microflowNote(width: number, height: number): string {
+  return `This is a microflow frame (${width}x${height}px): a small, self-contained, clickable interaction, not a page. Make the root element fill the frame (min-h-screen, which is pinned to the frame height) and keep everything inside it, with no page navigation or footer. Make the interaction work with the attributes below and show its starting state clearly.
+
+${MICROFLOW_VOCABULARY}`
+}
+
 export function screenVariantPrompt(args: {
   project: Project
   screen: Screen
@@ -230,11 +241,12 @@ export function screenVariantPrompt(args: {
     typeof args.direction === 'string'
       ? `Direction for this variant: ${args.direction}.`
       : `Brief for this variant:\n${planText(args.direction)}`
+  const flow = isMicroflow(args.screen)
   return {
     system: systemPrompt(args.project),
     prompt: [
       `Design the screen "${args.screen.name}" for a ${size.width}px-wide viewport.`,
-      deviceNote(size.width),
+      flow ? microflowNote(size.width, size.height) : deviceNote(size.width),
       briefText(args.screen.brief),
       `Request: ${args.request}`,
       referenceNote(args.imageCount),
@@ -305,15 +317,59 @@ export function editScreenPrompt(args: {
   html: string
   request: string
   imageCount?: number
+  /** The screen is a microflow (keep its interaction working). */
+  microflow?: { width: number; height: number }
 }): Prompt {
   return {
     system: systemPrompt(args.project),
     prompt: `Here is the current screen:
 ${args.html}
-
+${args.microflow ? `\n${microflowNote(args.microflow.width, args.microflow.height)}\n` : ''}
 Apply this change: ${args.request}
 ${referenceNote(args.imageCount)}
 Keep everything else the same, including every data-dv-id. Respond with one <screen name="..." rationale="..."> block containing the full updated screen.`,
+  }
+}
+
+/** One pattern for one "Try 3 ways" option (templates.ts MICROFLOW_PATTERNS). */
+export interface MicroflowPattern {
+  name: string
+  idea: string
+}
+
+/**
+ * "Try 3 ways": the same content as the current microflow, rebuilt around a
+ * different interaction pattern. Marker for the mock: "Microflow way N of M:".
+ */
+export function microflowWayPrompt(args: {
+  project: Project
+  screen: Screen
+  html: string
+  request: string
+  pattern: MicroflowPattern
+  index: number
+  count: number
+  siblings: string[]
+}): Prompt {
+  const { width, height } = args.screen.frame
+  return {
+    system: systemPrompt(args.project),
+    prompt: [
+      `Microflow way ${args.index + 1} of ${args.count}: ${args.pattern.name}`,
+      microflowNote(width, height),
+      `Here is the current microflow "${args.screen.name}":\n${args.html}`,
+      `Rebuild it around a different interaction pattern so the user can compare ways of doing the same thing. Keep the same content, purpose and design-system styling; change how the user moves between and reveals things.`,
+      args.request && `What the user wants to explore: ${args.request}`,
+      `Your pattern: ${args.pattern.name}: ${args.pattern.idea}.`,
+      args.siblings.length &&
+        `Other ways are being made in parallel (${args.siblings.join(', ')}); make yours clearly different from them and from the current version.`,
+      `Respond with exactly one block:
+<screen name="2-4 word name of the pattern" rationale="one sentence on how this way feels to use">
+...html...
+</screen>`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
   }
 }
 

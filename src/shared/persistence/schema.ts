@@ -162,8 +162,11 @@ function normalizeScreen(raw: unknown, now: string): Screen | null {
       status: g.status === 'generating' ? ('open' as const) : g.status,
     }))
   const current = raw.currentVariantId as Screen['currentVariantId']
+  // Older files have no kind (a page); anything unknown is treated as a page too.
+  const { kind: _kind, ...rest } = raw
   return {
-    ...(raw as unknown as Screen),
+    ...(rest as unknown as Screen),
+    ...(raw.kind === 'microflow' ? { kind: 'microflow' as const } : {}),
     name: str(raw.name, 'Untitled screen'),
     device,
     frame: {

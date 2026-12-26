@@ -18,6 +18,11 @@
  *   only text and inline formatting); Enter, blur or a click elsewhere commits
  *   (`text-edit` with the new inner HTML), Escape cancels. While editing, keys
  *   stay in the frame instead of being forwarded as shortcuts.
+ * - runs microflow interactions (shared/microflows/vocabulary.ts) in
+ *   prototype mode: a click on `[data-dv-action]` toggles, shows, hides or
+ *   steps the named targets by rewriting their `data-dv-state`, which Tailwind
+ *   data variants style. Starting states are filled in on load and on new html.
+ *   A press anywhere posts `activate`, so the app can select the frame.
  */
 export interface FrameRuntimeConfig {
   frameId: string
@@ -210,6 +215,98 @@ export function frameRuntime(
   }
   const inEdit = (e: Event) => !!editing && !!e.target && editing.el.contains(e.target as Node)
 
+  // ── Microflow interactions (keep the patterns in step with vocabulary.ts) ──
+  const ACTIONS =
+    /^(?:(?:toggle|show|hide|next|prev|select):[a-z][a-z0-9-]{0,31})(?: (?:toggle|show|hide|next|prev|select):[a-z][a-z0-9-]{0,31}){0,3}$/
+  const NAME = /^[a-z][a-z0-9-]{0,31}$/
+  const actionsOf = (el: Element) => {
+    const v = el.getAttribute('data-dv-action') || ''
+    return ACTIONS.test(v) ? v.split(' ').map((a) => a.split(':') as [string, string]) : []
+  }
+  const named = (name: string) =>
+    NAME.test(name)
+      ? Array.from(root.querySelectorAll('[data-dv-name="' + name + '"]'))
+      : ([] as Element[])
+  const itemsOf = (group: Element) => Array.from(group.children)
+  /** Elements whose actions include `select:<name>`, in document order. */
+  const selectTriggers = (name: string) =>
+    Array.from(root.querySelectorAll('[data-dv-action]')).filter((el) =>
+      actionsOf(el).some(([verb, n]) => verb === 'select' && n === name),
+    )
+  const activeIndex = (list: Element[]) => {
+    for (let i = 0; i < list.length; i++)
+      if (list[i]!.getAttribute('data-dv-state') === 'active') return i
+    return -1
+  }
+  /** Make item `index` (wrapping) of group `name` active, and its select trigger too. */
+  const activate = (name: string, index: number) => {
+    const groups = named(name)
+    const triggers = selectTriggers(name)
+    const size = groups.length ? itemsOf(groups[0]!).length : triggers.length
+    if (!size) return
+    const at = ((index % size) + size) % size
+    const mark = (list: Element[]) =>
+      list.forEach((el, i) => el.setAttribute('data-dv-state', i === at ? 'active' : 'inactive'))
+    groups.forEach((g) => mark(itemsOf(g)))
+    if (triggers.length === size) mark(triggers)
+    else
+      triggers.forEach((t, i) => t.setAttribute('data-dv-state', i === at ? 'active' : 'inactive'))
+  }
+  const currentIndex = (name: string) => {
+    const g = named(name)[0]
+    const i = g ? activeIndex(itemsOf(g)) : activeIndex(selectTriggers(name))
+    return i < 0 ? 0 : i
+  }
+  const setOpen = (name: string, open: boolean | null) => {
+    named(name).forEach((el) => {
+      const next = open === null ? el.getAttribute('data-dv-state') !== 'open' : open
+      el.setAttribute('data-dv-state', next ? 'open' : 'closed')
+    })
+    // Triggers of a toggle say whether their target is open.
+    Array.from(root.querySelectorAll('[data-dv-action]')).forEach((t) => {
+      if (!actionsOf(t).some(([verb, n]) => verb === 'toggle' && n === name)) return
+      const target = named(name)[0]
+      if (target)
+        t.setAttribute('aria-expanded', String(target.getAttribute('data-dv-state') === 'open'))
+    })
+  }
+  const runActions = (el: Element) => {
+    actionsOf(el).forEach(([verb, name]) => {
+      if (verb === 'toggle') setOpen(name, null)
+      else if (verb === 'show') setOpen(name, true)
+      else if (verb === 'hide') setOpen(name, false)
+      else if (verb === 'next') activate(name, currentIndex(name) + 1)
+      else if (verb === 'prev') activate(name, currentIndex(name) - 1)
+      else if (verb === 'select') activate(name, selectTriggers(name).indexOf(el))
+    })
+    scheduleBoxes()
+  }
+  /** Fill in starting states the html left out: first item active, panels closed. */
+  const initStates = () => {
+    const groups: Record<string, true> = {}
+    const panels: Record<string, true> = {}
+    Array.from(root.querySelectorAll('[data-dv-action]')).forEach((el) =>
+      actionsOf(el).forEach(([verb, name]) => {
+        if (verb === 'next' || verb === 'prev' || verb === 'select') groups[name] = true
+        else panels[name] = true
+      }),
+    )
+    Object.keys(groups).forEach((name) => {
+      const g = named(name)[0]
+      const list = g ? itemsOf(g) : selectTriggers(name)
+      const i = activeIndex(list)
+      const missing =
+        list.some((el) => !el.hasAttribute('data-dv-state')) ||
+        selectTriggers(name).some((el) => !el.hasAttribute('data-dv-state'))
+      if (i < 0 || missing) activate(name, i < 0 ? 0 : i)
+    })
+    Object.keys(panels).forEach((name) =>
+      named(name).forEach((el) => {
+        if (!el.hasAttribute('data-dv-state')) el.setAttribute('data-dv-state', 'closed')
+      }),
+    )
+  }
+
   const setHover = (id: string | null, el: Element | null) => {
     if (id === hoverId) return
     hoverId = id
@@ -236,7 +333,8 @@ export function frameRuntime(
   document.addEventListener(
     'mousedown',
     (e) => {
-      if (interactive || inEdit(e)) return
+      if (interactive) return void post({ type: 'activate' })
+      if (inEdit(e)) return
       // A press outside the text being edited commits it (focus doesn't move, see below).
       if (editing) finishEdit(true)
       e.preventDefault()
@@ -259,6 +357,15 @@ export function frameRuntime(
     },
     true,
   )
+  // Prototype mode: run microflow interactions.
+  document.addEventListener('click', (e) => {
+    if (!interactive) return
+    const t = e.target as Element | null
+    const el = t && t.closest ? t.closest('[data-dv-action]') : null
+    if (!el || !root.contains(el) || !actionsOf(el).length) return
+    e.preventDefault()
+    runActions(el)
+  })
   document.addEventListener(
     'dblclick',
     (e) => {
@@ -335,7 +442,10 @@ export function frameRuntime(
   window.addEventListener(
     'wheel',
     (e) => {
-      if (interactive && !e.ctrlKey && !e.metaKey) return
+      // Prototype mode scrolls the page itself, unless there is nothing to scroll
+      // (a small microflow): then the canvas pans as usual.
+      const scrollable = html.scrollHeight > innerHeight + 1 || html.scrollWidth > innerWidth + 1
+      if (interactive && scrollable && !e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       post({
         type: 'wheel',
@@ -370,7 +480,22 @@ export function frameRuntime(
       if (editing) finishEdit(false)
       const t = document.createElement('template')
       t.innerHTML = String(m.html)
+      // Interaction states belong to the runtime: keep them across an html update
+      // unless the new html sets them itself (the same html often arrives again
+      // just after load, and must not undo a click).
+      const kept: Record<string, string> = {}
+      Array.from(root.querySelectorAll('[data-dv-id][data-dv-state]')).forEach((el) => {
+        kept[el.getAttribute('data-dv-id')!] = el.getAttribute('data-dv-state')!
+      })
+      Array.from(t.content.querySelectorAll('[data-dv-id][data-dv-state]')).forEach((el) => {
+        delete kept[el.getAttribute('data-dv-id')!]
+      })
       morph(root, t.content)
+      Object.keys(kept).forEach((id) => {
+        const el = byId(id)
+        if (el && !el.hasAttribute('data-dv-state')) el.setAttribute('data-dv-state', kept[id]!)
+      })
+      initStates()
       if (hoverId && !byId(hoverId)) setHover(null, null)
       scheduleSnapshot()
       requestAnimationFrame(() => {
@@ -424,6 +549,7 @@ export function frameRuntime(
     ro.observe(document.body)
     ro.observe(root)
   }
+  initStates()
   const ready = () => {
     post({ type: 'ready', contentHeight: contentHeight() })
     scheduleSnapshot()

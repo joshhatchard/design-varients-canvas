@@ -65,6 +65,75 @@ AI one click away. Code: `src/renderer/src/features/canvas/`, frames in
   `end-edit`, frame → app `text-edit-start` / `text-edit` (new inner HTML, sanitised
   by the app). While editing, keys stay in the frame instead of becoming shortcuts.
 
+## Microflows
+
+A microflow is a small frame (480×360) holding **one live, clickable interaction**: a
+menu, tabs, a carousel, a hover preview. You click through it on the canvas, then ask
+for **Try 3 ways** and get three working versions of the same content, each built on a
+different interaction pattern, side by side to click through and pick from. It works
+for interactions in the apps you design, and for trying changes to Variant's own UI
+(the "Variant: variants picker" template recreates our variants picker).
+
+**Make one**
+
+- Frame tool (F) → **Microflow** in the preset bar opens **New microflow**: starter
+  templates shown live (Variant: variants picker, Card hover preview, Onboarding steps)
+  or **Describe your own**, a blank microflow that opens the chat.
+- A blank microflow says **Describe the interaction**, or "start from a template".
+- Chat: `/flow a menu that opens from the avatar` makes a new microflow (three
+  takes, as for any new screen). With a microflow selected, `/flow` (optionally with
+  what to explore) runs Try 3 ways.
+
+**Play and edit**
+
+- A microflow's name carries a **Flow** badge, and its top-right corner has a
+  **Play / Edit** toggle instead of the device toggle.
+- **Play** (default): clicks run the interaction; a press anywhere selects the frame;
+  the wheel still pans the canvas when the frame has nothing to scroll.
+- **Edit**: clicks select elements, double-click edits text, like any screen.
+- Page screens behave exactly as before.
+
+**Try 3 ways**
+
+- The selection toolbar of a selected microflow has **Try 3 ways**. It makes a variant
+  group of three options in the usual strip under the frame, in this order of
+  patterns: Hover overlay, Bottom tabs, Carousel (then Popover menu, Accordion stack,
+  Side drawer, Segmented control, Stepper for regenerations and more). Every option is
+  a live frame you can click through right in the strip, with its one-line rationale
+  under it. **Pick** makes it the microflow's current version, as for any variant;
+  Regenerate on one option asks for a pattern none of the others use.
+- Asking a selected microflow for variants in the chat means the same thing: ways.
+
+**The vocabulary (no scripts)**
+
+Screen HTML never carries scripts. Interactions are data attributes that the frame
+runtime carries out inside the sandboxed iframe; the sanitiser keeps only these, with
+strict values (`src/shared/microflows/vocabulary.ts`):
+
+- `data-dv-name="menu"`: names a target or group (lower-case words and hyphens).
+- `data-dv-action="VERB:NAME"` on a button or `#` link, up to four separated by spaces:
+  - `toggle:` / `show:` / `hide:` set the target's state to `open` or `closed`;
+  - `next:` / `prev:` step a group: the named element's children are items, one
+    `active`, the rest `inactive`, wrapping round;
+  - `select:` activates the item at this trigger's position (the n-th `select:tabs`
+    trigger activates the n-th item); triggers get `active` / `inactive` too.
+- `data-dv-state="open|closed|active|inactive"`: the state, written in the HTML as the
+  starting state (the runtime fills in what's missing: first item active, panels
+  closed). Style it with Tailwind data variants, e.g.
+  `hidden data-[dv-state=active]:flex`, `data-[dv-state=active]:bg-primary`.
+- Hover needs nothing new: `hover:` and `group-hover:`.
+
+**How it's built**
+
+- Model: `Screen.kind?: 'screen' | 'microflow'` (absent = screen; saved projects load
+  unchanged). Templates and patterns: `src/shared/microflows/`.
+- Runtime: `features/screens/frame-runtime.ts` runs the actions in prototype mode and
+  posts an additive `activate` message on a press.
+- AI: `generateMicroflowWays` in `src/shared/ai/engine.ts` (purpose `microflow`), one
+  run per pattern, prompt `microflowWayPrompt`; microflow frames also get the
+  vocabulary in their screen and edit prompts. The mock returns three distinct working
+  patterns. UI: `features/microflows/`, `state/generation.ts` (`tryMicroflowWays`).
+
 How the app's own screens are meant to look and behave. Each area adds its own section.
 
 ## Design systems

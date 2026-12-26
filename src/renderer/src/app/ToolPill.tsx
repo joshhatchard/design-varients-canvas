@@ -4,6 +4,7 @@ import {
   Maximize,
   Monitor,
   MousePointer2,
+  MousePointerClick,
   Smartphone,
   Sparkles,
   Tablet,
@@ -73,7 +74,8 @@ const PRESETS = [
 /**
  * While the frame tool is on: drag on the canvas for any size, click for the
  * highlighted preset, or pick a preset here to drop a frame of that size
- * beside the others.
+ * beside the others. "Microflow" opens the template picker for a small
+ * live-interaction frame (features/microflows).
  */
 function FramePresets() {
   const preset = useCanvas((s) => s.framePreset)
@@ -103,6 +105,17 @@ function FramePresets() {
           </button>
         )
       })}
+      <div className="mx-1 h-4 w-px bg-line" />
+      <button
+        type="button"
+        data-testid="frame-preset-microflow"
+        title="Microflow: a small frame with one live interaction, 480 × 360"
+        onClick={() => useCanvas.getState().setFlowPicker(true)}
+        className="flex h-7 items-center gap-1.5 rounded-full px-2.5 text-ui-md text-ink-2 transition-colors hover:bg-panel-hover hover:text-ink"
+      >
+        <MousePointerClick className="h-3.5 w-3.5" strokeWidth={1.5} />
+        Microflow
+      </button>
     </div>
   )
 }

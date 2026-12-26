@@ -66,6 +66,8 @@ export type FrameToApp =
       altKey: boolean
     }
   | { source: 'dv-frame'; frameId: string; type: 'resize'; contentHeight: number }
+  /** A press inside the frame in prototype mode (so the app can select the frame). Additive. */
+  | { source: 'dv-frame'; frameId: string; type: 'activate' }
   | {
       source: 'dv-frame'
       frameId: string

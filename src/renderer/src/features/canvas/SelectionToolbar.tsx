@@ -6,14 +6,17 @@ import {
   Pilcrow,
   Plus,
   RectangleHorizontal,
+  Shuffle,
   Sparkles,
   SquareMousePointer,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { CanvasViewport, FrameRect, Screen } from '@shared/types'
+import { isMicroflow, type CanvasViewport, type FrameRect, type Screen } from '@shared/types'
+import { isBlankPage } from '@shared/html/edit'
 import { BLOCKS, type BlockKind } from '@shared/html/edit'
 import { cn } from '../../lib/utils'
-import { useProject } from '../../state/project-store'
+import { currentVariant, useProject } from '../../state/project-store'
+import { tryMicroflowWays } from '../../state/generation'
 import { useUI } from '../../state/ui-store'
 import { useCanvas } from './canvas-store'
 import { canvasToScreen } from './viewport'
@@ -58,6 +61,8 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
   }, [selKey, setMenu])
 
   let anchor: { left: number; top: number; align: 'right' | 'center' } | null = null
+  // A selected microflow with something in it offers "Try 3 ways".
+  let flowId: Screen['id'] | null = null
   if (sel) {
     if (box && box.screenId === sel.screenId && box.elementId === sel.elementId)
       anchor = place(viewport, box.rect, 'right')
@@ -65,6 +70,9 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
     const s = screens.find((x) => x.id === selectedIds[0])
     // Above the name label and device toggle (they sit ~26px above the frame).
     if (s) anchor = place(viewport, s.frame, 'center', 30)
+    const html = s && isMicroflow(s) ? currentVariant(s)?.html : undefined
+    if (s && html && !isBlankPage(html) && s.variantGroups.every((g) => g.status !== 'generating'))
+      flowId = s.id
   }
 
   if (editing && editing.screenId === (sel?.screenId ?? selectedIds[0])) return null
@@ -109,6 +117,18 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
           <Sparkles className="h-3.5 w-3.5 text-ai" strokeWidth={1.75} />
           Ask AI
         </button>
+        {flowId && (
+          <button
+            type="button"
+            data-testid="try-3-ways"
+            title="Try 3 ways: the same content as three different interactions"
+            onClick={() => void tryMicroflowWays(flowId)}
+            className="flex h-7 items-center gap-1.5 rounded-full px-2.5 text-ui-md text-ink transition-colors hover:bg-panel-hover"
+          >
+            <Shuffle className="h-3.5 w-3.5 text-ai" strokeWidth={1.75} />
+            Try 3 ways
+          </button>
+        )}
       </div>
       {menuOpen && (
         <InsertMenu
