@@ -28,6 +28,8 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     needs: check
+    permissions:
+      contents: write
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true'
@@ -40,6 +42,25 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      # On failure, keep the failure screenshots on the ci-screens branch (e2e/<pr or main>/).
+      - name: Publish failure screenshots
+        if: failure() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          SLOT: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+        run: |
+          mkdir -p /tmp/e2e && find test-results -name '*.png' -exec cp {} /tmp/e2e/ \; || true
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            if git fetch -q origin ci-screens; then git checkout -q -B ci-screens FETCH_HEAD
+            else git checkout -q --orphan ci-screens && git rm -rqf . ; fi
+            git clean -qfdx
+            rm -rf "e2e/$SLOT" && mkdir -p e2e && cp -r /tmp/e2e "e2e/$SLOT"
+            echo "${{ github.sha }}" > "e2e/$SLOT/SOURCE"
+            git add e2e && git commit -qm "e2e failures for $SLOT at ${{ github.sha }}" || exit 0
+            git push -q origin ci-screens && exit 0
+            sleep 5
+          done
 
   # Design review: screenshots of every main screen (tests/e2e/screens.spec.ts).
   screens:

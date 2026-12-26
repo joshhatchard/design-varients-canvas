@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test'
 // with Playwright's _electron launcher.
 export default defineConfig({
   testDir: './tests/e2e',
-  use: { baseURL: 'http://localhost:4174' },
+  use: { baseURL: 'http://localhost:4174', screenshot: 'only-on-failure' },
   webServer: {
     command: 'npm run build:web && npx vite preview --config vite.web.config.ts --port 4174',
     port: 4174,
