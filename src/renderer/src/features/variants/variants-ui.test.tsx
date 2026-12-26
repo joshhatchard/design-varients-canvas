@@ -90,7 +90,8 @@ beforeEach(() => {
   heightsStore.clearContentHeights()
   useProject.getState().close()
   useUI.setState({ selectedScreenIds: [], selectedElement: null })
-  useVariantUI.setState({ slots: {}, compare: null })
+  // These tests cover the side-by-side cards too, so show them.
+  useVariantUI.setState({ slots: {}, compare: null, sideBySide: true })
 })
 afterEach(() => {
   cleanup()

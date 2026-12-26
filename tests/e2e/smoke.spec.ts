@@ -10,7 +10,13 @@ test('create a project and generate variants with the mock provider', async ({ p
   await page.getByTestId('chat-input').press('Enter')
   // A short page interview runs first (interview depth defaults to standard).
   await page.getByRole('button', { name: 'Skip, design it now' }).click({ timeout: 15_000 })
-  await expect(page.getByRole('button', { name: 'Pick' }).first()).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'Pick' }).first().click()
+  // The variants panel is the picker: choose an option, then confirm it.
+  const panel = page.getByTestId('variant-tray')
+  await expect(panel.getByTestId('tray-thumb').nth(1)).toBeEnabled({ timeout: 20_000 })
+  await panel.getByTestId('tray-thumb').nth(1).click()
+  await panel.getByRole('button', { name: 'Confirm variant' }).click({ timeout: 20_000 })
+  await expect(panel).toHaveCount(0)
+  // The big side-by-side frames are off unless asked for.
+  await expect(page.getByTestId('variant-card')).toHaveCount(0)
   await expect(page.locator('iframe').first()).toBeVisible()
 })

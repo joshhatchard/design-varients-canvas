@@ -59,6 +59,8 @@ describe('canvas settings', () => {
 describe('variant frame labels', () => {
   it('hides option names above variant frames when frame labels are off', async () => {
     const { VariantGroupNodes } = await import('../variants/VariantGroupNodes')
+    const { useVariantUI } = await import('../variants/variant-ui')
+    useVariantUI.setState({ sideBySide: true })
     const st = useProject.getState()
     const id = st.project!.screens[0]!.id
     const { groupId, variantIds } = st.startVariantGroup({

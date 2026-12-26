@@ -1,8 +1,18 @@
 import { useState } from 'react'
-import { Blend, Columns2, GripVertical, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
+import {
+  Blend,
+  Columns2,
+  GalleryHorizontal,
+  GripVertical,
+  Loader2,
+  RefreshCw,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import { isMicroflow, type Screen, type VariantGroup } from '@shared/types'
 import { firstNewElementId } from '@shared/html/sections'
 import { Button } from '../../components/ui/button'
+import { useVariantUI } from './variant-ui'
 import { cn } from '../../lib/utils'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
@@ -43,6 +53,7 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
   const selectionBox = useCanvas((s) => s.selectionBox)
   const [slot, setSlot] = useFlipSlot(screen, group)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const sideBySide = useVariantUI((s) => s.sideBySide)
   const options = groupVariants(screen, group)
   const n = options.length
   const shown = slot > 0 ? options[slot - 1] : undefined
@@ -150,6 +161,13 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
               onClick={() => void regenerateGroup(screen.id, group.id)}
             >
               <RefreshCw className="h-3.5 w-3.5" />
+            </IconBtn>
+            <IconBtn
+              label="Side by side: show every option as a big frame under the screen"
+              pressed={sideBySide}
+              onClick={() => useVariantUI.getState().toggleSideBySide()}
+            >
+              <GalleryHorizontal className="h-3.5 w-3.5" />
             </IconBtn>
             <IconBtn label="Compare" onClick={() => compareGroup(screen, group)}>
               <Columns2 className="h-3.5 w-3.5" />
@@ -262,10 +280,12 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
 
 function IconBtn({
   label,
+  pressed,
   onClick,
   children,
 }: {
   label: string
+  pressed?: boolean
   onClick: () => void
   children: React.ReactNode
 }) {
@@ -274,8 +294,12 @@ function IconBtn({
       type="button"
       title={label}
       aria-label={label}
+      aria-pressed={pressed}
       onClick={onClick}
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-panel-hover hover:text-ink"
+      className={cn(
+        'flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-panel-hover hover:text-ink',
+        pressed ? 'bg-panel-hover text-ink' : 'text-ink-2',
+      )}
     >
       {children}
     </button>
