@@ -29,7 +29,7 @@ import type {
   VariantScope,
   VariantSource,
 } from '@shared/types'
-import { DEVICE_SIZES, PROJECT_SCHEMA_VERSION } from '@shared/types'
+import { DEVICE_SIZES, PROJECT_SCHEMA_VERSION, isMicroflow } from '@shared/types'
 
 /**
  * The open project document and every mutation on it. Features read with
@@ -64,6 +64,8 @@ export interface ProjectState {
     size?: { width: number; height: number }
     /** Starting page: added as a ready manual variant and made current, in the same undo step. */
     html?: string
+    /** A microflow's prototype script for the starting page (with `html`). */
+    script?: string
   }): ScreenId
   updateScreen(
     id: ScreenId,
@@ -95,7 +97,12 @@ export interface ProjectState {
   setGroupStatus(screenId: ScreenId, groupId: VariantGroupId, status: VariantGroup['status']): void
   pickVariant(screenId: ScreenId, groupId: VariantGroupId, variantId: VariantId): void
   setCurrentVariant(screenId: ScreenId, variantId: VariantId): void
-  /** Adds a ready variant and makes it current (manual edits, direct AI edits). */
+  /**
+   * Adds a ready variant and makes it current (manual edits, direct AI edits).
+   * On a microflow, a variant that doesn't say otherwise keeps its parent's
+   * prototype script (`script` absent: inherited; `''`: none), so text edits,
+   * blocks and element edits never drop the behaviour.
+   */
   commitVariant(
     screenId: ScreenId,
     variant: Omit<Variant, 'id' | 'screenId' | 'createdAt' | 'status'>,
@@ -208,7 +215,7 @@ export const useProject = create<ProjectState>()(
           if (s.project) s.project.viewport = v
         }),
 
-      addScreen({ name, kind, device, brief, at, size: customSize, html }) {
+      addScreen({ name, kind, device, brief, at, size: customSize, html, script }) {
         const id = newScreenId()
         mutate((p) => {
           const d = device ?? 'desktop'
@@ -237,6 +244,7 @@ export const useProject = create<ProjectState>()(
               screenId: id,
               label: 'Blank',
               html,
+              ...(kind === 'microflow' && script ? { script } : {}),
               source: { kind: 'manual' },
               status: 'ready',
               createdAt: now,
@@ -356,7 +364,22 @@ export const useProject = create<ProjectState>()(
         mutate((p) => {
           const s = findScreen(p, screenId)
           if (!s) return
-          s.variants.push({ ...variant, id, screenId, status: 'ready', createdAt: nowIso() })
+          const { script: own, ...rest } = variant
+          const parentId =
+            'parentVariantId' in variant.source ? variant.source.parentVariantId : undefined
+          const inherited =
+            own === undefined && isMicroflow(s)
+              ? s.variants.find((v) => v.id === (parentId ?? s.currentVariantId))?.script
+              : undefined
+          const script = own === undefined ? inherited : own
+          s.variants.push({
+            ...rest,
+            ...(script && isMicroflow(s) ? { script } : {}),
+            id,
+            screenId,
+            status: 'ready',
+            createdAt: nowIso(),
+          })
           s.currentVariantId = id
         })
         return id

@@ -61,7 +61,8 @@ describe('creating a microflow', () => {
       device: 'custom',
       frame: { width: 480, height: 360 },
     })
-    expect(s.variants[0]!.html).toContain('data-dv-action="select:options"')
+    expect(s.variants[0]!.html).toContain('data-part="tab"')
+    expect(s.variants[0]!.script).toContain('data-part="indicator"')
     expect(useUI.getState().selectedScreenIds).toEqual([s.id])
     expect(useCanvas.getState().flowPickerOpen).toBe(false)
   })
@@ -82,11 +83,19 @@ describe('a microflow on the canvas', () => {
     expect(screen.getByTestId('flow-badge').textContent).toBe('Flow')
     const play = screen.getByRole('radio', { name: 'Play' })
     expect(play.getAttribute('aria-checked')).toBe('true')
-    // The frame starts interactive (prototype mode) so clicks run the interaction.
+    // It plays as a working prototype: its own sandboxed frame, CSP and script.
     const iframe = document.querySelector('iframe[title$=":canvas"]')!
-    expect(iframe.getAttribute('srcdoc')).toContain('"interactive":true')
+    expect(iframe.hasAttribute('data-prototype')).toBe(true)
+    expect(iframe.getAttribute('sandbox')).toBe('allow-scripts')
+    expect(iframe.getAttribute('srcdoc')).toContain('Content-Security-Policy')
+    expect(iframe.getAttribute('srcdoc')).toContain('data-part="indicator"')
+    // Edit: a plain screen frame (selection, text edits), and the script is untouched.
     fireEvent.click(screen.getByRole('radio', { name: 'Edit' }))
     expect(useCanvas.getState().flowEditIds).toEqual([id])
+    const edit = document.querySelector('iframe[title$=":canvas"]')!
+    expect(edit.hasAttribute('data-prototype')).toBe(false)
+    expect(edit.getAttribute('srcdoc')).toContain('"interactive":false')
+    expect(edit.getAttribute('srcdoc')).not.toContain('Content-Security-Policy')
     // A page keeps its device toggle and no badge.
     act(() => void useProject.getState().addScreen({ name: 'Page', html: '<main>Hi</main>' }))
     expect(screen.getAllByTestId('flow-badge')).toHaveLength(1)
@@ -107,10 +116,18 @@ describe('a microflow on the canvas', () => {
     })
     const g = screens().find((s) => s.id === id)!.variantGroups[0]!
     expect(g.status).toBe('open')
-    expect(screen.getByText(/3 ways · click through each/)).toBeTruthy()
+    expect(screen.getByText(/3 ways · play each one/)).toBeTruthy()
     const alts = Array.from(document.querySelectorAll('iframe[title$=":alt"]'))
     expect(alts).toHaveLength(3)
-    for (const f of alts) expect(f.getAttribute('srcdoc')).toContain('"interactive":true')
+    for (const f of alts) {
+      expect(f.hasAttribute('data-prototype')).toBe(true)
+      expect(f.getAttribute('sandbox')).toBe('allow-scripts')
+    }
+    // Each card's label reads as its letter and name, not just letters.
+    const labels = screen.getAllByTestId('variant-card-label').map((l) => l.textContent ?? '')
+    expect(labels[0]).toContain('A')
+    expect(labels[0]).toContain('Hover overlay')
+    expect(labels[2]).toContain('Carousel')
   })
 
   it('has no Try 3 ways for a page', () => {
