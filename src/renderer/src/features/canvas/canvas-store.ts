@@ -41,6 +41,13 @@ interface CanvasState {
   selectionBox: SelectionBox | null
   /** An element whose text is being edited inline (hides floating UI). */
   editingText: { screenId: ScreenId; elementId: ElementId } | null
+  /**
+   * Microflows switched to edit (select elements) instead of play (clicks run
+   * the interaction, the default). Per session, never saved.
+   */
+  flowEditIds: ScreenId[]
+  /** The "New microflow" template picker. */
+  flowPickerOpen: boolean
   setGuides(g: Guide[]): void
   setMarquee(r: FrameRect | null): void
   toggleMinimap(): void
@@ -53,6 +60,8 @@ interface CanvasState {
   setInsertMenu(open: boolean): void
   setSelectionBox(b: SelectionBox | null): void
   setEditingText(e: CanvasState['editingText']): void
+  setFlowEditing(id: ScreenId, editing: boolean): void
+  setFlowPicker(open: boolean): void
 }
 
 export const useCanvas = create<CanvasState>()((set) => ({
@@ -68,6 +77,8 @@ export const useCanvas = create<CanvasState>()((set) => ({
   insertMenuOpen: false,
   selectionBox: null,
   editingText: null,
+  flowEditIds: [],
+  flowPickerOpen: false,
   setGuides: (guides) => set({ guides }),
   setMarquee: (marquee) => set({ marquee }),
   toggleMinimap: () => set((s) => ({ showMinimap: !s.showMinimap })),
@@ -80,4 +91,13 @@ export const useCanvas = create<CanvasState>()((set) => ({
   setInsertMenu: (insertMenuOpen) => set({ insertMenuOpen }),
   setSelectionBox: (selectionBox) => set({ selectionBox }),
   setEditingText: (editingText) => set({ editingText }),
+  setFlowEditing: (id, editing) =>
+    set((s) => ({
+      flowEditIds: editing
+        ? s.flowEditIds.includes(id)
+          ? s.flowEditIds
+          : [...s.flowEditIds, id]
+        : s.flowEditIds.filter((x) => x !== id),
+    })),
+  setFlowPicker: (flowPickerOpen) => set({ flowPickerOpen }),
 }))

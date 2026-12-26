@@ -55,6 +55,15 @@ describe('parseSlashCommand', () => {
     })
   })
 
+  it('parses /flow for microflows', () => {
+    expect(parseSlashCommand('/flow a menu that opens from the avatar')).toEqual({
+      kind: 'microflow',
+      request: 'a menu that opens from the avatar',
+    })
+    expect(parseSlashCommand('/ways')).toEqual({ kind: 'microflow', request: '' })
+    expect(helpText()).toContain('/flow')
+  })
+
   it('parses the rest', () => {
     expect(parseSlashCommand('/variants bolder')).toEqual({ kind: 'variants', request: 'bolder' })
     expect(parseSlashCommand('/edit shorter heading')).toEqual({

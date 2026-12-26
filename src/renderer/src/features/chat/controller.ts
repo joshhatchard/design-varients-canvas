@@ -21,7 +21,12 @@ import {
   generateElementVariants,
   generateScreenVariants,
   getVariantCount,
+  tryMicroflowWays,
 } from '../../state/generation'
+import { isMicroflow } from '@shared/types'
+import { isBlankPage } from '@shared/html/edit'
+import { useCanvas } from '../canvas/canvas-store'
+import { createMicroflow } from '../canvas/edit-actions'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
@@ -253,7 +258,46 @@ async function runCommand(
     }
     case 'system':
       return dispatch({ kind: 'design-system', section: cmd.section, request: cmd.request })
+    case 'microflow':
+      return runMicroflowCommand(cmd.request)
   }
+}
+
+/**
+ * /flow: with a microflow selected, 3 ways to do its interaction; otherwise a
+ * new microflow from the description, or the template picker with none.
+ */
+async function runMicroflowCommand(request: string): Promise<void> {
+  const screen = project().screens.find((s) => s.id === selection().screenId)
+  const html = currentVariant(screen)?.html
+  if (screen && isMicroflow(screen) && html && !isBlankPage(html))
+    return runGeneration(
+      `Trying 3 ways for **${screen.name}**.`,
+      ['Designing 3 interactions'],
+      screen.id,
+      (msgId, signal) =>
+        tryMicroflowWays(screen.id, request, { signal }).then((id) =>
+          id ? finishGroup(msgId, screen.id, screen.name)(id) : undefined,
+        ),
+    )
+  if (!request) {
+    useCanvas.getState().setFlowPicker(true)
+    say('Pick a starting microflow, or describe one with `/flow <what it does>`.')
+    return
+  }
+  const id =
+    screen && isMicroflow(screen) && (!html || isBlankPage(html))
+      ? screen.id
+      : createMicroflow(null)
+  if (!id) return
+  const name = project().screens.find((s) => s.id === id)!.name
+  return runGeneration(
+    `Making **${name}**: ${request}`,
+    [`Designing ${variantCount()} microflows`],
+    id,
+    (msgId, signal) =>
+      generateScreenVariants(id, request, { signal }).then(finishGroup(msgId, id, name)),
+  )
 }
 
 // ── AI turn ────────────────────────────────────────────────────────────────

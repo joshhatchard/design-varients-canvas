@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { Sparkles } from 'lucide-react'
-import type { Screen } from '@shared/types'
+import { LayoutTemplate, Sparkles } from 'lucide-react'
+import { isMicroflow, type Screen } from '@shared/types'
 import { isBlankPage, rootElementIds } from '@shared/html/edit'
 import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
@@ -16,6 +16,8 @@ import { forwardFrameKey } from '../variants/forwardKey'
 import { ScreenDeviceToggle } from '../screens/DeviceToggle'
 import { contentKey, useContentHeights, variantDisplayHeight } from '../screens/frame-heights'
 import { askAI, canvasFrameId, commitTextEdit, startTextEdit } from './edit-actions'
+import { FlowBadge, FlowModeToggle } from '../microflows/FlowChrome'
+import { useFlowEditing } from '../microflows/flow-mode'
 
 /**
  * One screen on the canvas: name label (drag handle), its current variant in a
@@ -29,6 +31,10 @@ import { askAI, canvasFrameId, commitTextEdit, startTextEdit } from './edit-acti
  * selects the screen, like a frame in Figma; double-clicking text edits it in
  * place (committed as a new version on Enter/blur); a blank page shows a
  * "Describe what goes here" prompt that opens the chat.
+ *
+ * Microflows (screen.kind 'microflow') carry a "Flow" badge and a Play / Edit
+ * toggle in place of the device toggle. In play mode (the default) the frame
+ * is interactive: clicks run its interaction and a press selects the frame.
  */
 export function ScreenNode({
   screen,
@@ -77,8 +83,18 @@ export function ScreenNode({
   const html = variant?.status === 'ready' ? variant.html : ''
   const roots = useMemo(() => (html ? rootElementIds(html) : []), [html])
   const blank = useMemo(() => !!html && isBlankPage(html), [html])
+  const flow = isMicroflow(screen)
+  const editingFlow = useFlowEditing(screen.id)
+  // A microflow plays unless switched to edit; a blank one has nothing to play yet.
+  const playing = flow && !editingFlow && !blank
 
   const onFrameMessage = (m: FrameToApp) => {
+    // Playing a microflow: a press selects the frame (the click still runs the interaction).
+    if (m.type === 'activate') {
+      const ui = useUI.getState()
+      if (ui.selectedElement || ui.selectedScreenIds.join() !== screen.id)
+        selectScreens([screen.id])
+    }
     if (m.type === 'select' && variant) {
       // The page root is the frame's background: it selects the screen, like Figma.
       const id = m.elementId && !roots.includes(m.elementId) ? m.elementId : null
@@ -171,11 +187,22 @@ export function ScreenNode({
           onDoubleClick={() => useCanvas.getState().setRenaming(screen.id)}
           onContextMenu={openMenu}
         >
-          {screen.name}
+          {flow ? (
+            <span className="flex min-w-0 items-center" style={{ gap: 4 / zoom }}>
+              <span className="min-w-0 truncate">{screen.name}</span>
+              <FlowBadge zoom={zoom} />
+            </span>
+          ) : (
+            screen.name
+          )}
         </div>
       )}
       <div className="absolute right-0" style={{ top: -26 / zoom }}>
-        <ScreenDeviceToggle screen={screen} zoom={zoom} />
+        {flow ? (
+          <FlowModeToggle screenId={screen.id} zoom={zoom} />
+        ) : (
+          <ScreenDeviceToggle screen={screen} zoom={zoom} />
+        )}
       </div>
       <div
         className={cn('relative bg-white', selected && 'outline outline-select')}
@@ -209,6 +236,7 @@ export function ScreenNode({
             highlightId={selectedEl}
             hoverId={hoveredEl}
             zoom={zoom}
+            interactive={playing}
             streaming={variant.status === 'streaming'}
             onMessage={onFrameMessage}
           />
@@ -223,9 +251,10 @@ export function ScreenNode({
         {blank && live && (
           <BlankFrameHint
             zoom={zoom}
+            flow={flow}
             onAsk={() => {
               selectScreens([screen.id])
-              askAI()
+              askAI(flow ? 'Make a microflow that ' : undefined)
             }}
           />
         )}
@@ -234,9 +263,36 @@ export function ScreenNode({
   )
 }
 
-/** Centred in an empty frame: describe it to the AI, or add blocks by hand. */
-function BlankFrameHint({ zoom, onAsk }: { zoom: number; onAsk(): void }) {
+/** Centred in an empty frame: describe it to the AI, or add blocks by hand (or, for a microflow, start from a template). */
+function BlankFrameHint({ zoom, onAsk, flow }: { zoom: number; onAsk(): void; flow?: boolean }) {
   const px = 1 / Math.max(zoom, 0.01)
+  if (flow)
+    return (
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+        <button
+          type="button"
+          data-testid="blank-frame-ask"
+          className="pointer-events-auto flex items-center rounded-full bg-panel text-ink shadow-[var(--shadow-panel)] transition-colors hover:bg-panel-hover"
+          style={{ fontSize: 13 * px, gap: 6 * px, padding: `${8 * px}px ${14 * px}px` }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onAsk}
+        >
+          <Sparkles className="text-ai" style={{ width: 14 * px, height: 14 * px }} />
+          Describe the interaction
+        </button>
+        <button
+          type="button"
+          data-testid="blank-flow-templates"
+          className="pointer-events-auto flex items-center text-ink-3 hover:text-ink"
+          style={{ fontSize: 11 * px, marginTop: 8 * px, gap: 4 * px }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => useCanvas.getState().setFlowPicker(true)}
+        >
+          <LayoutTemplate style={{ width: 11 * px, height: 11 * px }} />
+          or start from a template
+        </button>
+      </div>
+    )
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
       <button
