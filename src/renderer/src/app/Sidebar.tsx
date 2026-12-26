@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
-  Clock,
   FileText,
   Folder,
+  House,
   Info,
   Keyboard,
   LayoutTemplate,
@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ProjectId } from '@shared/types'
-import { Button, IconButton } from '../components/ui/button'
+import { IconButton } from '../components/ui/button'
 import { Menu } from '../components/ui/menu'
 import { EngineStatusCard } from '../features/home/EngineStatusCard'
 import { createBlankProject, openProject } from '../features/home/open-project'
@@ -68,7 +68,7 @@ export function Sidebar() {
   }, [rows, inProject, currentId, currentName])
 
   const nav: { id: HomeSection; label: string; icon: LucideIcon; count?: number }[] = [
-    { id: 'recents', label: 'Recents', icon: Clock },
+    { id: 'recents', label: 'Home', icon: House },
     { id: 'all', label: 'All projects', icon: Folder, count: rows.length || undefined },
     { id: 'systems', label: 'Design systems', icon: Palette, count: systems.length || undefined },
     { id: 'templates', label: 'Templates', icon: LayoutTemplate },
@@ -84,7 +84,8 @@ export function Sidebar() {
           os === 'mac' ? MAC_LIGHTS_PAD : 'pl-3',
         )}
       >
-        <AppMenu />
+        {/* On macOS this row belongs to the traffic lights; the logo sits below it. */}
+        {os !== 'mac' && <AppMenu />}
         <span className="flex-1" />
         <IconButton
           label="Hide sidebar"
@@ -97,18 +98,13 @@ export function Sidebar() {
         </IconButton>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-3">
-        {/* Inside a project its own pages come first; New project is a quiet row. */}
-        <Button
-          variant={inProject ? 'ghost' : 'primary'}
-          size={inProject ? 'sm' : undefined}
-          className={cn('mb-4 w-full', inProject && 'justify-start text-ink-2')}
-          onClick={() => void createBlankProject()}
-          data-testid="new-project"
-        >
-          <Plus className="h-4 w-4" /> New project
-        </Button>
+      {os === 'mac' && (
+        <div className="flex shrink-0 px-3.5 pt-3">
+          <AppMenu />
+        </div>
+      )}
 
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-3">
         <div className="space-y-0.5">
           {nav.map((s) => {
             const Icon = s.icon

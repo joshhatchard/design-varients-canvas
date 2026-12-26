@@ -206,9 +206,18 @@ export function ProjectHome() {
               <FirstLaunch onNewProject={() => void createBlankProject()} />
             ) : (
               <>
-                <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.02em]">
-                  {greeting(new Date().getHours())}
-                </h1>
+                <div className="flex items-center justify-between gap-3">
+                  <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.02em]">
+                    {greeting(new Date().getHours())}
+                  </h1>
+                  <Button
+                    variant="primary"
+                    onClick={() => void createBlankProject()}
+                    data-testid="new-project"
+                  >
+                    <Plus className="h-4 w-4" /> New project
+                  </Button>
+                </div>
                 <p className="mt-1 mb-5 text-ui-lg text-ink-2">
                   Pick up where you left off, or describe something new.
                 </p>

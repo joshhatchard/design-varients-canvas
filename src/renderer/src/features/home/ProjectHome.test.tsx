@@ -140,7 +140,7 @@ describe('ProjectHome', () => {
 
   it('new project opens the interview (e2e hook)', async () => {
     renderHome()
-    fireEvent.click(screen.getByTestId('new-project'))
+    fireEvent.click(await screen.findByTestId('new-project'))
     await waitFor(() => expect(useUI.getState().route.name).toBe('project'))
     expect(useUI.getState().interviewOpen).toBe(true)
     expect(store.size).toBe(3)
