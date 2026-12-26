@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Layers3, Palette, Plus, Search } from 'lucide-react'
+import { ChevronRight, Layers3, Plus, Search } from 'lucide-react'
 import type { Project, ProjectId, ProjectSummary } from '@shared/types'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/dialog'
@@ -15,6 +15,12 @@ import { useDesignSystemGroups, useProjectsList } from '../../app/projects-list'
 import { WindowBar } from '../../app/WindowBar'
 import { createBlankProject, openProject as openOnCanvas } from './open-project'
 import { Composer } from './Composer'
+import {
+  DesignSystemsSection,
+  openDesignSystemOnHome,
+  startNewDesignSystem,
+} from '../design-system/picker'
+import { systemLabel } from './design-systems'
 import { DesignSystemCard } from './DesignSystemCard'
 import { FirstLaunch } from './FirstLaunch'
 import { useHomeDetails } from './home-store'
@@ -144,12 +150,15 @@ export function ProjectHome() {
         key={g.system.id}
         system={g.system}
         projectCount={g.projects.length}
-        onOpen={() => {
-          // Opened from home, so closing the editor comes back here, not to the canvas.
-          void openProject(g.projects[0]!).then(() =>
-            useUI.getState().openDesignSystem(undefined, 'home'),
-          )
-        }}
+        onOpen={() =>
+          // Fine-tune on home (Design systems page), not on the canvas.
+          openDesignSystemOnHome({
+            name: systemLabel(g.system),
+            tokens: g.system.tokens,
+            projectIds: g.projects.map((p) => p.id),
+            brief: g.system.brief,
+          })
+        }
         onStartProject={() => {
           const p = projectFromDesignSystem(
             g.system,
@@ -215,11 +224,7 @@ export function ProjectHome() {
                     <SectionHeader
                       title="Design systems"
                       action={
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void createBlankProject('New system')}
-                        >
+                        <Button variant="ghost" size="sm" onClick={() => startNewDesignSystem()}>
                           <Plus className="h-3.5 w-3.5" /> New system
                         </Button>
                       }
@@ -303,23 +308,11 @@ export function ProjectHome() {
           )}
 
           {section === 'systems' && (
-            <>
-              <PageTitle
-                title="Design systems"
-                description="The system behind each project. Start a new project from one to keep the same look."
-              />
-              {systems.length === 0 ? (
-                <EmptyState
-                  icon={<Palette />}
-                  title="No design systems yet"
-                  description="Every project gets one. Start a project and it shows up here."
-                />
-              ) : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-                  {systemCards(systems)}
-                </div>
-              )}
-            </>
+            <DesignSystemsSection
+              systems={systems}
+              onChanged={() => void refresh()}
+              onOpenProject={(p) => void openProject(p)}
+            />
           )}
         </div>
       </main>

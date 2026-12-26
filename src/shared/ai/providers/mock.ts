@@ -6,6 +6,7 @@ import type {
   ProviderStatus,
 } from '../../types/ai'
 import { DEFAULT_TOKENS } from '../../design-system/defaults'
+import { getPreset } from '../../design-system/presets'
 
 /**
  * Deterministic offline provider. Used in tests, in the web demo without an API
@@ -47,6 +48,18 @@ const SAMPLE_SCREENS = [
     <div class="rounded-xl bg-surface p-8 shadow-sm text-left"><h3 class="font-semibold">Yours</h3><p class="text-sm text-muted-foreground mt-2">Export clean code.</p></div>
   </div>
 </main>`,
+]
+
+/** Presets the mock answers with for the 1st, 2nd, 3rd... planned design-system option. */
+const MOCK_SYSTEMS = [
+  'trust',
+  'midnight',
+  'playful',
+  'editorial',
+  'earthy',
+  'brutalist',
+  'luxe',
+  'nordic',
 ]
 
 const MOCK_PLANS = [
@@ -105,6 +118,21 @@ function respond(req: AIRunRequest): string {
     return `<screen name="Mock direction ${dirIndex + 1}" rationale="Mock output for offline development.">${SAMPLE_SCREENS[dirIndex]!(name)}</screen>`
   }
   if (p.includes('"tokens"')) {
+    // With a planner brief, each option maps to a visibly different preset
+    // (light/dark, serif/sans, sharp/round), so pickers show real choices.
+    const planName = /Brief for this option:\n([^:\n]+):/.exec(p)?.[1]
+    const planIndex = planName ? MOCK_PLANS.findIndex(([name]) => name === planName) : -1
+    const preset = planIndex >= 0 ? getPreset(MOCK_SYSTEMS[planIndex % MOCK_SYSTEMS.length]!) : null
+    if (preset)
+      return (
+        '```json\n' +
+        JSON.stringify({
+          label: preset.name,
+          rationale: preset.description,
+          tokens: preset.tokens,
+        }) +
+        '\n```'
+      )
     const tokens = structuredClone(DEFAULT_TOKENS)
     const hues = ['#0ea5e9', '#e11d48', '#16a34a', '#9333ea']
     tokens.colors.primary = hues[dirIndex % hues.length]!
