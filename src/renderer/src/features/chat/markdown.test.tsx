@@ -14,6 +14,14 @@ describe('markdown', () => {
     ])
   })
 
+  it('keeps an indented line inside its list item, on its own line', () => {
+    const text = '- **Q1?**\n  A1\n- **Q2?**\n  A2'
+    expect(parseBlocks(text)).toEqual([{ kind: 'ul', items: ['**Q1?**\nA1', '**Q2?**\nA2'] }])
+    const { container } = render(<Markdown text={text} />)
+    const lines = [...container.querySelectorAll('li > div')].map((d) => d.textContent)
+    expect(lines).toEqual(['Q1?', 'A1', 'Q2?', 'A2'])
+  })
+
   it('renders inline styles without injecting HTML', () => {
     const { container } = render(
       <Markdown text={'**Bold** and `code` <img src=x onerror=alert(1)>'} />,

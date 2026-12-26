@@ -201,7 +201,11 @@ export async function answerPageInterview(
     useProject.getState().addMessage({
       role: 'user',
       content: answered
-        .map((a) => `- **${a.question}** ${a.answer || '(no preference)'}`)
+        .map((a) => {
+          // Indented, so the answer gets its own line inside the question's list item.
+          const answer = (a.answer || '(no preference)').replace(/\s*\n\s*/g, '\n  ')
+          return `- **${a.question}**\n  ${answer}`
+        })
         .join('\n'),
       context: { kind: 'project' },
     })

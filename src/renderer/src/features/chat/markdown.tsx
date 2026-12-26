@@ -14,7 +14,7 @@ function renderBlocks(text: string): ReactNode[] {
   return parseBlocks(text).map((b, i) => {
     if (b.kind === 'p')
       return (
-        <p key={i} className="[&:not(:first-child)]:mt-1.5">
+        <p key={i} className="[&:not(:first-child)]:mt-2.5">
           {b.lines.map((l, j) => (
             <Fragment key={j}>
               {j > 0 && <br />}
@@ -27,10 +27,16 @@ function renderBlocks(text: string): ReactNode[] {
     return (
       <List
         key={i}
-        className={`${b.kind === 'ul' ? 'list-disc' : 'list-decimal'} space-y-0.5 pl-4 [&:not(:first-child)]:mt-1.5`}
+        className={`${b.kind === 'ul' ? 'list-disc' : 'list-decimal'} space-y-2.5 pl-4 [&:not(:first-child)]:mt-2.5`}
       >
         {b.items.map((it, j) => (
-          <li key={j}>{inline(it)}</li>
+          <li key={j}>
+            {it.split('\n').map((l, k) => (
+              <div key={k} className={k > 0 ? 'mt-1' : undefined}>
+                {inline(l)}
+              </div>
+            ))}
+          </li>
         ))}
       </List>
     )

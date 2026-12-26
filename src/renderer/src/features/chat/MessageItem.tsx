@@ -31,7 +31,7 @@ export function MessageItem({ message: m }: { message: ChatMessage }) {
           </div>
         )}
         {m.content && (
-          <div className="whitespace-pre-wrap rounded-xl rounded-br-[4px] bg-panel-2 px-3 py-2 text-ui-lg leading-5 text-ink">
+          <div className="whitespace-pre-wrap rounded-xl rounded-br-[4px] bg-panel-2 px-3 py-2 text-ui-lg text-ink">
             <Markdown text={m.content} />
           </div>
         )}
@@ -50,7 +50,7 @@ export function MessageItem({ message: m }: { message: ChatMessage }) {
         <Sparkles className="h-3 w-3" />
       </div>
       <div className="min-w-0 flex-1 space-y-2">
-        <div className={cn('text-ui-lg leading-5 text-ink', m.status === 'error' && 'text-danger')}>
+        <div className={cn('text-ui-lg text-ink', m.status === 'error' && 'text-danger')}>
           {m.content ? (
             <Markdown text={m.content} />
           ) : streaming ? (
@@ -89,7 +89,7 @@ export function MessageItem({ message: m }: { message: ChatMessage }) {
           (pendingHere ? (
             <InterviewCard message={m} />
           ) : (
-            <ul className="space-y-0.5 text-ui text-ink-3">
+            <ul className="space-y-2.5 text-ui text-ink-3">
               {m.questions.map((q) => (
                 <li key={q.id}>{q.question}</li>
               ))}
