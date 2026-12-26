@@ -14,13 +14,13 @@ test('navigation between home, design systems and projects', async ({ page }) =>
   // The project is in the sidebar's project list.
   await expect(page.getByTestId('sidebar-projects').getByRole('button')).toHaveCount(1)
 
-  // Design systems → open one → close: back on home, still on Design systems.
+  // Design systems → open one (fine-tune on home) → back: still on Design systems.
   await sidebar.getByRole('button', { name: /Design systems/ }).click()
   await page.getByTestId('design-system-card').first().getByRole('button').first().click()
-  const editor = page.getByRole('dialog', { name: 'Design system' })
-  await expect(editor).toBeVisible()
-  await page.getByRole('button', { name: 'Close design system' }).click()
-  await expect(editor).toBeHidden()
+  const tune = page.getByRole('complementary', { name: 'Fine-tune' })
+  await expect(tune).toBeVisible()
+  await page.getByRole('button', { name: 'Back to design systems' }).click()
+  await expect(tune).toBeHidden()
   await expect(sidebar).toBeVisible()
   await expect(sidebar.getByRole('button', { name: /Design systems/ })).toHaveAttribute(
     'aria-current',

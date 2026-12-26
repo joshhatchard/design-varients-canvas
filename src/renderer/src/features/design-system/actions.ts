@@ -76,8 +76,23 @@ export function restoreVersion(id: string): void {
   emit({ type: 'toast', level: 'info', message: `Restored "${v.label}"` })
 }
 
+type TokenPatch = (edit: (draft: DesignTokens) => void) => void
+let patchTarget: TokenPatch | null = null
+
+/**
+ * Sends the token editors' edits somewhere other than the open project (the
+ * home fine-tune view edits a draft). Returns the function that undoes it.
+ */
+export function redirectTokenPatches(target: TokenPatch): () => void {
+  patchTarget = target
+  return () => {
+    if (patchTarget === target) patchTarget = null
+  }
+}
+
 /** Edit a copy of the current tokens and apply it. */
 export function patchTokens(edit: (draft: DesignTokens) => void): void {
+  if (patchTarget) return patchTarget(edit)
   const draft = structuredClone(ds().tokens)
   edit(draft)
   applyTokens(draft)

@@ -1,0 +1,222 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DvBridge } from '@shared/bridge'
+import { DEFAULT_SETTINGS, type DesignTokens, type Project } from '@shared/types'
+
+// Iframes aren't needed here: a box that shows the tokens it was given stands in for a frame.
+vi.mock('../../screens/ScreenFrame', () => ({
+  ScreenFrame: (p: { frameId: string; tokens: DesignTokens }) => (
+    <div
+      data-testid="frame"
+      data-primary={p.tokens.colors.primary}
+      data-background={p.tokens.colors.background}
+      data-radius={p.tokens.radius.md}
+      data-unit={String(p.tokens.spacing.unit)}
+      data-heading={p.tokens.typography.fonts.display.family}
+    />
+  ),
+}))
+// The offline mock provider stands in for the AI engine (no real AI calls).
+vi.mock('../../../state/ai-runner', async () => {
+  const { createMockProvider } = await import('@shared/ai/providers/mock')
+  const mock = createMockProvider({ delayMs: 0 })
+  let n = 0
+  return {
+    runAI: vi.fn(
+      async (input: object, opts?: { signal?: AbortSignal }) =>
+        (
+          await mock.run(
+            { runId: `t${n++}`, provider: 'mock', ...input } as never,
+            () => {},
+            opts?.signal ?? new AbortController().signal,
+          )
+        ).text,
+    ),
+  }
+})
+
+const { setBridge } = await import('../../../platform')
+const { createEmptyProject, useProject } = await import('../../../state/project-store')
+const { usePicker } = await import('./picker-store')
+const { DesignSystemsSection } = await import('./DesignSystemsSection')
+const { groupDesignSystems } = await import('../../home/design-systems')
+const { DEFAULT_TOKENS } = await import('@shared/design-system/defaults')
+
+function fakeBridge(initial: Project[] = []) {
+  const store = new Map(initial.map((p) => [p.id, structuredClone(p)]))
+  const bridge = {
+    platform: 'web',
+    os: 'web',
+    projects: {
+      list: async () => [],
+      load: async (id: string) => structuredClone(store.get(id as Project['id']) ?? null),
+      save: async (p: Project) => void store.set(p.id, structuredClone(p)),
+      delete: async () => {},
+      listTrash: async () => [],
+      restore: async () => null,
+      deleteForever: async () => {},
+    },
+    settings: { load: async () => DEFAULT_SETTINGS, save: async () => {} },
+    ai: {
+      detect: async () => [],
+      detectOne: async () => ({ id: 'mock', label: 'mock', available: true }),
+      run: async () => ({ runId: '', text: '' }),
+      cancel: async () => {},
+      onEvent: () => () => {},
+    },
+    files: { saveAs: async () => null, pickImages: async () => [], openText: async () => null },
+    shell: { openExternal: async () => {} },
+  } as unknown as DvBridge
+  return { bridge, store }
+}
+
+const frames = () => screen.getAllByTestId('frame')
+let store: Map<string, Project>
+
+beforeEach(() => {
+  const f = fakeBridge()
+  store = f.store
+  setBridge(f.bridge)
+  usePicker.getState().close()
+  useProject.setState({ project: null })
+})
+afterEach(() => {
+  cleanup()
+  setBridge(null)
+})
+
+describe('design-system picker', () => {
+  it('new system: 3 options → pick one → fine-tune → save creates a project with it', async () => {
+    const onChanged = vi.fn()
+    render(<DesignSystemsSection systems={[]} onChanged={onChanged} onOpenProject={vi.fn()} />)
+    expect(screen.getByText('No design systems yet')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('new-design-system'))
+    fireEvent.change(screen.getByLabelText('Describe the feel'), {
+      target: { value: 'calm fintech' },
+    })
+    fireEvent.click(screen.getByTestId('generate-systems'))
+    expect(screen.getAllByText(/Designing option/)).toHaveLength(3)
+
+    const options = await screen.findAllByTestId('system-option', {}, { timeout: 3000 })
+    expect(options).toHaveLength(3)
+    // Each option previews its own tokens; the mock makes them clearly different.
+    const backgrounds = new Set(frames().map((f) => f.dataset.background))
+    expect(backgrounds.size).toBeGreaterThan(1)
+
+    const name = within(options[1]!).getByRole('heading').textContent!
+    fireEvent.click(within(options[1]!).getByRole('button', { name: `Use ${name}` }))
+
+    // Fine-tune: big previews follow the controls instantly.
+    expect(screen.getByLabelText('Design system name')).toHaveValue(name)
+    fireEvent.click(screen.getByRole('radio', { name: 'Pill' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Roomy' }))
+    fireEvent.click(screen.getByRole('radio', { name: '#059669' }))
+    for (const f of frames()) {
+      expect(f.dataset.radius).toBe('16px')
+      expect(f.dataset.unit).toBe('5')
+      expect(f.dataset.primary).toBe('#059669')
+    }
+    fireEvent.change(screen.getByLabelText('Heading font'), { target: { value: 'Fraunces' } })
+    expect(frames()[0]!.dataset.heading).toBe('Fraunces')
+    expect(screen.getByRole('radio', { name: 'Pill' })).toHaveAttribute('aria-checked', 'true')
+
+    fireEvent.change(screen.getByLabelText('Design system name'), {
+      target: { value: 'Ledger calm' },
+    })
+    fireEvent.click(screen.getByTestId('save-design-system'))
+    await waitFor(() => expect(store.size).toBe(1))
+    const saved = [...store.values()][0]!
+    expect(saved.name).toBe('Ledger calm')
+    expect(saved.onboarded).toBe(true)
+    expect(saved.designSystem.name).toBe('Ledger calm')
+    expect(saved.designSystem.tokens.radius.md).toBe('16px')
+    expect(saved.designSystem.tokens.spacing).toEqual({ unit: 5, density: 'spacious' })
+    expect(saved.designSystem.tokens.colors.primary).toBe('#059669')
+    expect(onChanged).toHaveBeenCalled()
+    // Back on the list.
+    await waitFor(() => expect(usePicker.getState().view).toBe('list'))
+  })
+
+  it('light/dark toggle changes only the preview, and Reset undoes the tweaks', async () => {
+    act(() => usePicker.getState().choosePreset('neutral'))
+    render(<DesignSystemsSection systems={[]} onChanged={vi.fn()} onOpenProject={vi.fn()} />)
+    const lightBg = frames()[0]!.dataset.background
+    fireEvent.click(screen.getByRole('radio', { name: 'Dark' }))
+    expect(frames()[0]!.dataset.background).not.toBe(lightBg)
+    expect(usePicker.getState().draft!.tokens.colors.background).toBe(lightBg)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Sharp' }))
+    expect(usePicker.getState().draft!.tokens.radius.md).toBe('2px')
+    fireEvent.click(screen.getByRole('button', { name: /Reset/ }))
+    expect(usePicker.getState().draft!.tokens.radius.md).toBe(DEFAULT_TOKENS.radius.md)
+  })
+
+  it('Advanced is hidden by default and its editors edit the draft, not an open project', async () => {
+    const open = createEmptyProject('Open one')
+    useProject.getState().load(open)
+    act(() => usePicker.getState().choosePreset('neutral'))
+    render(<DesignSystemsSection systems={[]} onChanged={vi.fn()} onOpenProject={vi.fn()} />)
+    expect(screen.queryByTestId('advanced-tokens')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Advanced/ }))
+    expect(screen.getByTestId('advanced-tokens')).toBeInTheDocument()
+
+    const { patchTokens } = await import('../actions')
+    act(() => patchTokens((t) => void (t.colors.accent = '#123456')))
+    expect(usePicker.getState().draft!.tokens.colors.accent).toBe('#123456')
+    expect(useProject.getState().project!.designSystem.tokens.colors.accent).toBe(
+      DEFAULT_TOKENS.colors.accent,
+    )
+
+    // Closing the disclosure hands the editors back to the open project.
+    fireEvent.click(screen.getByRole('button', { name: /Advanced/ }))
+    act(() => patchTokens((t) => void (t.colors.accent = '#654321')))
+    expect(useProject.getState().project!.designSystem.tokens.colors.accent).toBe('#654321')
+  })
+
+  it('existing system: opens in fine-tune and saving updates every project using it', async () => {
+    const a = createEmptyProject('Banking app')
+    const b = createEmptyProject('Wallet')
+    const f = fakeBridge([a, b])
+    store = f.store
+    setBridge(f.bridge)
+    const onChanged = vi.fn()
+    render(
+      <DesignSystemsSection
+        systems={groupDesignSystems([a, b])}
+        onChanged={onChanged}
+        onOpenProject={vi.fn()}
+      />,
+    )
+    const card = screen.getByTestId('design-system-card')
+    expect(card).toHaveTextContent('2 projects')
+    expect(within(card).getByTestId('frame')).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: /^Open / }))
+
+    expect(screen.getByRole('button', { name: 'Back to design systems' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Compact' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    for (const p of store.values()) {
+      expect(p.designSystem.tokens.spacing.unit).toBe(3)
+      expect(p.designSystem.history?.at(-1)?.label).toBe('Fine-tuned')
+      // The name wasn't touched, so it isn't rewritten.
+      expect(p.designSystem.name).toMatch(/ system$/)
+    }
+  })
+
+  it('shows an error with a retry when no options come back', async () => {
+    const { runAI } = await import('../../../state/ai-runner')
+    const impl = vi.mocked(runAI).getMockImplementation()!
+    vi.mocked(runAI).mockRejectedValue(new Error('No engine connected'))
+    render(<DesignSystemsSection systems={[]} onChanged={vi.fn()} onOpenProject={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('new-design-system'))
+    fireEvent.click(screen.getByTestId('generate-systems'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No engine connected')
+    expect(screen.getByRole('button', { name: /Try again/ })).toBeInTheDocument()
+    // Presets still work without an engine.
+    fireEvent.click(screen.getByRole('button', { name: /Editorial/ }))
+    expect(screen.getByLabelText('Design system name')).toHaveValue('Editorial')
+    vi.mocked(runAI).mockImplementation(impl)
+  })
+})

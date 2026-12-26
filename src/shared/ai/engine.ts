@@ -1,8 +1,15 @@
 import type { AIImageInput, AIPurpose } from '../types/ai'
-import type { DesignSystemCandidate, TokenSection } from '../types/design-system'
+import type {
+  DesignBrief,
+  DesignSystemCandidate,
+  DesignTokens,
+  TokenSection,
+} from '../types/design-system'
+import { createDesignSystem, DEFAULT_TOKENS, EMPTY_BRIEF } from '../design-system/defaults'
+import { normalizeTokens } from '../design-system/normalize'
 import type { InterviewQuestion } from '../types/chat'
 import type { ElementId, ScreenId } from '../types/ids'
-import type { Project } from '../types/project'
+import { PROJECT_SCHEMA_VERSION, type Project } from '../types/project'
 import type { Screen } from '../types/screen'
 import { DEVICE_SIZES } from '../types/screen'
 import { getElementHtml } from '../html/element-ids'
@@ -588,6 +595,71 @@ export async function generateDesignSystemCandidates(args: {
       }
     }),
   ).then(throwIfAborted(args.signal))
+}
+
+/** One proposed design system for the home picker. */
+export interface DesignSystemOption {
+  label: string
+  rationale?: string
+  /** Full, sanitised token set. */
+  tokens: DesignTokens
+}
+
+/**
+ * Proposes `count` distinct whole design systems for a short brief ("calm
+ * fintech"), without an open project: the home screen's design-system picker.
+ * Same planner + parallel runs as system variants; failed runs are dropped and
+ * every result is sanitised. Rejects only when every run failed.
+ */
+export async function proposeDesignSystems(args: {
+  runner: AIRunner
+  /** Short description of the feel, may be empty. */
+  request: string
+  /** An existing brief (product, audience, personality) to design for. */
+  brief?: Partial<DesignBrief>
+  /** Starting tokens the AI sees as "current" (defaults to the neutral system). */
+  base?: DesignTokens
+  count?: number
+  signal?: AbortSignal
+}): Promise<DesignSystemOption[]> {
+  const base = args.base ?? DEFAULT_TOKENS
+  const now = new Date().toISOString()
+  const project: Project = {
+    schemaVersion: PROJECT_SCHEMA_VERSION,
+    id: 'prj_picker',
+    name: args.brief?.productName || 'New design system',
+    onboarded: true,
+    designSystem: {
+      ...createDesignSystem(args.brief?.productName || 'New system'),
+      tokens: structuredClone(base),
+      brief: { ...structuredClone(EMPTY_BRIEF), ...args.brief },
+    },
+    screens: [],
+    chat: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
+    createdAt: now,
+    updatedAt: now,
+  }
+  const request = args.request.trim()
+    ? `Propose a complete design system that feels: ${args.request.trim()}. Make each option clearly different from the others in colour, type and shape.`
+    : 'Propose a complete, distinctive design system. Make each option clearly different from the others in colour, type and shape.'
+  const results = await generateDesignSystemCandidates({
+    runner: args.runner,
+    project,
+    request,
+    count: args.count ?? 3,
+    signal: args.signal,
+  })
+  const ok = results.filter((r): r is Exclude<typeof r, Error> => !(r instanceof Error))
+  if (!ok.length) {
+    const first = results.find((r): r is Error => r instanceof Error)
+    throw first ?? new Error('No design systems came back')
+  }
+  return ok.map((r) => ({
+    label: r.label,
+    rationale: r.rationale,
+    tokens: normalizeTokens(r.tokens, base),
+  }))
 }
 
 export type InterviewStep =
