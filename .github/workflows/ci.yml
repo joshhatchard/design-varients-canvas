@@ -104,7 +104,10 @@ jobs:
             git clean -qfdx
             rm -rf "screens/$SLOT" && mkdir -p screens && cp -r /tmp/screens "screens/$SLOT"
             echo "${{ github.sha }}" > "screens/$SLOT/SOURCE"
-            git add screens && git commit -qm "Screens for $SLOT at ${{ github.sha }}" || exit 0
+            git add -f screens
+            echo "$(ls /tmp/screens | wc -l) style folders; staged: $(git diff --cached --name-only | wc -l) files"
+            git diff --cached --quiet && { echo 'Nothing new to publish'; exit 0; }
+            git commit -qm "Screens for $SLOT at ${{ github.sha }}"
             git push -q origin ci-screens && exit 0
             sleep 5
           done
