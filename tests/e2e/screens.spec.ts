@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 /**
  * Screenshots of every main screen, dark and light, for design review
@@ -39,6 +39,19 @@ for (const ds of styles)
         .click({ timeout: t })
         .catch(() => {})
       await shot('03-canvas-empty')
+      await shot('03b-frame-drawn', async () => {
+        await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+        const box = (await page.getByTestId('canvas').boundingBox())!
+        const cx = box.x + box.width / 2
+        const cy = box.y + box.height / 2
+        await page.mouse.click(cx, cy)
+        await page.keyboard.press('f')
+        await page.mouse.move(cx - 220, cy - 160)
+        await page.mouse.down()
+        await page.mouse.move(cx + 120, cy + 140, { steps: 8 })
+        await page.mouse.up()
+        await page.getByTestId('blank-frame-ask').waitFor({ timeout: t })
+      })
       await page.getByTestId('chat-input').fill('Add a landing page for a design tool')
       await page.getByTestId('chat-input').press('Enter')
       await shot('04-page-interview', () =>
@@ -102,6 +115,28 @@ for (const ds of styles)
           .getByRole('button', { name: /^Recents/ })
           .click({ timeout: 5_000 }),
       )
+      await shot('16-design-systems', () =>
+        page
+          .getByRole('navigation', { name: 'Sidebar' })
+          .getByRole('button', { name: /^Design systems/ })
+          .click({ timeout: 5_000 }),
+      )
+      await shot('17-ds-picker', async () => {
+        await page.getByTestId('new-design-system').click({ timeout: t })
+        await page.getByLabel('Describe the feel').fill('calm fintech')
+        await page.getByTestId('generate-systems').click()
+        await expect(page.getByTestId('system-option')).toHaveCount(3, { timeout: 20_000 })
+        await page.waitForTimeout(1500)
+      })
+      await shot('18-ds-finetune', async () => {
+        await page
+          .getByTestId('system-option')
+          .nth(1)
+          .getByRole('button', { name: /^Use / })
+          .click({ timeout: t })
+        await page.getByRole('complementary', { name: 'Fine-tune' }).waitFor({ timeout: t })
+        await page.waitForTimeout(1500)
+      })
     })
   }
 
