@@ -61,7 +61,7 @@ describe('app sidebar', () => {
     renderShell()
     await waitFor(() => expect(projectRows()).toHaveLength(2))
     expect(projectRows().map((r) => r.textContent)).toEqual(['Agency site', 'Banking app'])
-    expect(within(sidebar()).getByRole('button', { name: /^Recents/ })).toHaveAttribute(
+    expect(within(sidebar()).getByRole('button', { name: 'Home' })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -82,7 +82,7 @@ describe('app sidebar', () => {
       .find((r) => r.dataset.current === 'true')!
     expect(within(open).getByRole('tree', { name: 'Pages' })).toHaveTextContent('Landing')
     // No home section is current inside a project.
-    expect(within(sidebar()).getByRole('button', { name: /^Recents/ })).not.toHaveAttribute(
+    expect(within(sidebar()).getByRole('button', { name: 'Home' })).not.toHaveAttribute(
       'aria-current',
     )
     // Layers are collapsed by default.
@@ -95,6 +95,28 @@ describe('app sidebar', () => {
       target: { value: 'Wallet app' },
     })
     expect(useProject.getState().project?.name).toBe('Wallet app')
+  })
+
+  it('Home is the first item and opens the dashboard from inside a project', () => {
+    useProject.getState().load(store.values().next().value!)
+    useUI.setState({ homeSection: 'trash' })
+    useUI.getState().goProject()
+    renderShell()
+    const home = within(sidebar()).getByRole('button', { name: 'Home' })
+    expect(home.parentElement!.firstElementChild).toBe(home)
+    expect(within(sidebar()).queryByRole('button', { name: 'New project' })).toBeNull()
+    fireEvent.click(home)
+    expect(useUI.getState().route.name).toBe('home')
+    expect(useUI.getState().homeSection).toBe('recents')
+    expect(home).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('on macOS the logo sits below the window controls row', () => {
+    renderShell() // the fake bridge is macOS
+    const row = screen.getByRole('button', { name: 'Hide sidebar' }).parentElement!
+    const logo = within(sidebar()).getByRole('button', { name: 'Variant' })
+    expect(row).not.toContainElement(logo)
+    expect(row.compareDocumentPosition(logo)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('a section clicked inside a project goes home to it', async () => {
@@ -115,9 +137,10 @@ describe('app sidebar', () => {
     expect(sidebar()).toBeInTheDocument()
   })
 
-  it('starts a new project from anywhere', async () => {
+  it('starts a new project from the app menu', async () => {
     renderShell()
-    fireEvent.click(screen.getByTestId('new-project'))
+    fireEvent.click(within(sidebar()).getByRole('button', { name: 'Variant' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^New project/ }))
     await waitFor(() => expect(useUI.getState().route.name).toBe('project'))
     expect(useUI.getState().interviewOpen).toBe(true)
     expect(store.size).toBe(3)

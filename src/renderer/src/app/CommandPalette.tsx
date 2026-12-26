@@ -137,7 +137,7 @@ export function CommandPalette() {
       {
         id: 'home',
         group: 'File',
-        label: 'Go to Recents',
+        label: 'Go to Home',
         run: () => ui().openHomeSection('recents'),
       },
       {

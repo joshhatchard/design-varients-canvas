@@ -126,7 +126,7 @@ for (const ds of styles)
       await shot('15-home-projects', () =>
         page
           .getByRole('navigation', { name: 'Sidebar' })
-          .getByRole('button', { name: /^Recents/ })
+          .getByRole('button', { name: 'Home', exact: true })
           .click({ timeout: 5_000 }),
       )
       await shot('16-design-systems', () =>
@@ -153,6 +153,10 @@ for (const ds of styles)
       })
       // Microflows: a fresh project, Variant's own variants picker, then its 3 ways.
       await shot('19-microflows', async () => {
+        await page
+          .getByRole('navigation', { name: 'Sidebar' })
+          .getByRole('button', { name: 'Home', exact: true })
+          .click({ timeout: t })
         await page.getByTestId('new-project').click({ timeout: t })
         await page
           .getByRole('button', { name: 'Skip for now' })

@@ -95,7 +95,7 @@ export function FirstLaunch({ onNewProject }: { onNewProject(): void }) {
       </div>
 
       <div className="mt-8 flex gap-2">
-        <Button variant="primary" size="lg" onClick={onNewProject}>
+        <Button variant="primary" size="lg" onClick={onNewProject} data-testid="new-project">
           <Plus className="h-4 w-4" /> New project
         </Button>
       </div>

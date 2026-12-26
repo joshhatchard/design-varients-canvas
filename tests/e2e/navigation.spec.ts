@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 // Josh's flow: one sidebar everywhere. Project → Design systems (home) → open one → close
-// (back on home, not the canvas) → project from the sidebar → Recents.
+// (back on home, not the canvas) → project from the sidebar → Home.
 test('navigation between home, design systems and projects', async ({ page }) => {
   await page.goto('/')
   const sidebar = page.getByRole('navigation', { name: 'Sidebar' })
@@ -30,12 +30,12 @@ test('navigation between home, design systems and projects', async ({ page }) =>
   await expect(tune).toBeHidden()
   await expect(systems).toHaveAttribute('aria-current', 'page')
 
-  // Open the project from the sidebar, then Recents takes you home.
+  // Open the project from the sidebar, then Home takes you back.
   await sidebar.getByTestId('sidebar-project').first().click()
   await expect(page.getByTestId('chat-input')).toBeVisible()
-  await sidebar.getByRole('button', { name: /^Recents/ }).click()
+  await sidebar.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(page.getByTestId('chat-input')).toBeHidden()
-  await expect(sidebar.getByRole('button', { name: /^Recents/ })).toHaveAttribute(
+  await expect(sidebar.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   )
