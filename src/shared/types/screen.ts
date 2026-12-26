@@ -70,9 +70,21 @@ export interface PageBrief {
   notes?: string
 }
 
+/**
+ * What a frame holds. 'screen' (the default; absent in older files) is a page.
+ * 'microflow' is a small frame holding one live interaction, run with the
+ * declarative vocabulary in shared/microflows/vocabulary.ts.
+ */
+export type ScreenKind = 'screen' | 'microflow'
+
+/** Default frame size for a new microflow. */
+export const MICROFLOW_SIZE = { width: 480, height: 360 } as const
+
 export interface Screen {
   id: ScreenId
   name: string
+  /** Absent means 'screen'. */
+  kind?: ScreenKind
   device: DevicePreset | 'custom'
   frame: FrameRect
   brief?: PageBrief
@@ -83,4 +95,9 @@ export interface Screen {
   variantGroups: VariantGroup[]
   createdAt: IsoDate
   updatedAt: IsoDate
+}
+
+/** Is this frame a microflow (one live interaction) rather than a page? */
+export function isMicroflow(screen: Pick<Screen, 'kind'> | null | undefined): boolean {
+  return screen?.kind === 'microflow'
 }

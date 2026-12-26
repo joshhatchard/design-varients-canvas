@@ -21,6 +21,7 @@ import type {
   ProjectId,
   Screen,
   ScreenId,
+  ScreenKind,
   Variant,
   VariantGroup,
   VariantGroupId,
@@ -54,6 +55,8 @@ export interface ProjectState {
 
   addScreen(args: {
     name: string
+    /** 'microflow' for a live-interaction frame; absent for a page. */
+    kind?: ScreenKind
     device?: DevicePreset | 'custom'
     brief?: PageBrief
     at?: { x: number; y: number }
@@ -205,7 +208,7 @@ export const useProject = create<ProjectState>()(
           if (s.project) s.project.viewport = v
         }),
 
-      addScreen({ name, device, brief, at, size: customSize, html }) {
+      addScreen({ name, kind, device, brief, at, size: customSize, html }) {
         const id = newScreenId()
         mutate((p) => {
           const d = device ?? 'desktop'
@@ -217,6 +220,7 @@ export const useProject = create<ProjectState>()(
           p.screens.push({
             id,
             name,
+            ...(kind === 'microflow' ? { kind } : {}),
             device: d,
             frame: { x, y, ...size },
             brief,
