@@ -393,9 +393,14 @@ async function dispatch(a: ChatIntent, attachments: ChatAttachment[] = []): Prom
         say('I couldn’t find that screen. Select it on the canvas and ask again.')
         return
       }
+      // A microflow with content gets 3 ways to do its interaction (generation.ts).
+      const html = currentVariant(screen)?.html
+      const ways = isMicroflow(screen) && !!html && !isBlankPage(html)
       return runGeneration(
-        `Making ${variantCount()} variants of **${screen.name}**.`,
-        [`Designing ${variantCount()} variants`],
+        ways
+          ? `Trying 3 ways for **${screen.name}**.`
+          : `Making ${variantCount()} variants of **${screen.name}**.`,
+        [ways ? 'Designing 3 interactions' : `Designing ${variantCount()} variants`],
         screen.id,
         (msgId, signal) =>
           generateScreenVariants(screen.id, a.request, opts(signal)).then(
