@@ -23,6 +23,23 @@ console.log(
 )
 console.log('Building the main process, then the window. The first run can take a minute.\n')
 
+// An `npm install` on top of an older node_modules can leave stale copies of
+// PostCSS behind, which breaks CSS with "Class extends value … is not a constructor".
+try {
+  const viteDir = path.dirname(require.resolve('vite/package.json'))
+  const versions = new Set([
+    require('postcss/package.json').version,
+    createRequire(path.join(viteDir, 'package.json'))('postcss/package.json').version,
+  ])
+  if (versions.size > 1)
+    console.log(
+      `Warning: more than one PostCSS is installed (${[...versions].join(', ')}). If styles fail to load, run:\n` +
+        '  rm -rf node_modules && npm install\n',
+    )
+} catch {
+  /* nothing to compare */
+}
+
 // VS Code and some agents set this for their own Electron; it stops our window opening.
 const env = { ...process.env, VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true' }
 if (env.ELECTRON_RUN_AS_NODE) {
