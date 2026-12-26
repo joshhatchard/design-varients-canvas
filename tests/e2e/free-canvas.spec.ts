@@ -6,6 +6,8 @@ test('draw a frame, insert a heading and edit its text', async ({ page }) => {
   await page.goto('/')
   await page.getByTestId('new-project').click()
   await page.getByRole('button', { name: 'Skip for now' }).click({ timeout: 15_000 })
+  // Wait for the interview dialog's overlay to finish closing; it takes the pointer until then.
+  await expect(page.locator('[role="dialog"], [data-state="closed"].fixed.inset-0')).toHaveCount(0)
 
   const canvas = page.getByTestId('canvas')
   const box = (await canvas.boundingBox())!
@@ -17,24 +19,6 @@ test('draw a frame, insert a heading and edit its text', async ({ page }) => {
   await expect(page.getByTestId('frame-presets')).toBeVisible()
 
   await page.mouse.move(cx - 160, cy - 120)
-  // Debug: what's under the pointer where the drag starts.
-  console.log(
-    'canvas box',
-    JSON.stringify(box),
-    'at drag start:',
-    await page.evaluate(
-      ([x, y]) => {
-        const el = document.elementFromPoint(x!, y!)
-        const chain: string[] = []
-        for (let e: Element | null = el; e && chain.length < 6; e = e.parentElement)
-          chain.push(
-            `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}[${e.getAttribute('data-testid') ?? ''}] .${String(e.className).slice(0, 60)}`,
-          )
-        return chain.join(' < ')
-      },
-      [cx - 160, cy - 120],
-    ),
-  )
   await page.mouse.down()
   await page.mouse.move(cx + 80, cy + 100, { steps: 6 })
   await expect(page.getByTestId('frame-draft')).toBeVisible()
