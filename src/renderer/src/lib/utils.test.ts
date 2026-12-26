@@ -7,3 +7,11 @@ describe('cn', () => {
     expect(cn('text-ink-2', 'text-brand')).toBe('text-brand')
   })
 })
+
+describe('cn with control sizes', () => {
+  it('lets a caller height replace the shared control height', () => {
+    expect(cn('h-control px-4', 'h-7')).toBe('px-4 h-7')
+    expect(cn('size-control-sm', 'size-6')).toBe('size-6')
+    expect(cn('h-row', 'h-9')).toBe('h-9')
+  })
+})

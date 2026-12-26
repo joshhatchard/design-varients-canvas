@@ -17,15 +17,27 @@ export function EmptyState({
 }) {
   return (
     <div
-      className={cn('flex flex-col items-center justify-center gap-3 py-16 text-center', className)}
+      data-slot="empty"
+      className={cn(
+        'flex flex-col items-center justify-center gap-4 px-6 py-20 text-center',
+        className,
+      )}
     >
       {icon && (
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-panel-2 text-ink-2 [&_svg]:h-5 [&_svg]:w-5">
+        <div className="flex size-12 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground [&_svg]:size-5">
           {icon}
         </div>
       )}
-      <div className="text-[16px] leading-6 font-semibold tracking-[-0.01em] text-ink">{title}</div>
-      {description && <div className="max-w-sm text-ui-lg text-ink-2">{description}</div>}
+      <div className="flex flex-col items-center gap-1.5">
+        <div className="text-[16px] leading-6 font-semibold tracking-[-0.01em] text-foreground">
+          {title}
+        </div>
+        {description && (
+          <div className="max-w-sm text-ui-lg leading-relaxed text-muted-foreground">
+            {description}
+          </div>
+        )}
+      </div>
       {actions && <div className="mt-2 flex gap-2">{actions}</div>}
     </div>
   )

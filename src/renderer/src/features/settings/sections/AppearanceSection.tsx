@@ -39,7 +39,7 @@ export function AppearanceSection() {
         >
           <SegmentedControl<UIStyle>
             aria-label="Style"
-            value={ui.style ?? 'classic'}
+            value={ui.style ?? 'techy'}
             onValueChange={(style) => setUi({ style })}
             options={[
               { value: 'classic', label: 'Classic' },

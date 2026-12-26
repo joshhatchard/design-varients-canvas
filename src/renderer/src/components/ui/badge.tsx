@@ -5,8 +5,9 @@ import { cn } from '../../lib/utils'
 
 export interface BadgeProps extends ComponentProps<'span'>, VariantProps<typeof badgeVariants> {}
 
+/** Small status label (shadcn/ui badge). */
 export function Badge({ className, tone, ...props }: BadgeProps) {
-  return <span className={cn(badgeVariants({ tone }), className)} {...props} />
+  return <span data-slot="badge" className={cn(badgeVariants({ tone }), className)} {...props} />
 }
 
 export interface ChipProps extends ComponentProps<'button'> {
@@ -15,19 +16,20 @@ export interface ChipProps extends ComponentProps<'button'> {
   selected?: boolean
 }
 
-/** Clickable pill: prompt suggestions, filters. */
+/** Clickable pill (28px): prompt suggestions, filters. */
 export function Chip({ className, tone = 'neutral', selected, ...props }: ChipProps) {
   return (
     <button
       type="button"
+      data-slot="chip"
       aria-pressed={selected}
       className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-ui-md transition-colors focus-visible:outline-2 focus-visible:outline-brand [&_svg]:h-3 [&_svg]:w-3',
+        "inline-flex h-control-sm shrink-0 items-center gap-1.5 rounded-full border px-3 text-ui-md whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0 [&_svg:not([class*='size-']):not([class*='h-'])]:size-3.5",
         tone === 'ai'
-          ? 'bg-violet-500/12 text-violet-700 hover:bg-violet-500/20 dark:text-violet-300'
+          ? 'border-transparent bg-violet-500/12 text-violet-700 hover:bg-violet-500/20 dark:text-violet-300'
           : selected
-            ? 'bg-brand/15 text-brand'
-            : 'bg-panel-2 text-ink-2 hover:bg-panel-hover hover:text-ink',
+            ? 'border-transparent bg-primary text-primary-foreground'
+            : 'border-border bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
         className,
       )}
       {...props}

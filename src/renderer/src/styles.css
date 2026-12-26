@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* shadcn/ui enter/exit animations (animate-in, fade-in-0, zoom-in-95, slide-in-from-top-2…). */
+@import 'tw-animate-css';
 
 /*
  * App chrome theme (not the generated screens' theme — those get their own
@@ -55,6 +57,13 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+  /* Control sizes (h-control, size-control-sm…). Shared components use these so
+     every button, field and menu row gets the same, roomier rhythm. */
+  --spacing-control-xs: 24px;
+  --spacing-control-sm: 28px;
+  --spacing-control: 36px;
+  --spacing-control-lg: 40px;
+  --spacing-row: 32px;
   --shadow-panel: 0 0 0 1px var(--color-line), 0 4px 16px rgb(0 0 0 / 0.25);
   --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 12px 32px rgb(0 0 0 / 0.45);
   --shadow-frame: 0 1px 3px rgb(0 0 0 / 0.3);
@@ -85,6 +94,59 @@ html:not(.dark) {
   --shadow-pop: 0 0 0 1px var(--color-line-strong), 0 12px 32px rgb(0 0 0 / 0.12);
 }
 
+/*
+ * shadcn/ui variable layer (DESIGN.md, "Components (shadcn/ui)"). shadcn's names
+ * point at the app tokens above, so every style block (classic, linear, techy,
+ * balanced; dark and light) drives the shadcn components too. Change a style
+ * by editing its --color-* / --radius-* tokens, never these.
+ */
+:root {
+  --background: var(--color-app);
+  --foreground: var(--color-ink);
+  --card: var(--color-panel);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-overlay);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-primary);
+  --primary-foreground: var(--color-primary-ink);
+  --secondary: var(--color-panel-2);
+  --secondary-foreground: var(--color-ink);
+  --muted: var(--color-panel-2);
+  --muted-foreground: var(--color-ink-2);
+  --accent: var(--color-panel-hover);
+  --accent-foreground: var(--color-ink);
+  --destructive: var(--color-danger);
+  --destructive-foreground: #ffffff;
+  --border: var(--color-line);
+  --input: var(--color-line-strong);
+  --ring: var(--color-brand);
+  --radius: var(--radius-md);
+}
+
+/* bg-background, text-muted-foreground, border-border, ring-ring… (inline: the
+   utilities read the variables above at use time, so style switches apply live).
+   --color-primary already exists above with the same meaning as shadcn's. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
 html,
 body,
 #root {
@@ -94,7 +156,8 @@ body,
   background: var(--color-app);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: var(--text-ui);
+  font-size: var(--text-body, var(--text-ui));
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'cv11', 'ss01';
   letter-spacing: var(--tracking-ui, 0);
@@ -254,7 +317,7 @@ html[data-ds='linear'] {
   --tracking-ui: -0.005em;
 }
 
-/* B · Techy: Linear's rigour, Vercel/MagicPath feel. Pure greys, hairlines
+/* B · Techy (the default): Linear's rigour, Vercel/MagicPath feel. Pure greys, hairlines
    instead of shadows, monochrome primary, Geist + Geist Mono, sharper corners. */
 html.dark[data-ds='techy'] {
   --color-canvas: #0a0a0a;
@@ -306,12 +369,14 @@ html:not(.dark)[data-ds='techy'] {
 }
 html[data-ds='techy'] {
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* 13px body, comfortable line heights: the default style reads, not squints. */
+  --text-body: 13px;
   --text-ui: 12px;
-  --text-ui--line-height: 16px;
+  --text-ui--line-height: 18px;
   --text-ui-md: 13px;
-  --text-ui-md--line-height: 18px;
+  --text-ui-md--line-height: 20px;
   --text-ui-lg: 14px;
-  --text-ui-lg--line-height: 20px;
+  --text-ui-lg--line-height: 22px;
   --radius-xs: 3px;
   --radius-sm: 5px;
   --radius-md: 6px;
