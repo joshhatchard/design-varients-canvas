@@ -56,7 +56,13 @@ export async function runCliProvider(args: {
       onEvent({ runId: req.runId, type: 'error', message })
       throw new Error(message)
     }
-    onEvent({ runId: req.runId, type: 'done', text: out.text, usage: out.usage })
+    onEvent({
+      runId: req.runId,
+      type: 'done',
+      text: out.text,
+      usage: out.usage,
+      ...(out.limits ? { limits: out.limits } : {}),
+    })
     return { runId: req.runId, text: out.text, usage: out.usage }
   } finally {
     await removeDir(dir)

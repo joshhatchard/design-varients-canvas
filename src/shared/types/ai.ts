@@ -81,7 +81,7 @@ export interface AIRunRequest {
 export type AIStreamEvent =
   | { runId: string; type: 'start' }
   | { runId: string; type: 'delta'; text: string }
-  | { runId: string; type: 'done'; text: string; usage?: AIUsage }
+  | { runId: string; type: 'done'; text: string; usage?: AIUsage; limits?: PlanLimit[] }
   | { runId: string; type: 'error'; message: string }
   | { runId: string; type: 'cancelled' }
   /**
@@ -89,6 +89,22 @@ export type AIStreamEvent =
    * the next provider in the fallback chain. Informational; more deltas follow.
    */
   | { runId: string; type: 'fallback'; from: ProviderId; to: ProviderId; reason: string }
+
+/**
+ * One of the user's plan limits as their CLI reported it during a run (for
+ * example Claude Code's 5-hour and weekly windows, or Codex's primary and
+ * secondary windows). Fields the CLI didn't send are left out.
+ */
+export interface PlanLimit {
+  /** "Session (5h)", "Weekly", ... */
+  label: string
+  /** 0 to 100 when the CLI reports it. */
+  usedPercent?: number
+  /** ISO time the window resets. */
+  resetsAt?: string
+  /** The CLI's own word for it: "allowed", "allowed_warning", "rejected". */
+  status?: string
+}
 
 export interface AIUsage {
   inputTokens?: number

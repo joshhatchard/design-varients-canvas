@@ -6,6 +6,7 @@ import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
 import { ENGINE_INFO } from '../settings/options'
 import { openEngineSetup } from './onboarding-store'
+import { PlanUsage } from './PlanUsage'
 
 /** Bottom of the home sidebar (Figma 1.1 / 1.2): which engine is linked, and Settings. */
 export function EngineStatusCard() {
@@ -39,6 +40,9 @@ export function EngineStatusCard() {
               : 'No AI engine linked yet'}
         </span>
       </div>
+      {linked && (provider === 'claude-code' || provider === 'codex') && (
+        <PlanUsage provider={provider} />
+      )}
       {status && !linked && (
         <p className="mt-1.5 text-ui text-ink-2">
           Link Claude Code, Codex or an API key to start designing.
