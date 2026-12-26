@@ -3,6 +3,7 @@ import type {
   ChatMessageId,
   DesignSystemId,
   ElementId,
+  NoteId,
   ProjectId,
   ScreenId,
   VariantGroupId,
@@ -20,5 +21,6 @@ export const newDesignSystemId = (): DesignSystemId => `ds_${nano()}`
 export const newChatMessageId = (): ChatMessageId => `msg_${nano()}`
 /** Element ids are short: they appear many times in prompts. */
 export const newElementId = (): ElementId => `el_${short()}`
+export const newNoteId = (): NoteId => `note_${nano()}`
 
 export const nowIso = (): string => new Date().toISOString()

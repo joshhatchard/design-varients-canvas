@@ -13,5 +13,6 @@ export type VariantGroupId = `grp_${string}`
 export type DesignSystemId = `ds_${string}`
 export type ChatMessageId = `msg_${string}`
 export type ElementId = `el_${string}`
+export type NoteId = `note_${string}`
 
 export type IsoDate = string

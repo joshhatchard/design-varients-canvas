@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ElementId, ScreenId, SettingsTab, TokenSection, VariantId } from '@shared/types'
 
-export type Tool = 'move' | 'hand' | 'frame'
+export type Tool = 'move' | 'hand' | 'frame' | 'sticky' | 'comment'
 /**
  * The right panel is only the agent chat now. 'design' and 'inspect' stay in
  * the type so older callers compile: 'design' opens the design system editor

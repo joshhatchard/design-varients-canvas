@@ -3,6 +3,7 @@ import { immer } from 'zustand/middleware/immer'
 import { createDesignSystem } from '@shared/design-system/defaults'
 import {
   newChatMessageId,
+  newNoteId,
   newProjectId,
   newScreenId,
   newVariantGroupId,
@@ -10,12 +11,15 @@ import {
   nowIso,
 } from '@shared/ids'
 import type {
+  CanvasNote,
   CanvasViewport,
   ChatMessage,
   DesignSystem,
   DesignSystemVariantGroup,
   DesignTokens,
   DevicePreset,
+  NoteColor,
+  NoteId,
   PageBrief,
   Project,
   ProjectId,
@@ -79,6 +83,21 @@ export interface ProjectState {
   removeScreen(id: ScreenId): void
   /** Remove several screens as one undo step. */
   removeScreens(ids: ScreenId[]): void
+
+  /** Puts a sticky note or comment on the canvas; returns its id. */
+  addNote(args: {
+    kind: CanvasNote['kind']
+    x: number
+    y: number
+    text?: string
+    color?: NoteColor
+  }): NoteId | null
+  /** Typing and dragging coalesce into one undo step per note. */
+  updateNote(
+    id: NoteId,
+    patch: Partial<Pick<CanvasNote, 'x' | 'y' | 'text' | 'color' | 'resolved'>>,
+  ): void
+  removeNote(id: NoteId): void
   duplicateScreen(id: ScreenId): ScreenId | null
 
   /** Creates a group with `count` pending variants; returns their ids. */
@@ -284,6 +303,33 @@ export const useProject = create<ProjectState>()(
       removeScreen: (id) => mutate((p) => void (p.screens = p.screens.filter((s) => s.id !== id))),
       removeScreens: (ids) =>
         mutate((p) => void (p.screens = p.screens.filter((s) => !ids.includes(s.id)))),
+      addNote({ kind, x, y, text = '', color }) {
+        if (!get().project) return null
+        const id = newNoteId()
+        const note: CanvasNote = {
+          id,
+          kind,
+          x: Math.round(x),
+          y: Math.round(y),
+          text,
+          createdAt: nowIso(),
+        }
+        if (kind === 'sticky') note.color = color ?? 'yellow'
+        mutate((p) => void (p.notes ??= []).push(note))
+        return id
+      },
+      updateNote: (id, patch) =>
+        mutate(
+          (p) => {
+            const n = p.notes?.find((x) => x.id === id)
+            if (n) Object.assign(n, patch)
+          },
+          { coalesce: `note:${id}:${Object.keys(patch).sort().join(',')}` },
+        ),
+      removeNote: (id) =>
+        mutate((p) => {
+          if (p.notes) p.notes = p.notes.filter((n) => n.id !== id)
+        }),
       duplicateScreen(id) {
         const src = get().project && findScreen(get().project!, id)
         if (!src) return null
