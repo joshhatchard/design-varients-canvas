@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Blend, Columns2, GripVertical, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
-import { isMicroflow, type Screen, type VariantGroup } from '@shared/types'
+import { isMicroflow, type Screen, type Variant, type VariantGroup } from '@shared/types'
+import { streamStage } from './differences'
 import { firstNewElementId } from '@shared/html/sections'
 import { Button } from '../../components/ui/button'
 import { cn } from '../../lib/utils'
@@ -222,10 +223,11 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
                       </div>
                     )}
                   </div>
-                  <span
-                    className={cn('min-w-0 truncate text-ui-lg', on ? 'text-ink' : 'text-ink-2')}
-                  >
-                    {v.label}
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className={cn('truncate text-ui-lg', on ? 'text-ink' : 'text-ink-2')}>
+                      {v.label}
+                    </span>
+                    <LiveStage v={v} />
                   </span>
                 </button>
                 {on && v.status === 'ready' && (
@@ -279,5 +281,18 @@ function IconBtn({
     >
       {children}
     </button>
+  )
+}
+
+/** While an option streams in: what it's writing now, and how far along it is. */
+function LiveStage({ v }: { v: Variant }) {
+  const stage = streamStage(v)
+  if (!stage) return null
+  return (
+    <span data-testid="stream-stage" className="flex items-center gap-1.5 text-ui text-ai">
+      <Loader2 className="h-3 w-3 animate-spin" />
+      {stage.label}
+      {stage.percent > 0 && <span className="text-ink-3">{stage.percent}%</span>}
+    </span>
   )
 }

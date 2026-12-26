@@ -74,6 +74,12 @@ export interface AppSettings {
   }
   /** Stop a generation that runs longer than this, in seconds (0 = never). */
   generationTimeoutSec?: number
+  /**
+   * 'quality' (default): a planning step first, then each variant at the
+   * engine's default reasoning effort. 'fast': no planning step (fixed,
+   * distinct directions) and low effort, for quicker drafts.
+   */
+  generationSpeed?: 'quality' | 'fast'
   /** Send anonymous nothing: no telemetry exists. Kept for clarity in the UI. */
   telemetry: false
 }
