@@ -71,14 +71,14 @@ for (const ds of styles)
         .getByRole('button', { name: 'Skip, design it now' })
         .click({ timeout: t })
         .catch(() => {})
-      await shot('05-generating', () =>
-        page.getByTestId('variant-card').first().waitFor({ timeout: t }),
-      )
-      await shot('06-variants', () =>
-        page.getByRole('button', { name: 'Pick' }).first().waitFor({ timeout: 30_000 }),
-      )
+      await shot('05-generating', () => page.getByTestId('variant-tray').waitFor({ timeout: t }))
+      await shot('06-variants', async () => {
+        const thumb = page.getByTestId('tray-thumb').nth(1)
+        await expect(thumb).toBeEnabled({ timeout: 30_000 })
+        await thumb.click()
+      })
       await shot('07-canvas-picked', async () => {
-        await page.getByRole('button', { name: 'Pick' }).first().click({ timeout: t })
+        await page.getByRole('button', { name: 'Confirm variant' }).click({ timeout: t })
         await page.keyboard.press('Shift+1')
       })
       await shot('08-element-selected', () =>

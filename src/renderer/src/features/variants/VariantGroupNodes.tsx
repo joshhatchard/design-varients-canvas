@@ -154,7 +154,8 @@ export function VariantGroupNodes({
         </div>
       )}
       <FlipBar {...shared} />
-      {elementId ? <ElementOptions {...shared} /> : <PageStrip {...shared} />}
+      {isMicroflow(screen) &&
+        (elementId ? <ElementOptions {...shared} /> : <PageStrip {...shared} />)}
     </>
   )
 }

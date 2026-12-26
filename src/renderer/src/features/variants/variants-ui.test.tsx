@@ -39,7 +39,6 @@ const { useVariantUI } = await import('./variant-ui')
 const { VariantsLayer } = await import('./VariantsLayer')
 const { VariantGroupNodes } = await import('./VariantGroupNodes')
 const heightsStore = await import('../screens/frame-heights')
-const { GROUP_GAP } = await import('../canvas/layout')
 const generation = await import('../../state/generation')
 
 const BASE = normalizeScreenHtml(
@@ -188,76 +187,6 @@ describe('keyboard', () => {
   })
 })
 
-describe('flip in place and the strip', () => {
-  it('marks options that are still streaming', () => {
-    const { screenId, groupId, variantIds } = setup()
-    useProject.getState().updateVariant(screenId, variantIds[0]!, { status: 'streaming' })
-    const s = scr(screenId)
-    render(
-      <VariantGroupNodes
-        screen={s}
-        group={s.variantGroups.find((g) => g.id === groupId)!}
-        zoom={1}
-        onWheel={() => {}}
-      />,
-    )
-    const card = rtl.getAllByTestId('variant-card')[0]!
-    expect(card.querySelector('[data-testid="frame"]')!.getAttribute('data-streaming')).toBe('yes')
-  })
-
-  it('draws the flipped option over the screen with the element outlined', () => {
-    const { screenId, groupId, btn } = setup()
-    const s = scr(screenId)
-    render(
-      <VariantGroupNodes
-        screen={s}
-        group={s.variantGroups.find((g) => g.id === groupId)!}
-        zoom={1}
-        onWheel={() => {}}
-      />,
-    )
-    const flip = rtl.getByTestId('variant-flip')
-    expect(flip.textContent).toContain('Start 1')
-    expect(flip.querySelector('[data-testid="frame"]')!.getAttribute('data-highlight')).toBe(btn)
-    expect(rtl.getAllByTestId('variant-card')).toHaveLength(3)
-    expect(flip.querySelector('[data-testid="frame"]')!.getAttribute('data-streaming')).toBe('no')
-    fireEvent.click(rtl.getByRole('button', { name: 'Original' }))
-    expect(rtl.queryByTestId('variant-flip')).toBeNull()
-  })
-
-  it('page groups start on the original and pick from the strip', () => {
-    const { screenId, groupId, variantIds } = setup('screen')
-    const s = scr(screenId)
-    render(
-      <VariantGroupNodes
-        screen={s}
-        group={s.variantGroups.find((g) => g.id === groupId)!}
-        zoom={1}
-        onWheel={() => {}}
-      />,
-    )
-    expect(rtl.queryByTestId('variant-flip')).toBeNull()
-    fireEvent.click(rtl.getAllByRole('button', { name: /Pick/ })[2]!)
-    expect(scr(screenId).currentVariantId).toBe(variantIds[2])
-  })
-
-  it('more like this starts a sibling group for that option', () => {
-    const spy = vi.spyOn(generation, 'moreLikeThis').mockResolvedValue(null)
-    const { screenId, groupId, variantIds } = setup()
-    const s = scr(screenId)
-    render(
-      <VariantGroupNodes
-        screen={s}
-        group={s.variantGroups.find((g) => g.id === groupId)!}
-        zoom={1}
-        onWheel={() => {}}
-      />,
-    )
-    fireEvent.click(rtl.getAllByRole('button', { name: 'More like this' })[1]!)
-    expect(spy).toHaveBeenCalledWith(screenId, variantIds[1])
-  })
-})
-
 describe('tray and compare', () => {
   it('shows the active group in the tray and opens compare with the current version first', () => {
     const { screenId, baseId, variantIds } = setup()
@@ -284,53 +213,6 @@ describe('tray and compare', () => {
 })
 
 describe('Figma layout', () => {
-  it('shows element options as cropped previews beside the screen, joined by lines', () => {
-    const { screenId, groupId, variantIds, btn } = setup()
-    const s = scr(screenId)
-    render(
-      <VariantGroupNodes
-        screen={s}
-        group={s.variantGroups.find((g) => g.id === groupId)!}
-        zoom={1}
-        onWheel={() => {}}
-      />,
-    )
-    expect(rtl.getByTestId('element-connectors').querySelectorAll('path')).toHaveLength(3)
-    const crops = rtl.getAllByTestId('element-crop')
-    expect(crops).toHaveLength(3)
-    // hidden until the frame reports where the element is, then shifted so it sits at the top
-    expect(crops[0]!.style.opacity).toBe('0')
-    act(() =>
-      frames.get(`${screenId}:${variantIds[0]}:crop`)!({
-        source: 'dv-frame',
-        frameId: `${screenId}:${variantIds[0]}:crop`,
-        type: 'boxes',
-        boxes: { [btn]: { x: 0, y: 320, width: 200, height: 48, tag: 'button' } },
-        hoverId: null,
-      }),
-    )
-    const crop = rtl.getAllByTestId('element-crop')[0]!
-    expect(crop.style.transform).toBe('translateY(-320px)')
-    expect(crop.style.opacity).toBe('1')
-    expect(rtl.getAllByRole('button', { name: /Accept/ })).toHaveLength(3)
-  })
-
-  it('regenerates one element option on its own', () => {
-    const spy = vi.spyOn(generation, 'retryVariant').mockResolvedValue(true)
-    const { screenId, groupId, variantIds } = setup()
-    const s = scr(screenId)
-    render(
-      <VariantGroupNodes
-        screen={s}
-        group={s.variantGroups.find((g) => g.id === groupId)!}
-        zoom={1}
-        onWheel={() => {}}
-      />,
-    )
-    fireEvent.click(rtl.getAllByRole('button', { name: 'Make this option again' })[2]!)
-    expect(spy).toHaveBeenCalledWith(screenId, groupId, variantIds[2])
-  })
-
   it('the pick bar keeps or extends the option shown', () => {
     const spy = vi.spyOn(generation, 'moreLikeThis').mockResolvedValue(null)
     const { screenId, variantIds } = setup()
@@ -366,37 +248,6 @@ describe('Figma layout', () => {
     const names = useProject.getState().project!.screens.map((s) => s.name)
     expect(names).toEqual(['Landing', 'Landing A', 'Landing B', 'Landing C'])
     expect(scr(screenId).variantGroups[0]!.status).toBe('resolved')
-  })
-})
-
-describe('what differs, and stream stages', () => {
-  it('labels page options with what sets them apart, and streaming ones with their stage', () => {
-    const { screenId, groupId, variantIds } = setup('screen')
-    const st = useProject.getState()
-    st.updateVariant(screenId, variantIds[0]!, {
-      html: normalizeScreenHtml(
-        '<main><section class="grid grid-cols-2"><h1>A</h1><img src="x"></section></main>',
-      ),
-    })
-    st.updateVariant(screenId, variantIds[1]!, {
-      html: normalizeScreenHtml('<main><section class="text-center"><h1>B</h1></section></main>'),
-    })
-    st.updateVariant(screenId, variantIds[2]!, {
-      status: 'streaming',
-      html: '<main>' + 'x'.repeat(2000),
-    })
-    const s = scr(screenId)
-    render(
-      <VariantGroupNodes
-        screen={s}
-        group={s.variantGroups.find((g) => g.id === groupId)!}
-        zoom={1}
-        onWheel={() => {}}
-      />,
-    )
-    const diffs = rtl.getAllByTestId('variant-diff').map((d) => d.textContent)
-    expect(diffs).toEqual(['split layout · imagery', 'centred · no imagery'])
-    expect(rtl.getByTestId('stream-stage').textContent).toBe('Writing copy25%')
   })
 })
 
@@ -447,51 +298,6 @@ describe('mix dialog', () => {
 })
 
 describe('pages longer than the viewport', () => {
-  it('grows the screen, the options and the flip view to the whole page, and keeps the row below', () => {
-    const { screenId, groupId, baseId, variantIds } = setup('screen')
-    const s = scr(screenId)
-    const { width, height, y } = s.frame
-    const group = s.variantGroups.find((g) => g.id === groupId)!
-    const view = render(<VariantGroupNodes screen={s} group={group} zoom={1} onWheel={() => {}} />)
-    const cardTop = () => parseFloat(rtl.getAllByTestId('variant-card')[0]!.style.top)
-    expect(cardTop()).toBe(y + height + GROUP_GAP)
-
-    // The current page and option A report pages taller than the device.
-    act(() => {
-      heightsStore.setContentHeight(heightsStore.contentKey(baseId, width), height + 900)
-      heightsStore.setContentHeight(heightsStore.contentKey(variantIds[0]!, width), height + 1500)
-    })
-    expect(cardTop()).toBe(y + height + 900 + GROUP_GAP)
-    const cards = rtl.getAllByTestId('variant-card')
-    expect(cards[0]!.querySelector('[data-testid="frame"]')!.getAttribute('data-height')).toBe(
-      String(height + 1500),
-    )
-    // Options that haven't reported keep the device height.
-    expect(cards[1]!.querySelector('[data-testid="frame"]')!.getAttribute('data-height')).toBe(
-      String(height),
-    )
-
-    fireEvent.click(rtl.getAllByRole('button', { name: 'A' })[0]!)
-    expect(parseFloat(rtl.getByTestId('variant-flip').style.height)).toBe(height + 1500)
-    view.unmount()
-  })
-
-  it('keeps the row in place and the labels clear of the page at any zoom', () => {
-    const { screenId, groupId } = setup('screen')
-    const s = scr(screenId)
-    const group = s.variantGroups.find((g) => g.id === groupId)!
-    const bottom = s.frame.y + s.frame.height
-    const view = render(<VariantGroupNodes screen={s} group={group} zoom={1} onWheel={() => {}} />)
-    const top1 = rtl.getAllByTestId('variant-card')[0]!.style.top
-    view.rerender(<VariantGroupNodes screen={s} group={group} zoom={0.18} onWheel={() => {}} />)
-    // Zooming doesn't move the options, so the pointer stays on the same spot.
-    expect(rtl.getAllByTestId('variant-card')[0]!.style.top).toBe(top1)
-    // The header still sits below the page.
-    expect(parseFloat(rtl.getByTestId('variant-strip-header').style.top)).toBeGreaterThan(bottom)
-    // The flip hint is dropped when the frame is narrow on screen.
-    expect(rtl.getByTestId('flip-bar').textContent).not.toContain('to flip')
-  })
-
   it('opens tray thumbnails at the new sections of an extended page', () => {
     const { screenId, groupId, variantIds } = setup('screen')
     const added = normalizeScreenHtml(

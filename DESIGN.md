@@ -363,3 +363,4 @@ Picking between variants happens in a floating panel beside what they're for (th
 - Body: options top to bottom, each a thumbnail and its name. Click one to try it on the screen; click again for the original. More like this sits on the chosen row.
 - Footer: Cancel (back to the original) and Confirm variant, which is disabled until an option is chosen.
 - Microflow ways keep their own live cards and don't use the panel.
+- There are no big side-by-side frames under the screen any more (that's how Variant started); the panel is the only picker. Frames already on a saved canvas are left alone.
