@@ -26,8 +26,10 @@ export function App() {
 
   useEffect(() => void load(), [load])
   useEffect(() => {
+    // ?theme=light|dark previews a theme without changing settings (design review).
+    const t = new URLSearchParams(location.search).get('theme') ?? theme
     const dark =
-      theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+      t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
     document.documentElement.classList.toggle('dark', dark)
   }, [theme])
   useEffect(() => {

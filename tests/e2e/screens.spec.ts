@@ -27,7 +27,7 @@ for (const ds of styles)
         }
       }
       const t = 15_000
-      await page.goto(`/?ds=${ds}`)
+      await page.goto(`/?ds=${ds}&theme=${scheme}`)
       await shot('01-home-empty')
       await shot('02-onboarding', () => page.getByTestId('new-project').click({ timeout: t }))
       await page
