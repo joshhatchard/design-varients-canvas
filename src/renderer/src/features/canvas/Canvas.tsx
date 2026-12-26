@@ -236,6 +236,8 @@ export function Canvas() {
           ref.current?.setPointerCapture?.(e.pointerId)
         } else if (noteMode && e.button === 0) {
           // Sticky and comment tools: one click drops one, then back to Move.
+          // No default: the press would otherwise move focus off the new note's text box.
+          e.preventDefault()
           const p = localPoint(e.clientX, e.clientY)
           const at = screenToCanvas(getVp(), p.x, p.y)
           const kind = tool as 'sticky' | 'comment'

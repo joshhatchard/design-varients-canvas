@@ -78,10 +78,14 @@ function useNoteDrag(note: CanvasNote, zoom: number) {
 function NoteText({ note, className }: { note: CanvasNote; className?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
+    // Next frame: the click that made the note must finish moving focus first.
+    const raf = requestAnimationFrame(() => {
+      const el = ref.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    })
+    return () => cancelAnimationFrame(raf)
   }, [])
   const finish = () => {
     const { setEditingNote, editingNoteId } = useCanvas.getState()
