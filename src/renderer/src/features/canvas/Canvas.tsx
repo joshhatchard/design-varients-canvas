@@ -20,6 +20,7 @@ import { rectFromPoints, screensInRect, unionIds } from './geometry'
 import { registerCanvasCommands } from './commands'
 import { useCanvas } from './canvas-store'
 import { ScreenNode } from './ScreenNode'
+import { CanvasNotes } from './CanvasNotes'
 import { CanvasOverlay } from './CanvasOverlay'
 import { Minimap } from './Minimap'
 import { SelectionHandles } from './ResizeHandles'
@@ -190,6 +191,7 @@ export function Canvas() {
 
   const handMode = tool === 'hand' || spaceDown
   const frameMode = tool === 'frame' && !handMode
+  const noteMode = (tool === 'sticky' || tool === 'comment') && !handMode
   // Off-screen frames drop their iframe (selected ones stay live). With no
   // measured size yet (first paint, tests) everything is live.
   const visible = size.width > 0 ? visibleRect(viewport, size.width, size.height) : null
@@ -218,7 +220,13 @@ export function Canvas() {
       data-testid="canvas"
       className="relative h-full w-full select-none overflow-hidden bg-canvas"
       style={{
-        cursor: handMode ? (isPanning ? 'grabbing' : 'grab') : frameMode ? 'crosshair' : 'default',
+        cursor: handMode
+          ? isPanning
+            ? 'grabbing'
+            : 'grab'
+          : frameMode || noteMode
+            ? 'crosshair'
+            : 'default',
       }}
       onPointerDown={(e) => {
         if (handMode || e.button === 1) {
@@ -226,6 +234,18 @@ export function Canvas() {
           panning.current = { x: e.clientX, y: e.clientY }
           setIsPanning(true)
           ref.current?.setPointerCapture?.(e.pointerId)
+        } else if (noteMode && e.button === 0) {
+          // Sticky and comment tools: one click drops one, then back to Move.
+          const p = localPoint(e.clientX, e.clientY)
+          const at = screenToCanvas(getVp(), p.x, p.y)
+          const kind = tool as 'sticky' | 'comment'
+          const id = useProject.getState().addNote({
+            kind,
+            x: kind === 'sticky' ? at.x - 100 : at.x,
+            y: kind === 'sticky' ? at.y - 20 : at.y,
+          })
+          useUI.getState().setTool('move')
+          if (id) useCanvas.getState().setEditingNote(id)
         } else if (frameMode && e.button === 0) {
           const p = localPoint(e.clientX, e.clientY)
           drawing.current = { start: screenToCanvas(getVp(), p.x, p.y), rect: null }
@@ -307,7 +327,7 @@ export function Canvas() {
         style={{
           transform: `scale(${viewport.zoom}) translate(${-viewport.x}px, ${-viewport.y}px)`,
           // Hand and frame tools work over frames too, so frames don't take the pointer.
-          pointerEvents: handMode || frameMode ? 'none' : undefined,
+          pointerEvents: handMode || frameMode || noteMode ? 'none' : undefined,
         }}
       >
         {screens.map((s) => (
@@ -331,10 +351,11 @@ export function Canvas() {
             />
           ) : null
         })}
+        <CanvasNotes zoom={viewport.zoom} />
       </div>
       <CanvasOverlay viewport={viewport} />
-      {!handMode && !frameMode && <SelectionHandles viewport={viewport} />}
-      {!handMode && !frameMode && <SelectionToolbar viewport={viewport} />}
+      {!handMode && !frameMode && !noteMode && <SelectionHandles viewport={viewport} />}
+      {!handMode && !frameMode && !noteMode && <SelectionToolbar viewport={viewport} />}
       {showRulers && size.width > 0 && (
         <Rulers viewport={viewport} size={size} selection={selectionBounds} />
       )}

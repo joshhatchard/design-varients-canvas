@@ -2,7 +2,8 @@ import { createDesignSystem, EMPTY_BRIEF } from '../design-system/defaults'
 import { normalizeTokens } from '../design-system/normalize'
 import { nowIso } from '../ids'
 import type { DesignSystem } from '../types/design-system'
-import type { Project, ProjectSummary } from '../types/project'
+import type { CanvasNote, Project, ProjectSummary } from '../types/project'
+import { NOTE_COLORS } from '../types/project'
 import { PROJECT_SCHEMA_VERSION } from '../types/project'
 import type { Screen, Variant } from '../types/screen'
 import { DEVICE_SIZES } from '../types/screen'
@@ -188,6 +189,26 @@ function normalizeScreen(raw: unknown, now: string): Screen | null {
   }
 }
 
+/** A canvas note, or null if it can't be one. */
+function normalizeNote(raw: unknown, now: string): CanvasNote | null {
+  if (!isObj(raw) || typeof raw.id !== 'string' || !raw.id.startsWith('note_')) return null
+  if (raw.kind !== 'sticky' && raw.kind !== 'comment') return null
+  const note: CanvasNote = {
+    id: raw.id as CanvasNote['id'],
+    kind: raw.kind,
+    x: num(raw.x, 0),
+    y: num(raw.y, 0),
+    text: str(raw.text, ''),
+    createdAt: str(raw.createdAt, now),
+  }
+  if (note.kind === 'sticky')
+    note.color = (NOTE_COLORS as readonly unknown[]).includes(raw.color)
+      ? (raw.color as CanvasNote['color'])
+      : 'yellow'
+  if (note.kind === 'comment' && raw.resolved === true) note.resolved = true
+  return note
+}
+
 /** Fills missing fields and repairs interrupted work. Expects a current-version object. */
 export function normalizeProject(raw: Json): Project {
   const now = nowIso()
@@ -209,6 +230,10 @@ export function normalizeProject(raw: Json): Project {
     createdAt: str(raw.createdAt, now),
     updatedAt: str(raw.updatedAt, now),
   }
+  const notes = arr<unknown>(raw.notes)
+    .map((n) => normalizeNote(n, now))
+    .filter((n): n is CanvasNote => !!n)
+  if (notes.length) project.notes = notes
   if (typeof raw.thumbnail === 'string') project.thumbnail = raw.thumbnail
   return project
 }

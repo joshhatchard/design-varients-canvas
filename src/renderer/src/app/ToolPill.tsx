@@ -4,9 +4,11 @@ import {
   Maximize,
   Monitor,
   MousePointer2,
+  MessageSquare,
   MousePointerClick,
   Smartphone,
   Sparkles,
+  StickyNote,
   Tablet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -32,6 +34,8 @@ export function ToolPill() {
     { id: 'move', icon: MousePointer2, label: 'Move (V)' },
     { id: 'hand', icon: Hand, label: 'Hand (H)' },
     { id: 'frame', icon: Frame, label: 'Frame (F)' },
+    { id: 'sticky', icon: StickyNote, label: 'Sticky note (S)' },
+    { id: 'comment', icon: MessageSquare, label: 'Comment (C)' },
   ]
   return (
     <div

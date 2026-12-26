@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { DevicePreset, ElementId, FrameRect, ScreenId, VariantId } from '@shared/types'
+import type { DevicePreset, ElementId, FrameRect, NoteId, ScreenId, VariantId } from '@shared/types'
 import type { Guide } from './snapping'
 
 /** What a right-click menu acts on. */
@@ -48,6 +48,8 @@ interface CanvasState {
   flowEditIds: ScreenId[]
   /** The "New microflow" template picker. */
   flowPickerOpen: boolean
+  /** The sticky note or comment open for typing (a fresh one opens straight away). */
+  editingNoteId: NoteId | null
   setGuides(g: Guide[]): void
   setMarquee(r: FrameRect | null): void
   toggleMinimap(): void
@@ -62,6 +64,7 @@ interface CanvasState {
   setEditingText(e: CanvasState['editingText']): void
   setFlowEditing(id: ScreenId, editing: boolean): void
   setFlowPicker(open: boolean): void
+  setEditingNote(id: NoteId | null): void
 }
 
 export const useCanvas = create<CanvasState>()((set) => ({
@@ -79,6 +82,7 @@ export const useCanvas = create<CanvasState>()((set) => ({
   editingText: null,
   flowEditIds: [],
   flowPickerOpen: false,
+  editingNoteId: null,
   setGuides: (guides) => set({ guides }),
   setMarquee: (marquee) => set({ marquee }),
   toggleMinimap: () => set((s) => ({ showMinimap: !s.showMinimap })),
@@ -100,4 +104,5 @@ export const useCanvas = create<CanvasState>()((set) => ({
         : s.flowEditIds.filter((x) => x !== id),
     })),
   setFlowPicker: (flowPickerOpen) => set({ flowPickerOpen }),
+  setEditingNote: (editingNoteId) => set({ editingNoteId }),
 }))
