@@ -42,3 +42,13 @@ export function nextFrameName(names: string[]): string {
   }
   return `Frame ${max + 1}`
 }
+
+/** "Microflow N" with the next free number. */
+export function nextMicroflowName(names: string[]): string {
+  let max = 0
+  for (const n of names) {
+    const m = /^Microflow (\d+)$/.exec(n)
+    if (m) max = Math.max(max, Number(m[1]))
+  }
+  return `Microflow ${max + 1}`
+}

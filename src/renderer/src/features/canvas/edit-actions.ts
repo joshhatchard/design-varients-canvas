@@ -1,5 +1,6 @@
 import {
   DEVICE_SIZES,
+  MICROFLOW_SIZE,
   type DevicePreset,
   type ElementId,
   type ScreenId,
@@ -19,8 +20,10 @@ import { currentVariant, useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { deviceForSize } from '../screens/device'
 import { sendToFrame } from '../screens/frame-registry'
+import { getMicroflowTemplate } from '@shared/microflows/templates'
+import { normalizeScreenHtml } from '@shared/html/element-ids'
 import { useCanvas } from './canvas-store'
-import { nextFrameName } from './frame-tool'
+import { nextFrameName, nextMicroflowName } from './frame-tool'
 
 /**
  * Direct manipulation on the canvas: new frames, inline text edits, delete,
@@ -88,6 +91,35 @@ export function createPresetFrame(preset: Exclude<DevicePreset, 'laptop'>): Scre
   useCanvas.getState().setFramePreset(preset)
   const id = createFrame(undefined, DEVICE_SIZES[preset])
   if (id) emit({ type: 'canvas/focus-screen', screenId: id })
+  return id
+}
+
+/**
+ * A new microflow frame (480x360): a starter template's interaction, or a
+ * blank one to describe. Placed beside the others (or at `at`), selected,
+ * in view and in play mode; the frame tool hands back to Move.
+ */
+export function createMicroflow(
+  templateId?: string | null,
+  at?: { x: number; y: number },
+): ScreenId | null {
+  const store = useProject.getState()
+  if (!store.project) return null
+  const template = templateId ? getMicroflowTemplate(templateId) : undefined
+  const names = store.project.screens.map((s) => s.name)
+  const id = store.addScreen({
+    name: template && !names.includes(template.name) ? template.name : nextMicroflowName(names),
+    kind: 'microflow',
+    device: 'custom',
+    at,
+    size: { ...MICROFLOW_SIZE },
+    html: template ? normalizeScreenHtml(template.html) : blankPageHtml(),
+  })
+  const ui = useUI.getState()
+  ui.selectScreens([id])
+  ui.setTool('move')
+  useCanvas.getState().setFlowEditing(id, false)
+  emit({ type: 'canvas/focus-screen', screenId: id })
   return id
 }
 

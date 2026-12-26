@@ -11,7 +11,8 @@ import type { InterviewQuestion } from '../types/chat'
 import type { ElementId, ScreenId } from '../types/ids'
 import { PROJECT_SCHEMA_VERSION, type Project } from '../types/project'
 import type { Screen } from '../types/screen'
-import { DEVICE_SIZES } from '../types/screen'
+import { DEVICE_SIZES, isMicroflow } from '../types/screen'
+import { MICROFLOW_PATTERNS } from '../microflows/templates'
 import { getElementHtml } from '../html/element-ids'
 import { applyEditOps, coerceEditOps, type EditOp, type EditResult } from './edits'
 import {
@@ -32,6 +33,8 @@ import {
   extendScreenPrompt,
   intentPrompt,
   interviewPrompt,
+  microflowWayPrompt,
+  type MicroflowPattern,
   planVariantsPrompt,
   repairTokensPrompt,
   screenVariantPrompt,
@@ -334,7 +337,8 @@ const RETHINK_WORDS =
 export function preferExtend(intent: ChatIntent, project: Project): ChatIntent {
   if (intent.kind !== 'screen-variants') return intent
   const screen = project.screens.find((s) => s.id === intent.screenId)
-  if (!screen || !currentHtml(screen)) return intent
+  // A microflow is one interaction: "add" changes it, it never grows sections.
+  if (!screen || !currentHtml(screen) || isMicroflow(screen)) return intent
   if (!EXTEND_WORDS.test(intent.request) || RETHINK_WORDS.test(intent.request)) return intent
   return { kind: 'extend-screen', screenId: intent.screenId, request: intent.request }
 }
@@ -347,6 +351,8 @@ export async function editScreen(args: {
   signal?: AbortSignal
   repair?: boolean
   images?: AIImageInput[]
+  /** Frame size when the screen is a microflow (its interaction must keep working). */
+  microflow?: { width: number; height: number }
 }): Promise<ParsedScreen> {
   const text = await forPurpose(args.runner, 'edit')(
     withImages(editScreenPrompt({ ...args, imageCount: args.images?.length }), args.images),
@@ -362,6 +368,57 @@ export async function editScreen(args: {
     args.repair !== false,
     args.signal,
   )
+}
+
+/**
+ * "Try 3 ways" for a microflow: `count` versions of the same content, each
+ * built around a different interaction pattern (hover overlay, bottom tabs,
+ * carousel, ...; see MICROFLOW_PATTERNS), in parallel. No planner: the
+ * patterns are the plan, so the options always differ in how they work.
+ */
+export async function generateMicroflowWays(args: {
+  runner: AIRunner
+  project: Project
+  screen: Screen
+  /** The microflow's current html. */
+  html: string
+  request: string
+  count: number
+  /** Override the patterns (defaults to MICROFLOW_PATTERNS from the start). */
+  patterns?: MicroflowPattern[]
+  signal?: AbortSignal
+  onProgress?: (p: VariantProgress) => void
+  repair?: boolean
+}): Promise<(ParsedScreen | Error)[]> {
+  const { runner, project, screen, signal } = args
+  const all = args.patterns?.length ? args.patterns : MICROFLOW_PATTERNS
+  const patterns = Array.from({ length: args.count }, (_, i) => all[i % all.length]!)
+  return Promise.all(
+    patterns.map(async (pattern, index) => {
+      const p = microflowWayPrompt({
+        project,
+        screen,
+        html: args.html,
+        request: args.request,
+        pattern,
+        index,
+        count: args.count,
+        siblings: patterns.filter((_, i) => i !== index).map((x) => x.name),
+      })
+      try {
+        const text = await forPurpose(runner, 'microflow')(p, {
+          signal,
+          onDelta: (t) => args.onProgress?.({ index, partial: parseScreens(t)[0] ?? null }),
+        })
+        const parsed = pickScreen(text)
+        if (!parsed?.html) throw new Error('Model returned no <screen> block')
+        const named = { ...parsed, name: parsed.name || pattern.name }
+        return await enforceTokens(runner, project, 'screen', named, args.repair !== false, signal)
+      } catch (e) {
+        return toError(e)
+      }
+    }),
+  ).then(throwIfAborted(signal))
 }
 
 export interface ScreenshotOptions {

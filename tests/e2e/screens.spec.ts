@@ -102,6 +102,23 @@ for (const ds of styles)
           .getByRole('button', { name: /^Recents/ })
           .click({ timeout: 5_000 }),
       )
+      // Microflows: a fresh project, Variant's own variants picker, then its 3 ways.
+      await shot('19-microflows', async () => {
+        await page.getByTestId('new-project').click({ timeout: t })
+        await page
+          .getByRole('button', { name: 'Skip for now' })
+          .click({ timeout: t })
+          .catch(() => {})
+        await page.locator('[role="dialog"]').first().waitFor({ state: 'detached', timeout: t })
+        const box = (await page.getByTestId('canvas').boundingBox())!
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+        await page.keyboard.press('f')
+        await page.getByTestId('frame-preset-microflow').click({ timeout: t })
+        await page.getByTestId('microflow-template-variants-picker').click({ timeout: t })
+        await page.locator('[role="dialog"]').first().waitFor({ state: 'detached', timeout: t })
+        await page.getByTestId('try-3-ways').click({ timeout: t })
+        await page.getByTestId('way-rationale').nth(2).waitFor({ timeout: 30_000 })
+      })
     })
   }
 

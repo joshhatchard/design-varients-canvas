@@ -7,6 +7,7 @@ import type {
 } from '../../types/ai'
 import { DEFAULT_TOKENS } from '../../design-system/defaults'
 import { getPreset } from '../../design-system/presets'
+import { MOCK_MICROFLOW_WAYS } from '../../microflows/patterns'
 
 /**
  * Deterministic offline provider. Used in tests, in the web demo without an API
@@ -92,6 +93,12 @@ function respond(req: AIRunRequest): string {
       ops: [{ op: 'class', id: edit[1], add: ['text-primary'], remove: [] }],
     })
   }
+  // "Try 3 ways" on a microflow: a different working pattern per option.
+  const way = /^Microflow way (\d+) of \d+:/m.exec(p)
+  if (way) {
+    const w = MOCK_MICROFLOW_WAYS[(Number(way[1]) - 1) % MOCK_MICROFLOW_WAYS.length]!
+    return `<screen name="${w.name}" rationale="${w.rationale}">${w.html}</screen>`
+  }
   const repair = /breaks the design-system rules[\s\S]*?\n\n([\s\S]*?)\n\nReplace each/.exec(p)
   if (repair) {
     const kind = p.includes('<element name=') ? 'element' : 'screen'
@@ -112,6 +119,11 @@ function respond(req: AIRunRequest): string {
   }
   if (p.includes('<element name=')) {
     return `<element name="Mock alternative" rationale="A mock element variant."><button class="rounded-full bg-accent px-6 py-3 font-semibold text-accent-foreground shadow-lg">Mock button ${dirIndex + 1}</button></element>`
+  }
+  // A new or edited microflow frame: answer with a working interaction.
+  if (p.includes('This is a microflow frame') && p.includes('<screen name=')) {
+    const w = MOCK_MICROFLOW_WAYS[dirIndex % MOCK_MICROFLOW_WAYS.length]!
+    return `<screen name="Mock ${w.name.toLowerCase()}" rationale="${w.rationale}">${w.html}</screen>`
   }
   if (p.includes('<screen name=')) {
     const name = /Design the screen "([^"]+)"/.exec(p)?.[1] ?? 'Screen'

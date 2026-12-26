@@ -127,6 +127,23 @@ describe('normalizeProject', () => {
     expect(p.chat[0]!.status).toBe('error')
   })
 
+  it('keeps a microflow kind and treats missing or unknown kinds as pages', () => {
+    const p = migrateProject({
+      id: 'prj_flow',
+      name: 'Flows',
+      screens: [
+        { id: 'scr_a', kind: 'microflow', frame: { x: 0, y: 0, width: 480, height: 360 } },
+        { id: 'scr_b' },
+        { id: 'scr_c', kind: 'rocket' },
+      ],
+    })
+    expect(p.screens.map((s) => s.kind)).toEqual(['microflow', undefined, undefined])
+    expect(p.screens[0]!.frame).toMatchObject({ width: 480, height: 360 })
+    expect('kind' in p.screens[2]!).toBe(false)
+    // A saved project round-trips its microflow.
+    expect(migrateProject(JSON.parse(JSON.stringify(p))).screens[0]!.kind).toBe('microflow')
+  })
+
   it('fills a bare v0 project with defaults', () => {
     const p = migrateProject({ id: 'prj_old', name: 'Old', screens: [{ id: 'scr_1' }] })
     expect(p.schemaVersion).toBe(PROJECT_SCHEMA_VERSION)

@@ -9,6 +9,9 @@ import {
 } from '@shared/html/element-ids'
 import { mergeSection } from '@shared/design-system/css'
 import { appendSections } from '@shared/html/sections'
+import { isBlankPage } from '@shared/html/edit'
+import { isMicroflow } from '@shared/types'
+import { MICROFLOW_PATTERNS } from '@shared/microflows/templates'
 import type {
   AIImageInput,
   ElementId,
@@ -183,6 +186,13 @@ export async function generateScreenVariants(
   request: string,
   opts: GenerationOptions = {},
 ): Promise<VariantGroupId> {
+  // Variants of a microflow with something in it are other ways the interaction could work.
+  const screen = findScreen(screenId)
+  const base = currentVariant(screen)
+  if (isMicroflow(screen) && base?.html && !isBlankPage(base.html)) {
+    const id = await tryMicroflowWays(screenId, request, opts)
+    if (id) return id
+  }
   const count = variantCount()
   return runGroup({
     signal: opts.signal,
@@ -251,6 +261,55 @@ export async function extendScreenVariants(
         ...engineExtras(opts),
       }),
     toScreenHtml: (r) => appendSections(base.html, r.html),
+  })
+}
+
+/** How many options "Try 3 ways" makes. */
+export const MICROFLOW_WAY_COUNT = 3
+/** Group prompt when "Try 3 ways" is pressed without a description. */
+export const MICROFLOW_WAYS_PROMPT = 'Other ways this interaction could work'
+
+/**
+ * "Try 3 ways" on a microflow: three versions of its content, each built
+ * around a different interaction pattern (hover overlay, bottom tabs,
+ * carousel...), side by side as a variant group. Picking one makes it the
+ * microflow's current version. Any open group on the screen is closed first.
+ * Returns null when the screen isn't a microflow with content.
+ */
+export async function tryMicroflowWays(
+  screenId: ScreenId,
+  request = '',
+  opts: GenerationOptions = {},
+): Promise<VariantGroupId | null> {
+  const screen = findScreen(screenId)
+  const base = currentVariant(screen)
+  if (!screen || !isMicroflow(screen) || !base?.html || isBlankPage(base.html)) return null
+  closeOtherOpenGroups(screenId)
+  const ask = request.trim()
+  return runGroup({
+    signal: opts.signal,
+    screenId,
+    scope: { kind: 'screen' },
+    prompt: ask || MICROFLOW_WAYS_PROMPT,
+    count: MICROFLOW_WAY_COUNT,
+    source: () => ({
+      kind: 'edit',
+      prompt: ask || MICROFLOW_WAYS_PROMPT,
+      parentVariantId: base.id,
+    }),
+    fallbackLabel: (i) => `Way ${i + 1}`,
+    run: (signal, onPartial) =>
+      engine.generateMicroflowWays({
+        runner: runAI,
+        project: project(),
+        screen,
+        html: base.html,
+        request: ask,
+        count: MICROFLOW_WAY_COUNT,
+        signal,
+        onProgress: ({ index, partial }) => onPartial(index, partial),
+      }),
+    toScreenHtml: (r) => normalizeScreenHtml(r.html),
   })
 }
 
@@ -486,6 +545,13 @@ export async function regenerateGroup(
       ? first.source.parentVariantId
       : undefined
   closeOtherOpenGroups(screenId)
+  if (isMicroflow(screen) && g.scope.kind === 'screen' && !g.prompt.startsWith(MORE_LIKE_PREFIX)) {
+    const again = await tryMicroflowWays(
+      screenId,
+      g.prompt === MICROFLOW_WAYS_PROMPT ? '' : g.prompt,
+    )
+    if (again) return again
+  }
   if (g.prompt.startsWith(MORE_LIKE_PREFIX) && parent) {
     const parentReady = screen.variants.find((v) => v.id === parent)?.status === 'ready'
     if (parentReady) return moreLikeThis(screenId, parent)
@@ -548,6 +614,29 @@ export async function retryVariant(
       )[0]
       if (!r || r instanceof Error) throw r ?? new Error('No result came back')
       html = replaceElement(base.html, elementId, r.html)
+    } else if (isMicroflow(screen)) {
+      // Another way: the first pattern none of the options (this one included) already is.
+      const parent = v.source.kind === 'edit' ? v.source.parentVariantId : undefined
+      const base = screen.variants.find((x) => x.id === parent) ?? currentVariant(screen)
+      if (!base?.html) throw new Error('The version these options came from is gone')
+      const taken = new Set(
+        g.variantIds.map((id) => screen.variants.find((x) => x.id === id)?.label),
+      )
+      const pattern = MICROFLOW_PATTERNS.find((p) => !taken.has(p.name)) ?? MICROFLOW_PATTERNS[0]!
+      r = (
+        await engine.generateMicroflowWays({
+          runner: runAI,
+          project: project(),
+          screen,
+          html: base.html,
+          request: g.prompt === MICROFLOW_WAYS_PROMPT ? '' : g.prompt,
+          count: 1,
+          patterns: [pattern],
+          signal: ac.signal,
+        })
+      )[0]
+      if (!r || r instanceof Error) throw r ?? new Error('No result came back')
+      html = normalizeScreenHtml(r.html)
     } else {
       r = (
         await engine.generateScreenVariants({
@@ -683,6 +772,9 @@ export async function editScreen(
     html: base.html,
     request,
     signal: opts.signal,
+    ...(isMicroflow(screen) && screen
+      ? { microflow: { width: screen.frame.width, height: screen.frame.height } }
+      : {}),
     ...engineExtras(opts),
   })
   if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')

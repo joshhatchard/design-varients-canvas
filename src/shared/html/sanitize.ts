@@ -13,10 +13,15 @@
  *   other schemes (`expression()`, `javascript:`, `@import`, non-https `url()`)
  * - SVG animation elements (which can rewrite `href`) and `foreignObject` go
  * - comments go
+ * - `data-dv-*` attributes only from the microflow vocabulary
+ *   (shared/microflows/vocabulary.ts: id, name, action, state), and only with
+ *   values that match its strict patterns
  *
  * Uses DOMParser, so it runs in the renderer and in tests (happy-dom), not in
  * the Electron main process.
  */
+
+import { isAllowedDvAttr } from '../microflows/vocabulary'
 
 export interface SanitizeOptions {
   /**
@@ -149,6 +154,7 @@ export function sanitizeTree(container: ParentNode, opts: SanitizeOptions = {}):
       const value = attr.value
       let keep: string | null = value
       if (name.startsWith('on') || DROP_ATTRS.has(name)) keep = null
+      else if (name.startsWith('data-dv-')) keep = isAllowedDvAttr(name, value) ? value : null
       else if (LINK_ATTRS.has(name)) {
         // <use>/<image> in SVG may only point inside the document.
         if ((tag === 'use' || tag === 'image') && !value.trim().startsWith('#'))
