@@ -39,51 +39,7 @@ test('microflow: play the variants picker, try 3 ways, pick the carousel', async
   const carousel = card.locator('iframe').contentFrame()
   const slides = carousel.locator('[data-dv-name="slides"] > article')
   await expect(slides.nth(0)).toHaveAttribute('data-dv-state', 'active', { timeout: 10_000 })
-  // DEBUG(temporary): what the frame sees around the click.
-  await carousel.locator('html').evaluate(() => {
-    const w = window as unknown as { __log: string[] }
-    w.__log = []
-    for (const t of ['pointerdown', 'click'])
-      document.addEventListener(
-        t,
-        (e) => w.__log.push(t + ':' + ((e.target as Element).outerHTML || '').slice(0, 60)),
-        true,
-      )
-  })
-  const nb = (await carousel.getByRole('button', { name: 'Next' }).boundingBox())!
-  console.log(
-    'top hit',
-    JSON.stringify(nb),
-    await page.evaluate(
-      ([x, y]) => {
-        const out: string[] = []
-        for (let el = document.elementFromPoint(x!, y!); el; el = el.parentElement)
-          out.push(
-            el.tagName +
-              '[' +
-              (el.getAttribute('data-testid') || el.getAttribute('title') || '') +
-              '] ' +
-              String(el.className).slice(0, 50) +
-              ' pe=' +
-              getComputedStyle(el).pointerEvents,
-          )
-        return out.slice(0, 12).join(' < ')
-      },
-      [nb.x + nb.width / 2, nb.y + nb.height / 2],
-    ),
-  )
   await carousel.getByRole('button', { name: 'Next' }).click()
-  await page.waitForTimeout(300)
-  console.log(
-    'carousel debug',
-    await carousel.locator('html').evaluate(() => ({
-      cls: document.documentElement.className,
-      log: (window as unknown as { __log: string[] }).__log,
-      states: Array.from(document.querySelectorAll('[data-dv-name="slides"] > article')).map((a) =>
-        a.getAttribute('data-dv-state'),
-      ),
-    })),
-  )
   await expect(slides.nth(1)).toHaveAttribute('data-dv-state', 'active')
   await expect(slides.nth(0)).toHaveAttribute('data-dv-state', 'inactive')
 
