@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import type { AIRunner } from '@shared/ai/runner'
 import { getBridge } from '../platform'
 import { useSettings } from './settings-store'
+import { useRunTimings } from './run-timings'
 
 /**
  * Builds the engine's AIRunner on top of the bridge: picks the provider and
@@ -35,7 +36,11 @@ function release(): void {
 }
 
 export const runAI: AIRunner = async (input, options) => {
+  const queuedAt = performance.now()
   await acquire()
+  const startedAt = performance.now()
+  let firstTextAt: number | null = null
+  let ok = false
   const bridge = getBridge()
   const { settings } = useSettings.getState()
   const provider = settings.provider
@@ -60,6 +65,7 @@ export const runAI: AIRunner = async (input, options) => {
   const off = bridge.ai.onEvent((e) => {
     if (e.runId !== runId) return
     if (e.type === 'delta') {
+      if (firstTextAt === null) firstTextAt = performance.now()
       text += e.text
       options?.onDelta?.(text)
     }
@@ -68,13 +74,35 @@ export const runAI: AIRunner = async (input, options) => {
   options?.signal?.addEventListener('abort', onAbort, { once: true })
   try {
     if (options?.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
-    const res = await bridge.ai.run({ runId, provider, model, ...input })
+    // Faster drafts: low reasoning effort unless the engine asked for a specific one.
+    const effort = input.effort ?? (settings.generationSpeed === 'fast' ? 'low' : undefined)
+    const res = await bridge.ai.run({
+      runId,
+      provider,
+      model,
+      ...input,
+      ...(effort ? { effort } : {}),
+    })
     if (timedOut) throw new GenerationTimeoutError(timeoutSec)
+    ok = true
+    text = res.text
     return res.text
   } catch (e) {
     if (timedOut) throw new GenerationTimeoutError(timeoutSec)
     throw e
   } finally {
+    const end = performance.now()
+    useRunTimings.getState().add({
+      at: Date.now(),
+      purpose: input.purpose,
+      provider,
+      queuedMs: Math.round(startedAt - queuedAt),
+      firstTextMs: firstTextAt === null ? null : Math.round(firstTextAt - startedAt),
+      totalMs: Math.round(end - startedAt),
+      promptChars: (input.system?.length ?? 0) + (input.prompt?.length ?? 0),
+      outputChars: text.length,
+      ok,
+    })
     clearTimeout(timer)
     off()
     options?.signal?.removeEventListener('abort', onAbort)

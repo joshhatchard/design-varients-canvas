@@ -3,6 +3,7 @@ import { SegmentedControl } from '../../../components/ui/segmented'
 import { Select } from '../../../components/ui/select'
 import { Slider } from '../../../components/ui/slider'
 import { useSettings } from '../../../state/settings-store'
+import { useRunTimings } from '../../../state/run-timings'
 import { DEVICE_OPTIONS } from '../options'
 import { SettingsRow, SettingsSection } from '../SettingsRow'
 
@@ -90,6 +91,61 @@ export function GenerationSection() {
           />
         </SettingsRow>
       </SettingsSection>
+      <SettingsSection
+        title="Speed"
+        description="Faster drafts skip the planning step and think less, so variants start sooner. They can be a little less varied."
+      >
+        <SettingsRow label="Generation speed">
+          <SegmentedControl<'quality' | 'fast'>
+            aria-label="Generation speed"
+            value={settings.generationSpeed ?? 'quality'}
+            onValueChange={(generationSpeed) => void update({ generationSpeed })}
+            options={[
+              { value: 'quality', label: 'Best quality' },
+              { value: 'fast', label: 'Faster drafts' },
+            ]}
+          />
+        </SettingsRow>
+        <RecentRuns />
+      </SettingsSection>
     </>
+  )
+}
+
+const secs = (ms: number | null) => (ms === null ? 'none' : `${(ms / 1000).toFixed(1)}s`)
+
+/** Where the time went in the last few AI runs on this computer. */
+function RecentRuns() {
+  const runs = useRunTimings((s) => s.runs)
+  if (!runs.length)
+    return (
+      <p className="text-ui-md text-ink-3">
+        Recent runs show here after you generate something: how long each took to start writing and
+        to finish.
+      </p>
+    )
+  return (
+    <div data-testid="recent-runs" className="space-y-1">
+      <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-4 text-ui text-ink-3">
+        <span>Run</span>
+        <span>Waited</span>
+        <span>First code</span>
+        <span>Total</span>
+      </div>
+      {runs.slice(0, 8).map((r) => (
+        <div
+          key={r.at + (r.purpose ?? '')}
+          className="grid grid-cols-[1fr_auto_auto_auto] gap-x-4 text-ui-md text-ink-2"
+        >
+          <span className="truncate">
+            {r.purpose ?? 'run'}
+            {r.ok ? '' : ' (failed)'} · {Math.round(r.promptChars / 1000)}k chars in
+          </span>
+          <span>{secs(r.queuedMs)}</span>
+          <span>{secs(r.firstTextMs)}</span>
+          <span className="text-ink">{secs(r.totalMs)}</span>
+        </div>
+      ))}
+    </div>
   )
 }

@@ -97,8 +97,13 @@ function microflowArgs(
 }
 
 /** Engine options from GenerationOptions (reference images, when there are any). */
-function engineExtras(opts: GenerationOptions): { images?: AIImageInput[] } {
-  return opts.images?.length ? { images: opts.images } : {}
+function engineExtras(opts: GenerationOptions): { images?: AIImageInput[]; plan?: false } {
+  // Faster drafts skip the planning call: one fewer round trip before variants start.
+  const fast = useSettings.getState().settings.generationSpeed === 'fast'
+  return {
+    ...(opts.images?.length ? { images: opts.images } : {}),
+    ...(fast ? { plan: false as const } : {}),
+  }
 }
 
 export function cancelGroup(groupId: VariantGroupId): void {
