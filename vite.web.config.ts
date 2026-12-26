@@ -16,6 +16,8 @@ export default defineConfig({
   },
   define: { 'import.meta.env.VITE_TARGET': JSON.stringify('web') },
   plugins: [react(), tailwindcss()],
+  // See electron.vite.config.ts: ignore postcss configs in parent folders.
+  css: { postcss: { plugins: [] } },
   build: { outDir: resolve(__dirname, 'dist-web'), emptyOutDir: true },
   server: { port: 5174 },
 })
