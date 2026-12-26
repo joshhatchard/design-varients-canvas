@@ -30,6 +30,7 @@ import { createMicroflow } from '../canvas/edit-actions'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
+import { showGroup } from '../variants/actions'
 import { toPageBrief } from '../interview/briefs'
 import {
   advance,
@@ -744,11 +745,11 @@ export async function screenshotToScreen(attachments: ChatAttachment[], text = '
   return runScreenshot(attachments, undefined, text.trim() || undefined)
 }
 
-/** Jump to the variants a message produced. */
+/** Show the variants a message produced, reopening the set if it was closed. */
 export function focusProducedGroup(groupId: VariantGroupId): void {
   const p = useProject.getState().project
   const screen = p?.screens.find((s) => s.variantGroups.some((g) => g.id === groupId))
-  if (screen) emit({ type: 'canvas/focus-group', screenId: screen.id, groupId })
+  if (screen) showGroup(screen.id, groupId)
   else if (p?.designSystem.variantGroups.some((g) => g.id === groupId))
     useUI.getState().openDesignSystem()
 }

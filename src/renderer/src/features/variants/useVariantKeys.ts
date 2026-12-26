@@ -21,6 +21,11 @@ function isTyping(t: EventTarget | null): boolean {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
 }
 
+/** An open menu uses arrows and Enter itself. */
+function inMenu(t: EventTarget | null): boolean {
+  return t instanceof Element && !!t.closest('[role="menu"]')
+}
+
 /**
  * Keyboard for variants, on the active group (selected screen's open group,
  * else the newest open group):
@@ -43,7 +48,7 @@ export function useVariantKeys(): void {
       e.stopPropagation()
     }
     const h = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return
+      if (isTyping(e.target) || inMenu(e.target)) return
       // The mix dialog handles its own keys (and keeps them from the app).
       if (useVariantUI.getState().mix) return
       const project = useProject.getState().project
