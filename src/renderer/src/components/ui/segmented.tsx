@@ -1,5 +1,5 @@
-import type { KeyboardEvent, ReactNode } from 'react'
-import { useRef } from 'react'
+import * as RadioGroupPrimitive from '@radix-ui/react-radio-group'
+import type { ReactNode } from 'react'
 import { cn } from '../../lib/utils'
 
 export interface SegmentedOption<T extends string> {
@@ -19,7 +19,10 @@ export interface SegmentedControlProps<T extends string> {
   className?: string
 }
 
-/** Figma-style segmented control. A radio group: arrow keys move the selection. */
+/**
+ * Segmented control in the shadcn tabs-list look (md 36px, sm 28px). A radio
+ * group (Radix): arrow keys move the selection.
+ */
 export function SegmentedControl<T extends string>({
   value,
   options,
@@ -28,54 +31,32 @@ export function SegmentedControl<T extends string>({
   className,
   ...aria
 }: SegmentedControlProps<T>) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([])
-  const enabled = options.filter((o) => !o.disabled)
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    const dir =
-      e.key === 'ArrowRight' || e.key === 'ArrowDown'
-        ? 1
-        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
-          ? -1
-          : 0
-    if (!dir || enabled.length === 0) return
-    e.preventDefault()
-    const i = enabled.findIndex((o) => o.value === value)
-    const next = enabled[(i + dir + enabled.length) % enabled.length]!
-    onValueChange(next.value)
-    refs.current[options.indexOf(next)]?.focus()
-  }
-
   return (
-    <div
-      role="radiogroup"
+    <RadioGroupPrimitive.Root
+      value={value}
+      onValueChange={(v) => onValueChange(v as T)}
       aria-label={aria['aria-label']}
-      onKeyDown={onKeyDown}
-      className={cn('inline-flex rounded-[6px] bg-panel-2 p-0.5', className)}
+      loop
+      className={cn(
+        'inline-flex items-stretch rounded-md bg-muted p-[3px]',
+        size === 'sm' ? 'h-control-sm' : 'h-control',
+        className,
+      )}
     >
-      {options.map((o, i) => {
-        const selected = o.value === value
-        return (
-          <button
-            key={o.value}
-            ref={(el) => void (refs.current[i] = el)}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={o.ariaLabel}
-            disabled={o.disabled}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onValueChange(o.value)}
-            className={cn(
-              'inline-flex flex-1 items-center justify-center gap-1 rounded-[4px] px-2.5 text-ui-md whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40 [&_svg]:h-3.5 [&_svg]:w-3.5',
-              size === 'sm' ? 'h-5' : 'h-7',
-              selected ? 'bg-panel-hover text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
-            )}
-          >
-            {o.label}
-          </button>
-        )
-      })}
-    </div>
+      {options.map((o) => (
+        <RadioGroupPrimitive.Item
+          key={o.value}
+          value={o.value}
+          aria-label={o.ariaLabel}
+          disabled={o.disabled}
+          className={cn(
+            "inline-flex flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent text-ui-md font-medium whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-sm dark:data-[state=checked]:border-input dark:data-[state=checked]:bg-input/30 [&_svg]:shrink-0 [&_svg:not([class*='size-']):not([class*='h-'])]:size-4",
+            size === 'sm' ? 'px-2.5' : 'px-3',
+          )}
+        >
+          {o.label}
+        </RadioGroupPrimitive.Item>
+      ))}
+    </RadioGroupPrimitive.Root>
   )
 }

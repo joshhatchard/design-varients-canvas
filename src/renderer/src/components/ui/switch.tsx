@@ -1,36 +1,30 @@
-import type { ButtonHTMLAttributes } from 'react'
+import * as SwitchPrimitive from '@radix-ui/react-switch'
+import type { ComponentProps } from 'react'
 import { cn } from '../../lib/utils'
 
 export interface SwitchProps extends Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
-  'onChange' | 'role'
+  ComponentProps<typeof SwitchPrimitive.Root>,
+  'checked' | 'onCheckedChange' | 'defaultChecked'
 > {
   checked: boolean
   onCheckedChange(checked: boolean): void
 }
 
-/** Toggle switch (role="switch"). Pass aria-label or wrap in a <label>. */
-export function Switch({ checked, onCheckedChange, className, disabled, ...props }: SwitchProps) {
+/** Toggle switch (shadcn/Radix, role="switch"). Pass aria-label or wrap in a <label>. */
+export function Switch({ className, ...props }: SwitchProps) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onCheckedChange(!checked)}
+    <SwitchPrimitive.Root
+      data-slot="switch"
       className={cn(
-        'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-40',
-        checked ? 'bg-brand' : 'bg-line-strong',
+        'peer inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-input dark:data-[state=unchecked]:bg-input/80',
         className,
       )}
       {...props}
     >
-      <span
-        className={cn(
-          'block h-3 w-3 rounded-full bg-white shadow transition-transform duration-150',
-          checked ? 'translate-x-3.5' : 'translate-x-0.5',
-        )}
+      <SwitchPrimitive.Thumb
+        data-slot="switch-thumb"
+        className="pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform data-[state=checked]:translate-x-[17px] data-[state=unchecked]:translate-x-px dark:data-[state=checked]:bg-primary-foreground dark:data-[state=unchecked]:bg-foreground"
       />
-    </button>
+    </SwitchPrimitive.Root>
   )
 }
