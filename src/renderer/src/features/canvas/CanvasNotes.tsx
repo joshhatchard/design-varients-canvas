@@ -54,7 +54,8 @@ function useNoteDrag(note: CanvasNote, zoom: number) {
       if (t.closest('textarea, [data-no-drag]')) return
       start.current = { px: e.clientX, py: e.clientY, x: note.x, y: note.y, moved: false }
       moved.current = false
-      e.currentTarget.setPointerCapture?.(e.pointerId)
+      // No pointer capture yet: capturing now would send the click to the note,
+      // not to the pin or button under the pointer.
     },
     onPointerMove(e: React.PointerEvent<HTMLElement>) {
       const s = start.current
@@ -62,6 +63,7 @@ function useNoteDrag(note: CanvasNote, zoom: number) {
       const dx = (e.clientX - s.px) / zoom
       const dy = (e.clientY - s.py) / zoom
       if (!s.moved && Math.hypot(e.clientX - s.px, e.clientY - s.py) < 3) return
+      if (!s.moved) e.currentTarget.setPointerCapture?.(e.pointerId)
       s.moved = true
       moved.current = true
       useProject
@@ -114,7 +116,7 @@ function NoteText({ note, className }: { note: CanvasNote; className?: string })
 
 function StickyNote({ note, zoom }: { note: CanvasNote; zoom: number }) {
   const editing = useCanvas((s) => s.editingNoteId === note.id)
-  const drag = useNoteDrag(note, zoom)
+  const { moved: _moved, ...drag } = useNoteDrag(note, zoom)
   const color = note.color ?? 'yellow'
   return (
     <div
@@ -165,7 +167,7 @@ function StickyNote({ note, zoom }: { note: CanvasNote; zoom: number }) {
 function CommentPin({ note, zoom }: { note: CanvasNote; zoom: number }) {
   const editing = useCanvas((s) => s.editingNoteId === note.id)
   const [open, setOpen] = useState(false)
-  const drag = useNoteDrag(note, zoom)
+  const { moved, ...drag } = useNoteDrag(note, zoom)
   const showCard = editing || open
   // Open the bubble to the left when there's no room on the right (the agent chat floats there).
   const pinRef = useRef<HTMLButtonElement>(null)
@@ -200,7 +202,7 @@ function CommentPin({ note, zoom }: { note: CanvasNote; zoom: number }) {
         aria-label={note.resolved ? 'Resolved comment' : 'Comment'}
         aria-expanded={showCard}
         onClick={() => {
-          if (drag.moved.current) return
+          if (moved.current) return
           setOpen((o) => !o)
         }}
         className={cn(

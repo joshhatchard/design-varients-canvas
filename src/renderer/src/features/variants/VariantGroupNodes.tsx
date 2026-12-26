@@ -113,7 +113,7 @@ export function VariantGroupNodes({
       {shown?.html && (
         <div
           data-testid="variant-flip"
-          className="absolute bg-white shadow-[var(--shadow-frame)]"
+          className="absolute bg-[var(--dv-page-bg,white)] shadow-[var(--shadow-frame)]"
           style={{
             left: screen.frame.x,
             top: screen.frame.y,
@@ -291,7 +291,7 @@ function PageStrip({
               )}
             </div>
             <div
-              className="bg-white shadow-[var(--shadow-frame)]"
+              className="bg-[var(--dv-page-bg,white)] shadow-[var(--shadow-frame)]"
               style={{
                 height: pos.height,
                 outline: flipped ? `${zoomFs(1)}px solid var(--color-brand)` : undefined,
@@ -445,7 +445,7 @@ function ElementOptions({
               <StageOrDiff v={v} diff={diffs[i]} fs={fs} />
             </button>
             <div
-              className="overflow-hidden bg-white shadow-[var(--shadow-frame)]"
+              className="overflow-hidden bg-[var(--dv-page-bg,white)] shadow-[var(--shadow-frame)]"
               style={{
                 height: pos.height,
                 outline: flipped ? `${fs(1)}px solid var(--color-brand)` : undefined,

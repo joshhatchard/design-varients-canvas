@@ -6,7 +6,12 @@ import { getBridge } from '../platform'
 import { useUI } from '../state/ui-store'
 
 /** Height of the window's top row (sidebar header and window bar line up; Windows overlay is 40px). */
-export const BAR_HEIGHT = 'h-10'
+export const BAR_HEIGHT = 'h-[calc(40px/var(--dv-zoom,1))]'
+/**
+ * Room for the macOS traffic lights. The lights don't scale with page zoom, so
+ * this divides by it (App keeps --dv-zoom up to date).
+ */
+export const MAC_LIGHTS_PAD = 'pl-[calc(88px/var(--dv-zoom,1))]'
 
 /**
  * The slim top row of the main area, on home and in a project: a drag region
@@ -26,8 +31,8 @@ export function WindowBar({ children, className }: { children?: ReactNode; class
       className={cn(
         'drag-region relative flex shrink-0 items-center gap-2 border-b border-line',
         BAR_HEIGHT,
-        !sidebarOpen && mac ? 'pl-20' : 'pl-3',
-        overlayControls ? 'pr-[148px]' : 'pr-3',
+        !sidebarOpen && mac ? MAC_LIGHTS_PAD : 'pl-3',
+        overlayControls ? 'pr-[148px]' : 'pr-4',
         className,
       )}
     >

@@ -30,6 +30,8 @@ export interface Variant {
   html: string
   /** One-line description of the idea behind this variant, from the AI. */
   rationale?: string
+  /** Set once the planning step has named this option (it is then waiting for its code). */
+  planned?: boolean
   /**
    * Microflows only: the prototype script (vanilla JS) that makes this version
    * play as a working mini prototype. Stored apart from `html`, which stays

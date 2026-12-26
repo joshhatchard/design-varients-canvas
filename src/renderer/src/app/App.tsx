@@ -26,6 +26,18 @@ export function App() {
   const density = useSettings((s) => s.settings.ui?.density ?? 'compact')
   const style = useUIStyle()
 
+  // Page zoom (Cmd +/-) scales the UI but not the macOS traffic lights; the top row uses this to keep clear of them.
+  useEffect(() => {
+    // Only the desktop window has no browser chrome around the page, so the ratio is the zoom.
+    if (getBridge().platform !== 'desktop') return
+    const set = () => {
+      const z = window.outerWidth && window.innerWidth ? window.outerWidth / window.innerWidth : 1
+      document.documentElement.style.setProperty('--dv-zoom', String(Math.min(3, Math.max(0.3, z))))
+    }
+    set()
+    window.addEventListener('resize', set)
+    return () => window.removeEventListener('resize', set)
+  }, [])
   useEffect(() => void load(), [load])
   useEffect(() => {
     // ?theme=light|dark previews a theme without changing settings (design review).

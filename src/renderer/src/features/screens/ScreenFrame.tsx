@@ -231,7 +231,13 @@ export function ScreenFrame({
         title={frameId}
         srcDoc={srcDoc}
         sandbox="allow-scripts"
-        style={{ width, height, border: 0, display: 'block', background: 'white' }}
+        style={{
+          width,
+          height,
+          border: 0,
+          display: 'block',
+          background: 'var(--dv-page-bg, white)',
+        }}
       />
       {outlines && (
         <ScreenOverlay

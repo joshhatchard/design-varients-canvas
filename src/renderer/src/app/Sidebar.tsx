@@ -28,7 +28,7 @@ import { useProject } from '../state/project-store'
 import { useUI, type HomeSection } from '../state/ui-store'
 import { LayersPanel } from './LayersPanel'
 import { byRecent, useDesignSystemGroups, useProjectRows, useProjectsList } from './projects-list'
-import { BAR_HEIGHT } from './WindowBar'
+import { BAR_HEIGHT, MAC_LIGHTS_PAD } from './WindowBar'
 
 /** Accessible name of the app sidebar (e2e specs find it by this). */
 export const SIDEBAR_LABEL = 'Sidebar'
@@ -81,7 +81,7 @@ export function Sidebar() {
         className={cn(
           'drag-region flex shrink-0 items-center gap-1 border-b border-line pr-2',
           BAR_HEIGHT,
-          os === 'mac' ? 'pl-20' : 'pl-3',
+          os === 'mac' ? MAC_LIGHTS_PAD : 'pl-3',
         )}
       >
         <AppMenu />
@@ -98,9 +98,11 @@ export function Sidebar() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-3">
+        {/* Inside a project its own pages come first; New project is a quiet row. */}
         <Button
-          variant="primary"
-          className="mb-4 w-full"
+          variant={inProject ? 'ghost' : 'primary'}
+          size={inProject ? 'sm' : undefined}
+          className={cn('mb-4 w-full', inProject && 'justify-start text-ink-2')}
           onClick={() => void createBlankProject()}
           data-testid="new-project"
         >
