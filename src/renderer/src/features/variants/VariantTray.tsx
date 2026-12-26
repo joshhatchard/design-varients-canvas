@@ -10,7 +10,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import type { Screen, VariantGroup } from '@shared/types'
+import { isMicroflow, type Screen, type VariantGroup } from '@shared/types'
 import { firstNewElementId } from '@shared/html/sections'
 import { Button } from '../../components/ui/button'
 import { Chip } from '../../components/ui/badge'
@@ -35,12 +35,15 @@ const THUMB_H = 62
  * group. "Pricing · 3 variants · pick one", "2 of 3" and G; small A / B / C
  * thumbnails between ‹ › (click to flip that option onto the screen,
  * double-click to keep it); Regenerate all, Compare, More like B, Keep B.
+ * Not shown for a microflow's ways: those are picked on their own cards, and
+ * the tray would sit over the captions under them.
  */
 export function VariantTray() {
   const project = useProject((s) => s.project)
   const selected = useUI((s) => s.selectedScreenIds)
   const active = activeGroupFor(project, selected)
-  if (!active) return null
+  // Microflow ways are picked on their cards; the tray would cover their captions.
+  if (!active || isMicroflow(active.screen)) return null
   return <Tray key={active.group.id} screen={active.screen} group={active.group} />
 }
 

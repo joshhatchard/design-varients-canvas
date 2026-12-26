@@ -23,6 +23,17 @@ describe('viewport math', () => {
     const f = fitRect(b, 1000, 600, 0)
     expect(f.zoom).toBe(1)
   })
+  it('leaves extra room above and below when asked', () => {
+    const rect = { x: 0, y: 0, width: 400, height: 500 }
+    const plain = fitRect(rect, 1000, 600, 50)
+    const roomy = fitRect(rect, 1000, 600, 50, 1, { top: 60, bottom: 40 })
+    expect(roomy.zoom).toBeLessThan(plain.zoom)
+    // The rect sits in the band between the insets: 50 + 60 from the top, 50 + 40 from the bottom.
+    const top = canvasToScreen(roomy, 0, 0).y
+    const bottom = canvasToScreen(roomy, 0, 500).y
+    expect(top).toBeCloseTo(110)
+    expect(600 - bottom).toBeCloseTo(90)
+  })
 })
 
 describe('zoom steps', () => {
