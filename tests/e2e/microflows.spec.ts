@@ -50,6 +50,28 @@ test('microflow: play the variants picker, try 3 ways, pick the carousel', async
         true,
       )
   })
+  const nb = (await carousel.getByRole('button', { name: 'Next' }).boundingBox())!
+  console.log(
+    'top hit',
+    JSON.stringify(nb),
+    await page.evaluate(
+      ([x, y]) => {
+        const out: string[] = []
+        for (let el = document.elementFromPoint(x!, y!); el; el = el.parentElement)
+          out.push(
+            el.tagName +
+              '[' +
+              (el.getAttribute('data-testid') || el.getAttribute('title') || '') +
+              '] ' +
+              String(el.className).slice(0, 50) +
+              ' pe=' +
+              getComputedStyle(el).pointerEvents,
+          )
+        return out.slice(0, 12).join(' < ')
+      },
+      [nb.x + nb.width / 2, nb.y + nb.height / 2],
+    ),
+  )
   await carousel.getByRole('button', { name: 'Next' }).click()
   await page.waitForTimeout(300)
   console.log(
