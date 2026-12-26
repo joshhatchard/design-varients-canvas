@@ -480,7 +480,21 @@ export function frameRuntime(
       if (editing) finishEdit(false)
       const t = document.createElement('template')
       t.innerHTML = String(m.html)
+      // Interaction states belong to the runtime: keep them across an html update
+      // unless the new html sets them itself (the same html often arrives again
+      // just after load, and must not undo a click).
+      const kept: Record<string, string> = {}
+      Array.from(root.querySelectorAll('[data-dv-id][data-dv-state]')).forEach((el) => {
+        kept[el.getAttribute('data-dv-id')!] = el.getAttribute('data-dv-state')!
+      })
+      Array.from(t.content.querySelectorAll('[data-dv-id][data-dv-state]')).forEach((el) => {
+        delete kept[el.getAttribute('data-dv-id')!]
+      })
       morph(root, t.content)
+      Object.keys(kept).forEach((id) => {
+        const el = byId(id)
+        if (el && !el.hasAttribute('data-dv-state')) el.setAttribute('data-dv-state', kept[id]!)
+      })
       initStates()
       if (hoverId && !byId(hoverId)) setHover(null, null)
       scheduleSnapshot()

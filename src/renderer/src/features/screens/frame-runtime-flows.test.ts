@@ -51,6 +51,24 @@ describe('microflow interactions', () => {
     expect(states('.dot')).toEqual(['active', 'inactive', 'inactive'])
   })
 
+  it('keeps clicked states when the same html arrives again', () => {
+    const page = `<div data-dv-id="el_s0" data-dv-name="slides"><p data-dv-id="el_s1">1</p><p data-dv-id="el_s2">2</p></div><button id="nx" data-dv-id="el_s3" data-dv-action="next:slides">n</button>`
+    document.body.innerHTML = `<div id="dv-root">${page}</div>`
+    frameRuntime({ frameId, interactive: true }, morphChildren)
+    click('#nx')
+    expect(states('[data-dv-name="slides"] > p')).toEqual(['inactive', 'active'])
+    fromApp({ type: 'set-html', html: page })
+    expect(states('[data-dv-name="slides"] > p')).toEqual(['inactive', 'active'])
+    // html that sets a state itself still wins
+    fromApp({
+      type: 'set-html',
+      html: page
+        .replace('<p data-dv-id="el_s1">', '<p data-dv-id="el_s1" data-dv-state="active">')
+        .replace('<p data-dv-id="el_s2">', '<p data-dv-id="el_s2" data-dv-state="inactive">'),
+    })
+    expect(states('[data-dv-name="slides"] > p')).toEqual(['active', 'inactive'])
+  })
+
   it('keeps a starting state written in the html', () => {
     document.body.innerHTML = `<div id="dv-root"><div data-dv-name="tabs"><p data-dv-state="inactive">1</p><p data-dv-state="active">2</p></div><button data-dv-action="next:tabs">n</button><div data-dv-name="menu" data-dv-state="open"></div><button data-dv-action="toggle:menu">m</button></div>`
     frameRuntime({ frameId, interactive: true }, morphChildren)
