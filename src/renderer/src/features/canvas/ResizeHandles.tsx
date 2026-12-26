@@ -9,13 +9,15 @@ import { HANDLES, handleCursor, resizeFrame, type Handle } from './resize'
 import { deviceForSize } from '../screens/device'
 import { SNAP_PX } from './useScreenDrag'
 
-// Spec: 6×6 white handles with a 1px accent border.
-const SIZE = 6
+// White squares with a 1px accent border, in a larger invisible hit area so
+// they're easy to grab.
+const SIZE = 8
+const HIT = 18
 
 function handlePos(h: Handle, r: { left: number; top: number; width: number; height: number }) {
   const x = h.includes('w') ? r.left : h.includes('e') ? r.left + r.width : r.left + r.width / 2
   const y = h.includes('n') ? r.top : h.includes('s') ? r.top + r.height : r.top + r.height / 2
-  return { left: x - SIZE / 2, top: y - SIZE / 2 }
+  return { left: x - HIT / 2, top: y - HIT / 2 }
 }
 
 /**
@@ -45,8 +47,8 @@ export function ResizeHandles({ viewport, screen }: { viewport: CanvasViewport; 
         <div
           key={h}
           data-testid={`resize-${h}`}
-          className="absolute border border-select bg-white"
-          style={{ ...handlePos(h, r), width: SIZE, height: SIZE, cursor: handleCursor(h) }}
+          className="absolute flex items-center justify-center"
+          style={{ ...handlePos(h, r), width: HIT, height: HIT, cursor: handleCursor(h) }}
           onPointerDown={(e) => {
             if (e.button !== 0) return
             e.stopPropagation()
@@ -90,7 +92,12 @@ export function ResizeHandles({ viewport, screen }: { viewport: CanvasViewport; 
             drag.current = null
             useCanvas.getState().setGuides([])
           }}
-        />
+        >
+          <span
+            className="pointer-events-none block rounded-[1px] border border-select bg-white"
+            style={{ width: SIZE, height: SIZE }}
+          />
+        </div>
       ))}
     </>
   )

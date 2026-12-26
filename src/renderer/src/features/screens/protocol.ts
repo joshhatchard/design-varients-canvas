@@ -119,6 +119,25 @@ export type FrameToApp =
       clientX: number
       clientY: number
     }
+  | {
+      source: 'dv-frame'
+      frameId: string
+      /** Inline text editing started on this element (after `edit-text`). */
+      type: 'text-edit-start'
+      elementId: ElementId
+    }
+  | {
+      source: 'dv-frame'
+      frameId: string
+      /**
+       * Inline text editing ended (Enter, blur, click elsewhere or Escape).
+       * `html` is the element's new inner HTML (untrusted; the app sanitises
+       * it), or null when nothing changed or the edit was cancelled.
+       */
+      type: 'text-edit'
+      elementId: ElementId
+      html: string | null
+    }
 
 /** app → iframe */
 export type AppToFrame =
@@ -141,6 +160,17 @@ export type AppToFrame =
       block?: 'nearest' | 'center' | 'start'
       smooth?: boolean
     }
+  | AppToFrameEdit
+
+/**
+ * Inline text editing (additive). `edit-text` makes the element editable in
+ * place if it holds only text and inline formatting (the frame answers
+ * `text-edit-start`, or nothing for other elements). `end-edit` finishes any
+ * edit in progress as if focus left it.
+ */
+export type AppToFrameEdit =
+  | { target: 'dv-frame'; type: 'edit-text'; elementId: ElementId }
+  | { target: 'dv-frame'; type: 'end-edit' }
 
 export function isFrameMessage(data: unknown): data is FrameToApp {
   return (

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ElementId, FrameRect, ScreenId, VariantId } from '@shared/types'
+import type { DevicePreset, ElementId, FrameRect, ScreenId, VariantId } from '@shared/types'
 import type { Guide } from './snapping'
 
 /** What a right-click menu acts on. */
@@ -15,6 +15,13 @@ export interface ContextMenuState {
   target: MenuTarget
 }
 
+/** The selected element's box in canvas space (reported by its frame), for floating UI. */
+export interface SelectionBox {
+  screenId: ScreenId
+  elementId: ElementId
+  rect: FrameRect
+}
+
 /** Transient canvas state that is not part of the document (never saved). */
 interface CanvasState {
   guides: Guide[]
@@ -25,6 +32,15 @@ interface CanvasState {
   contextMenu: ContextMenuState | null
   /** Screen whose name is being edited on the canvas. */
   renamingScreenId: ScreenId | null
+  /** The frame being drawn with the frame tool, in canvas space. */
+  frameDraft: FrameRect | null
+  /** Size a click with the frame tool makes (Desktop by default). */
+  framePreset: Exclude<DevicePreset, 'laptop'>
+  /** The quick-insert block menu by the selection. */
+  insertMenuOpen: boolean
+  selectionBox: SelectionBox | null
+  /** An element whose text is being edited inline (hides floating UI). */
+  editingText: { screenId: ScreenId; elementId: ElementId } | null
   setGuides(g: Guide[]): void
   setMarquee(r: FrameRect | null): void
   toggleMinimap(): void
@@ -32,15 +48,26 @@ interface CanvasState {
   openContextMenu(m: ContextMenuState): void
   closeContextMenu(): void
   setRenaming(id: ScreenId | null): void
+  setFrameDraft(r: FrameRect | null): void
+  setFramePreset(p: CanvasState['framePreset']): void
+  setInsertMenu(open: boolean): void
+  setSelectionBox(b: SelectionBox | null): void
+  setEditingText(e: CanvasState['editingText']): void
 }
 
 export const useCanvas = create<CanvasState>()((set) => ({
   guides: [],
   marquee: null,
-  showMinimap: true,
+  // Simple chrome by default: the minimap and rulers are a click away in the zoom menu.
+  showMinimap: false,
   showRulers: false,
   contextMenu: null,
   renamingScreenId: null,
+  frameDraft: null,
+  framePreset: 'desktop',
+  insertMenuOpen: false,
+  selectionBox: null,
+  editingText: null,
   setGuides: (guides) => set({ guides }),
   setMarquee: (marquee) => set({ marquee }),
   toggleMinimap: () => set((s) => ({ showMinimap: !s.showMinimap })),
@@ -48,4 +75,9 @@ export const useCanvas = create<CanvasState>()((set) => ({
   openContextMenu: (contextMenu) => set({ contextMenu }),
   closeContextMenu: () => set({ contextMenu: null }),
   setRenaming: (renamingScreenId) => set({ renamingScreenId }),
+  setFrameDraft: (frameDraft) => set({ frameDraft }),
+  setFramePreset: (framePreset) => set({ framePreset }),
+  setInsertMenu: (insertMenuOpen) => set({ insertMenuOpen }),
+  setSelectionBox: (selectionBox) => set({ selectionBox }),
+  setEditingText: (editingText) => set({ editingText }),
 }))

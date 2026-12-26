@@ -17,6 +17,7 @@ function toScreen(v: CanvasViewport, r: FrameRect) {
 export function CanvasOverlay({ viewport }: { viewport: CanvasViewport }) {
   const marquee = useCanvas((s) => s.marquee)
   const guides = useCanvas((s) => s.guides)
+  const frameDraft = useCanvas((s) => s.frameDraft)
   const selectedIds = useUI((s) => s.selectedScreenIds)
   const screens = useProject((s) => s.project?.screens)
   const selectedFrames = (screens ?? [])
@@ -66,6 +67,17 @@ export function CanvasOverlay({ viewport }: { viewport: CanvasViewport }) {
           />
         )
       })}
+      {frameDraft && (
+        <div
+          className="absolute border border-select bg-white/60"
+          data-testid="frame-draft"
+          style={toScreen(viewport, frameDraft)}
+        >
+          <span className="absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-select px-1 text-ui text-brand-ink tabular-nums">
+            {frameDraft.width} × {frameDraft.height}
+          </span>
+        </div>
+      )}
       {marquee && (
         <div
           className="absolute border border-select bg-select/10"

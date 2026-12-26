@@ -21,6 +21,14 @@ export function framesForScreen(screenId: ScreenId): string[] {
   return [...frames.keys()].filter((id) => id === screenId || id.startsWith(`${screenId}:`))
 }
 
+/** Send any message to one frame. Returns false if that frame isn't mounted and ready. */
+export function sendToFrame(frameId: string, m: AppToFrame): boolean {
+  const send = frames.get(frameId)
+  if (!send) return false
+  send(m)
+  return true
+}
+
 export interface ScrollOptions {
   /** Where the element should end up: 'nearest' (default, no move if visible) or 'center'. */
   block?: 'nearest' | 'center' | 'start'

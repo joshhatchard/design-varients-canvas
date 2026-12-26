@@ -28,6 +28,9 @@ import { isNearViewport } from './culling'
 import { ZoomMenu } from './ZoomMenu'
 import { ContextMenu } from './ContextMenu'
 import { VariantGroupNodes } from '../variants/VariantGroupNodes'
+import { SelectionToolbar } from './SelectionToolbar'
+import { frameFromDrag } from './frame-tool'
+import { createFrame } from './edit-actions'
 import { screenDisplayHeight, useContentHeights } from '../screens/frame-heights'
 
 /**
@@ -41,6 +44,10 @@ import { screenDisplayHeight, useContentHeights } from '../screens/frame-heights
  *
  * The one selected screen gets resize handles; rulers toggle with ⇧R; frames
  * far outside the view render a light placeholder instead of an iframe.
+ *
+ * Frame tool (F): drag anywhere to draw a new frame (a blank screen), or
+ * click for one of the preset size. A floating toolbar by the selection
+ * inserts blocks and asks the AI about it.
  *
  * TODO(canvas workstream): cached snapshots for culled/low-zoom frames.
  */
@@ -57,6 +64,7 @@ export function Canvas() {
   const tool = useUI((s) => s.tool)
   const selectScreens = useUI((s) => s.selectScreens)
   const setMarquee = useCanvas((s) => s.setMarquee)
+  const setFrameDraft = useCanvas((s) => s.setFrameDraft)
   const showMinimap = useCanvas((s) => s.showMinimap)
   const showRulers = useCanvas((s) => s.showRulers)
   const selectedIds = useUI((s) => s.selectedScreenIds)
@@ -72,6 +80,7 @@ export function Canvas() {
     additive: boolean
     moved: boolean
   } | null>(null)
+  const drawing = useRef<{ start: { x: number; y: number }; rect: FrameRect | null } | null>(null)
 
   const update = useCallback((v: CanvasViewport) => setViewport(v), [setViewport])
 
@@ -178,6 +187,7 @@ export function Canvas() {
   })
 
   const handMode = tool === 'hand' || spaceDown
+  const frameMode = tool === 'frame' && !handMode
   // Off-screen frames drop their iframe (selected ones stay live). With no
   // measured size yet (first paint, tests) everything is live.
   const visible = size.width > 0 ? visibleRect(viewport, size.width, size.height) : null
@@ -205,12 +215,18 @@ export function Canvas() {
       ref={ref}
       data-testid="canvas"
       className="relative h-full w-full select-none overflow-hidden bg-canvas"
-      style={{ cursor: handMode ? (isPanning ? 'grabbing' : 'grab') : 'default' }}
+      style={{
+        cursor: handMode ? (isPanning ? 'grabbing' : 'grab') : frameMode ? 'crosshair' : 'default',
+      }}
       onPointerDown={(e) => {
         if (handMode || e.button === 1) {
           e.preventDefault()
           panning.current = { x: e.clientX, y: e.clientY }
           setIsPanning(true)
+          ref.current?.setPointerCapture?.(e.pointerId)
+        } else if (frameMode && e.button === 0) {
+          const p = localPoint(e.clientX, e.clientY)
+          drawing.current = { start: screenToCanvas(getVp(), p.x, p.y), rect: null }
           ref.current?.setPointerCapture?.(e.pointerId)
         } else if (e.button === 0 && e.target === ref.current) {
           const p = localPoint(e.clientX, e.clientY)
@@ -230,6 +246,15 @@ export function Canvas() {
           panning.current = { x: e.clientX, y: e.clientY }
           return
         }
+        const d = drawing.current
+        if (d) {
+          const p = localPoint(e.clientX, e.clientY)
+          d.rect = frameFromDrag(d.start, screenToCanvas(getVp(), p.x, p.y), {
+            square: e.shiftKey,
+          })
+          setFrameDraft(d.rect)
+          return
+        }
         const m = marquee.current
         if (!m) return
         const p = localPoint(e.clientX, e.clientY)
@@ -245,6 +270,13 @@ export function Canvas() {
         if (panning.current) {
           panning.current = null
           setIsPanning(false)
+        }
+        const d = drawing.current
+        if (d) {
+          drawing.current = null
+          setFrameDraft(null)
+          if (d.rect) createFrame(d.rect, d.rect)
+          else createFrame({ x: Math.round(d.start.x), y: Math.round(d.start.y) })
         }
         const m = marquee.current
         if (m) {
@@ -262,6 +294,8 @@ export function Canvas() {
       onPointerCancel={() => {
         panning.current = null
         setIsPanning(false)
+        drawing.current = null
+        setFrameDraft(null)
         endMarquee()
       }}
     >
@@ -270,7 +304,8 @@ export function Canvas() {
         className="absolute left-0 top-0 origin-top-left"
         style={{
           transform: `scale(${viewport.zoom}) translate(${-viewport.x}px, ${-viewport.y}px)`,
-          pointerEvents: handMode ? 'none' : undefined,
+          // Hand and frame tools work over frames too, so frames don't take the pointer.
+          pointerEvents: handMode || frameMode ? 'none' : undefined,
         }}
       >
         {screens.map((s) => (
@@ -296,7 +331,8 @@ export function Canvas() {
         })}
       </div>
       <CanvasOverlay viewport={viewport} />
-      {!handMode && <SelectionHandles viewport={viewport} />}
+      {!handMode && !frameMode && <SelectionHandles viewport={viewport} />}
+      {!handMode && !frameMode && <SelectionToolbar viewport={viewport} />}
       {showRulers && size.width > 0 && (
         <Rulers viewport={viewport} size={size} selection={selectionBounds} />
       )}
@@ -352,8 +388,9 @@ function EmptyCanvasHint() {
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
       <div className="text-center text-ui-lg text-ink-3">
-        <div className="text-ink-2">No screens yet</div>
-        <div className="mt-1">Ask in the chat, e.g. “Design a landing page”.</div>
+        <div className="text-ink-2">Nothing here yet</div>
+        <div className="mt-1">Ask in the chat, e.g. “Design a landing page”,</div>
+        <div className="mt-1">or press F and drag to draw a frame.</div>
       </div>
     </div>
   )

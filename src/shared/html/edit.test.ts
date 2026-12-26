@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest'
+import { createDesignSystem } from '../design-system/defaults'
+import { findTokenViolations } from '../ai/tokens'
+import { listElementIds } from './element-ids'
+import {
+  BLOCKS,
+  blankPageHtml,
+  duplicateElement,
+  insertBlock,
+  isBlankPage,
+  removeElement,
+  rootElementIds,
+  setElementContent,
+} from './edit'
+
+const PAGE =
+  '<main data-dv-id="el_main01" class="p-8"><h1 data-dv-id="el_head01">Hello <strong data-dv-id="el_bold01">world</strong></h1><p data-dv-id="el_para01">Text</p></main>'
+
+const ids = (html: string) => listElementIds(html)
+const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html').body
+
+describe('blank pages', () => {
+  it('makes a valid empty page with an id on its root', () => {
+    const html = blankPageHtml()
+    expect(ids(html)).toHaveLength(1)
+    expect(isBlankPage(html)).toBe(true)
+    expect(doc(html).firstElementChild!.className).toContain('bg-background')
+  })
+
+  it('tells blank pages from pages with content', () => {
+    expect(isBlankPage(PAGE)).toBe(false)
+    expect(isBlankPage('<main data-dv-id="el_a0001">Hi</main>')).toBe(false)
+    expect(isBlankPage('<main data-dv-id="el_a0001">  </main>')).toBe(true)
+  })
+
+  it('lists the root ids', () => {
+    expect(rootElementIds(PAGE)).toEqual(['el_main01'])
+  })
+})
+
+describe('setElementContent (inline text edits)', () => {
+  it('replaces the text and keeps every id', () => {
+    const out = setElementContent(
+      PAGE,
+      'el_head01',
+      'Hi <strong data-dv-id="el_bold01">there</strong>',
+    )!
+    const h1 = doc(out).querySelector('[data-dv-id="el_head01"]')!
+    expect(h1.textContent).toBe('Hi there')
+    expect(ids(out)).toEqual(ids(PAGE))
+  })
+
+  it('drops the trailing <br> editing leaves and sanitises the input', () => {
+    const out = setElementContent(PAGE, 'el_para01', 'New text<br>')!
+    expect(doc(out).querySelector('p')!.innerHTML).toBe('New text')
+    const unsafe = setElementContent(PAGE, 'el_para01', 'x<img src=x onerror="alert(1)">')!
+    expect(unsafe).not.toContain('onerror')
+  })
+
+  it('returns null for a missing element', () => {
+    expect(setElementContent(PAGE, 'el_nope01', 'x')).toBeNull()
+  })
+})
+
+describe('removeElement', () => {
+  it('removes the element and its subtree only', () => {
+    const out = removeElement(PAGE, 'el_head01')!
+    expect(ids(out)).toEqual(['el_main01', 'el_para01'])
+  })
+
+  it('keeps the page root', () => {
+    expect(removeElement(PAGE, 'el_main01')).toBeNull()
+    expect(removeElement(PAGE, 'el_nope01')).toBeNull()
+  })
+})
+
+describe('duplicateElement', () => {
+  it('inserts a copy after the original with fresh ids', () => {
+    const res = duplicateElement(PAGE, 'el_head01')!
+    const all = ids(res.html)
+    expect(all).toHaveLength(6)
+    expect(new Set(all).size).toBe(6)
+    const main = doc(res.html).querySelector('main')!
+    expect(main.children[0]!.getAttribute('data-dv-id')).toBe('el_head01')
+    expect(main.children[1]!.getAttribute('data-dv-id')).toBe(res.newId)
+    expect(main.children[1]!.textContent).toBe('Hello world')
+    expect(res.newId).not.toBe('el_head01')
+  })
+
+  it('does not duplicate the page root', () => {
+    expect(duplicateElement(PAGE, 'el_main01')).toBeNull()
+  })
+})
+
+describe('insertBlock', () => {
+  it('inserts after the selected element', () => {
+    const res = insertBlock(PAGE, 'button', 'el_head01')!
+    const main = doc(res.html).querySelector('main')!
+    expect(main.children[1]!.tagName).toBe('BUTTON')
+    expect(main.children[1]!.getAttribute('data-dv-id')).toBe(res.newId)
+    // Existing ids untouched.
+    expect(ids(res.html)).toEqual(expect.arrayContaining(ids(PAGE)))
+  })
+
+  it('appends inside the page root when the root or nothing is selected', () => {
+    for (const after of ['el_main01', null] as const) {
+      const res = insertBlock(PAGE, 'heading', after)!
+      const body = doc(res.html)
+      expect(body.children).toHaveLength(1)
+      expect(body.querySelector('main')!.lastElementChild!.getAttribute('data-dv-id')).toBe(
+        res.newId,
+      )
+    }
+  })
+
+  it('fills a blank page, giving every new element an id', () => {
+    const res = insertBlock(blankPageHtml(), 'card')!
+    expect(isBlankPage(res.html)).toBe(false)
+    expect(doc(res.html).querySelectorAll('*:not([data-dv-id])')).toHaveLength(0)
+  })
+
+  it('returns null when the anchor is missing', () => {
+    expect(insertBlock(PAGE, 'heading', 'el_nope01')).toBeNull()
+  })
+
+  it('uses only design-system token classes', () => {
+    const tokens = createDesignSystem('x').tokens
+    for (const b of BLOCKS) expect(findTokenViolations(b.html, tokens)).toEqual([])
+  })
+})

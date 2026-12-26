@@ -30,6 +30,8 @@ ${fonts ? `<link id="dv-fonts" rel="stylesheet" href="${escapeAttr(fonts)}">` : 
   #dv-root { display: flow-root; }
   [data-dv-id] { scroll-margin: 24px; }
   html.dv-select, html.dv-select * { cursor: default !important; user-select: none; -webkit-user-select: none; }
+  html.dv-select [contenteditable], html.dv-select [contenteditable] * { cursor: text !important; user-select: text; -webkit-user-select: text; }
+  [contenteditable]:focus { outline: none; }
 </style>
 </head><body>
 <div id="dv-root">${toRenderableHtml(args.html)}</div>
