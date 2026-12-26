@@ -144,6 +144,41 @@ describe('normalizeProject', () => {
     expect(migrateProject(JSON.parse(JSON.stringify(p))).screens[0]!.kind).toBe('microflow')
   })
 
+  it('keeps a microflow variant’s prototype script and drops anything that isn’t one', () => {
+    const variant = (id: string, script: unknown) => ({
+      id,
+      screenId: 'scr_a',
+      label: id,
+      html: '<main data-part="root"></main>',
+      source: { kind: 'manual' },
+      status: 'ready',
+      createdAt: '',
+      script,
+    })
+    const p = migrateProject({
+      id: 'prj_flow',
+      name: 'Flows',
+      screens: [
+        {
+          id: 'scr_a',
+          kind: 'microflow',
+          variants: [
+            variant('var_js', '  const a = 1  '),
+            variant('var_obj', { evil: true }),
+            variant('var_empty', '   '),
+          ],
+        },
+      ],
+    })
+    const [js, obj, empty] = p.screens[0]!.variants
+    expect(js!.script).toBe('const a = 1')
+    expect('script' in obj!).toBe(false)
+    expect('script' in empty!).toBe(false)
+    // Saved and loaded again, unchanged; older variants without one stay without.
+    const again = migrateProject(JSON.parse(JSON.stringify(p))).screens[0]!.variants
+    expect(again.map((v) => v.script)).toEqual(['const a = 1', undefined, undefined])
+  })
+
   it('fills a bare v0 project with defaults', () => {
     const p = migrateProject({ id: 'prj_old', name: 'Old', screens: [{ id: 'scr_1' }] })
     expect(p.schemaVersion).toBe(PROJECT_SCHEMA_VERSION)

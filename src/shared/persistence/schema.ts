@@ -6,6 +6,7 @@ import type { Project, ProjectSummary } from '../types/project'
 import { PROJECT_SCHEMA_VERSION } from '../types/project'
 import type { Screen, Variant } from '../types/screen'
 import { DEVICE_SIZES } from '../types/screen'
+import { normalizePrototypeScript } from '../microflows/prototype'
 
 /**
  * Project schema versioning, migrations and load-time repair.
@@ -140,10 +141,14 @@ function normalizeDesignSystem(raw: unknown, projectName: string): DesignSystem 
 
 function normalizeVariant(v: Variant): Variant {
   const html = typeof v.html === 'string' ? v.html : ''
+  // A microflow's prototype script: a string or nothing (older files have none).
+  const { script: rawScript, ...rest } = v
+  const script = normalizePrototypeScript(rawScript)
+  const base = { ...rest, html, ...(script ? { script } : {}) } as Variant
   // A run can't resume after a restart, and its partial HTML may be cut off mid-tag.
   if (v.status === 'pending' || v.status === 'streaming')
-    return { ...v, html, status: 'error', error: 'Interrupted' }
-  return { ...v, html }
+    return { ...base, status: 'error', error: 'Interrupted' }
+  return base
 }
 
 function normalizeScreen(raw: unknown, now: string): Screen | null {

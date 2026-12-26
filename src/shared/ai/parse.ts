@@ -19,6 +19,11 @@ export interface ParsedScreen {
    * Set by the engine after a run; empty or absent means clean.
    */
   violations?: string[]
+  /**
+   * A microflow's prototype script (vanilla JS), when the model wrote one
+   * (see extractPrototypeScript). Never part of `html`.
+   */
+  script?: string
 }
 
 const ENTITIES: Record<string, string> = {
@@ -156,6 +161,36 @@ export function parseLooseHtml(text: string): ParsedScreen | null {
   html = html.slice(0, html.lastIndexOf('>') + 1)
   if (!html) return null
   return { html: sanitizeModelHtml(html).trim(), complete: true }
+}
+
+/**
+ * A microflow's prototype script from model output, and the text without it.
+ * The contract is a fenced ```js block after the `</screen>` block; also
+ * accepted: a ```javascript fence (closed or not), a `<prototype>` or `<script>`
+ * element (inside or after the screen block). The script is taken out of the
+ * text before the html is parsed, so it never reaches the html (which the
+ * sanitiser would strip of scripts anyway). No script gives `script: undefined`.
+ */
+export function extractPrototypeScript(text: string): { script?: string; rest: string } {
+  const patterns = [
+    /```(?:js|javascript|mjs)[ \t]*\n([\s\S]*?)```/i,
+    // The closing fence left off at the very end.
+    /```(?:js|javascript|mjs)[ \t]*\n([\s\S]*)$/i,
+    /<prototype\b[^>]*>([\s\S]*?)<\/prototype\s*>/i,
+    /<script\b[^>]*>([\s\S]*?)<\/script\s*>/i,
+  ]
+  let rest = text
+  const parts: string[] = []
+  for (const re of patterns) {
+    const g = new RegExp(re.source, 'gi')
+    rest = rest.replace(g, (_all, body: string) => {
+      if (body.trim()) parts.push(body.trim())
+      return ''
+    })
+    if (parts.length) break
+  }
+  const script = parts.join('\n\n').trim()
+  return script ? { script, rest } : { rest }
 }
 
 /**
