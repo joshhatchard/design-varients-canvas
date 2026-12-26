@@ -4,8 +4,8 @@ import { expect, test } from '@playwright/test'
 // pick one → change radius and spacing → save → back on home with the new card.
 test('pick a design system from three, fine-tune it and save it', async ({ page }) => {
   await page.goto('/')
-  const sidebar = page.getByRole('navigation', { name: 'Home sections' })
-  const systemsNav = sidebar.getByRole('button', { name: /Design systems/ })
+  const sidebar = page.getByRole('navigation', { name: 'Sidebar' })
+  const systemsNav = sidebar.getByRole('button', { name: /^Design systems/ })
   await systemsNav.click()
   await page.getByTestId('new-design-system').click()
 
