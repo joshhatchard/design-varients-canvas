@@ -10,6 +10,8 @@ export interface ElementSelection {
   elementId: ElementId
 }
 
+export type HomeSection = 'recents' | 'all' | 'systems' | 'templates' | 'trash'
+
 interface UIState {
   route: { name: 'home' } | { name: 'project' }
   tool: Tool
@@ -21,7 +23,10 @@ interface UIState {
   rightPanelWidth: number
   rightPanel: RightPanel
   settings: { open: boolean; tab: SettingsTab }
-  designSystem: { open: boolean; section?: TokenSection }
+  /** returnTo 'home': it was opened from the home screen, so closing goes back there. */
+  designSystem: { open: boolean; section?: TokenSection; returnTo?: 'home' }
+  /** The home screen's sidebar section, kept while you're in a project. */
+  homeSection: HomeSection
   exportOpen: boolean
   interviewOpen: boolean
 
@@ -36,7 +41,8 @@ interface UIState {
   setPanelWidth(side: 'left' | 'right', width: number): void
   openSettings(tab?: SettingsTab): void
   closeSettings(): void
-  openDesignSystem(section?: TokenSection): void
+  openDesignSystem(section?: TokenSection, returnTo?: 'home'): void
+  setHomeSection(section: HomeSection): void
   closeDesignSystem(): void
   setExportOpen(open: boolean): void
   setInterviewOpen(open: boolean): void
@@ -54,10 +60,17 @@ export const useUI = create<UIState>()((set) => ({
   rightPanel: 'chat',
   settings: { open: false, tab: 'general' },
   designSystem: { open: false },
+  homeSection: 'recents',
   exportOpen: false,
   interviewOpen: false,
 
-  goHome: () => set({ route: { name: 'home' }, selectedScreenIds: [], selectedElement: null }),
+  goHome: () =>
+    set({
+      route: { name: 'home' },
+      selectedScreenIds: [],
+      selectedElement: null,
+      designSystem: { open: false },
+    }),
   goProject: () => set({ route: { name: 'project' } }),
   setTool: (tool) => set({ tool }),
   selectScreens: (selectedScreenIds) => set({ selectedScreenIds, selectedElement: null }),
@@ -78,8 +91,14 @@ export const useUI = create<UIState>()((set) => ({
   },
   openSettings: (tab = 'general') => set({ settings: { open: true, tab } }),
   closeSettings: () => set((s) => ({ settings: { ...s.settings, open: false } })),
-  openDesignSystem: (section) => set({ designSystem: { open: true, section } }),
-  closeDesignSystem: () => set({ designSystem: { open: false } }),
+  openDesignSystem: (section, returnTo) => set({ designSystem: { open: true, section, returnTo } }),
+  closeDesignSystem: () =>
+    set((s) =>
+      s.designSystem.returnTo === 'home'
+        ? { designSystem: { open: false }, route: { name: 'home' }, selectedScreenIds: [] }
+        : { designSystem: { open: false } },
+    ),
+  setHomeSection: (homeSection) => set({ homeSection }),
   setExportOpen: (exportOpen) => set({ exportOpen }),
   setInterviewOpen: (interviewOpen) => set({ interviewOpen }),
 }))

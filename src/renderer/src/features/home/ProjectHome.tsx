@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  FileText,
   Folder,
   Info,
   Keyboard,
@@ -27,7 +28,8 @@ import { cn } from '../../lib/utils'
 import { getBridge } from '../../platform'
 import { useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
-import { useUI } from '../../state/ui-store'
+import { useUI, type HomeSection } from '../../state/ui-store'
+import { openProject as openOnCanvas } from './open-project'
 import { openShortcutCheatSheet } from '../settings/cheat-sheet-store'
 import { Composer } from './Composer'
 import { ConnectEngine } from './ConnectEngine'
@@ -50,7 +52,7 @@ import { TemplateCard } from './TemplateCard'
 import { TrashSection } from './TrashSection'
 import { createProjectFromTemplate, TEMPLATES, type ProjectTemplate } from './templates'
 
-type Section = 'recents' | 'all' | 'systems' | 'templates' | 'trash'
+type Section = HomeSection
 
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-4'
 const EMPTY: ProjectSummary[] = []
@@ -62,7 +64,8 @@ const EMPTY: ProjectSummary[] = []
  */
 export function ProjectHome() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
-  const [section, setSection] = useState<Section>('recents')
+  const section = useUI((s) => s.homeSection)
+  const setSection = useUI((s) => s.setHomeSection)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('edited')
   const [pendingDelete, setPendingDelete] = useState<ProjectSummary | null>(null)
@@ -105,14 +108,7 @@ export function ProjectHome() {
   }
 
   const openProject = async (p: Project | ProjectId) => {
-    const project = typeof p === 'string' ? await getBridge().projects.load(p) : p
-    if (!project) {
-      emit({ type: 'toast', level: 'error', message: "That project couldn't be opened." })
-      void refresh()
-      return
-    }
-    useProject.getState().load(project)
-    useUI.getState().goProject()
+    if (!(await openOnCanvas(p))) void refresh()
   }
 
   const createBlank = async (name = 'Untitled') => {
@@ -208,7 +204,10 @@ export function ProjectHome() {
         system={g.system}
         projectCount={g.projects.length}
         onOpen={() => {
-          void openProject(g.projects[0]!).then(() => useUI.getState().openDesignSystem())
+          // Opened from home, so closing the editor comes back here, not to the canvas.
+          void openProject(g.projects[0]!).then(() =>
+            useUI.getState().openDesignSystem(undefined, 'home'),
+          )
         }}
         onStartProject={() => {
           const p = projectFromDesignSystem(
@@ -337,7 +336,28 @@ export function ProjectHome() {
               )
             })}
           </div>
-          <div className="mt-auto">
+          {hasProjects && (
+            <div className="mt-5 min-h-0 overflow-y-auto" data-testid="sidebar-projects">
+              <div className="dv-eyebrow mb-1 px-2 text-ui font-medium text-ink-3">Projects</div>
+              <div className="space-y-0.5">
+                {[...rows]
+                  .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+                  .slice(0, 8)
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => void openProject(p.id)}
+                      className="flex h-7 w-full items-center gap-2 rounded-[6px] px-2 text-left text-ui-md text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+                    >
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-ink-3" />
+                      <span className="truncate">{p.name}</span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+          <div className="mt-auto pt-3">
             <EngineStatusCard />
           </div>
         </nav>
