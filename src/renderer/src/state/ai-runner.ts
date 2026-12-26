@@ -3,6 +3,7 @@ import type { AIRunner } from '@shared/ai/runner'
 import { getBridge } from '../platform'
 import { useSettings } from './settings-store'
 import { useRunTimings } from './run-timings'
+import { usePlanLimits } from './plan-limits'
 
 /**
  * Builds the engine's AIRunner on top of the bridge: picks the provider and
@@ -64,6 +65,7 @@ export const runAI: AIRunner = async (input, options) => {
   let text = ''
   const off = bridge.ai.onEvent((e) => {
     if (e.runId !== runId) return
+    if (e.type === 'done' && e.limits?.length) usePlanLimits.getState().set(provider, e.limits)
     if (e.type === 'delta') {
       if (firstTextAt === null) firstTextAt = performance.now()
       text += e.text

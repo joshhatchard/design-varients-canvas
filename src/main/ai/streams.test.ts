@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { createClaudeStreamParser, createCodexStreamParser, type CliStreamParser } from './streams'
+import {
+  codexLimits,
+  createClaudeStreamParser,
+  createCodexStreamParser,
+  type CliStreamParser,
+} from './streams'
 
 function feed(parser: CliStreamParser, lines: unknown[]): string {
   return lines.map((l) => parser.line(typeof l === 'string' ? l : JSON.stringify(l))).join('')
@@ -189,5 +194,65 @@ describe('Codex exec --json', () => {
     expect(
       q.finish(1, 'Error: Not logged in. Run `codex login` or set CODEX_API_KEY.\n').error,
     ).toBe('Error: Not logged in. Run `codex login` or set CODEX_API_KEY.')
+  })
+})
+
+describe('plan limits', () => {
+  it('reads Claude Code rate limit events into the outcome', () => {
+    const p = createClaudeStreamParser()
+    p.line(
+      JSON.stringify({
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          status: 'allowed',
+          rateLimitType: 'five_hour',
+          resetsAt: 2_000_000_000,
+          utilization: 0.42,
+        },
+      }),
+    )
+    p.line(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok', usage: {} }))
+    const out = p.finish(0, '')
+    expect(out.limits).toEqual([
+      {
+        label: 'Session (5h)',
+        usedPercent: 42,
+        resetsAt: new Date(2_000_000_000 * 1000).toISOString(),
+        status: 'allowed',
+      },
+    ])
+  })
+
+  it('reads Codex primary and secondary windows wherever they are nested', () => {
+    const now = Date.parse('2026-12-26T00:00:00Z')
+    expect(
+      codexLimits(
+        {
+          type: 'token_count',
+          rate_limits: {
+            primary: { used_percent: 10, window_minutes: 300, resets_in_seconds: 60 },
+            secondary: { used_percent: 55.6, window_minutes: 10080 },
+          },
+        },
+        now,
+      ),
+    ).toEqual([
+      { label: 'Session (5h)', usedPercent: 10, resetsAt: new Date(now + 60_000).toISOString() },
+      { label: 'Weekly', usedPercent: 56 },
+    ])
+    expect(
+      codexLimits({ type: 'x', msg: { rate_limits: { primary: { used_percent: 1 } } } }),
+    ).toEqual([{ label: 'Session', usedPercent: 1 }])
+  })
+
+  it('leaves limits out when the CLI sends none', () => {
+    const p = createCodexStreamParser()
+    p.line(
+      JSON.stringify({
+        type: 'item.completed',
+        item: { id: 'a', type: 'agent_message', text: 'hi' },
+      }),
+    )
+    expect(p.finish(0, '').limits).toBeUndefined()
   })
 })
