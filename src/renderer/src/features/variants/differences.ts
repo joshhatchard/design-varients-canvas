@@ -153,9 +153,10 @@ export function describeDifferences(
 
 /** Where a streaming option is, for its badge (Figma frame 4.3). */
 export function streamStage(
-  v: Pick<Variant, 'status' | 'html'>,
+  v: Pick<Variant, 'status' | 'html' | 'planned'>,
 ): { label: string; percent: number } | null {
-  if (v.status === 'pending') return { label: 'Starting', percent: 0 }
+  if (v.status === 'pending')
+    return { label: v.planned ? 'Waiting for the first code' : 'Planning directions', percent: 0 }
   if (v.status !== 'streaming') return null
   const percent = Math.min(95, Math.round((v.html.length / 8000) * 100))
   return { label: v.html.length < 1500 ? 'Laying out' : 'Writing copy', percent }

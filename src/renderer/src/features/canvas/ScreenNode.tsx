@@ -211,7 +211,10 @@ export function ScreenNode({
         )}
       </div>
       <div
-        className={cn('relative bg-white', selected && 'outline outline-select')}
+        className={cn(
+          'relative bg-[var(--dv-page-bg,white)]',
+          selected && 'outline outline-select',
+        )}
         style={{
           height,
           outlineWidth: 1 / zoom,

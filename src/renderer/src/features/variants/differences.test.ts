@@ -59,7 +59,14 @@ describe('describeDifferences (elements)', () => {
 
 describe('streamStage', () => {
   it('tracks how far an option has got', () => {
-    expect(streamStage({ status: 'pending', html: '' })).toEqual({ label: 'Starting', percent: 0 })
+    expect(streamStage({ status: 'pending', html: '' })).toEqual({
+      label: 'Planning directions',
+      percent: 0,
+    })
+    expect(streamStage({ status: 'pending', html: '', planned: true })).toEqual({
+      label: 'Waiting for the first code',
+      percent: 0,
+    })
     expect(streamStage({ status: 'streaming', html: 'x'.repeat(800) })).toEqual({
       label: 'Laying out',
       percent: 10,

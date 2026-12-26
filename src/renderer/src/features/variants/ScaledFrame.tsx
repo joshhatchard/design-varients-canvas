@@ -32,7 +32,10 @@ export function ScaledFrame({
   const scale = width / frameWidth
   const height = cropHeight ?? frameHeight * scale
   return (
-    <div className="relative overflow-hidden bg-white" style={{ width, height }}>
+    <div
+      className="relative overflow-hidden bg-[var(--dv-page-bg,white)]"
+      style={{ width, height }}
+    >
       <div
         className="pointer-events-none absolute left-0 top-0 origin-top-left"
         style={{ width: frameWidth, height: frameHeight, transform: `scale(${scale})` }}

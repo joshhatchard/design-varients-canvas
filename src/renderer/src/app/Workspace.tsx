@@ -38,7 +38,11 @@ export function Workspace() {
   const style = useUIStyle()
   const docked = useSettings((s) => s.settings.ui?.dockPanels ?? false) || style === 'linear'
 
+  const pageBg = useProject((s) => s.project?.designSystem.tokens.colors.background)
   const safe = {
+    // Frames paint the page's own background behind their iframes, so a sub-pixel
+    // gap at fractional zoom shows the page colour, not a white seam.
+    '--dv-page-bg': pageBg || 'white',
     '--dv-safe-left': '0px',
     '--dv-safe-right': docked ? '0px' : `${rightWidth + INSET * 2}px`,
   } as CSSProperties
@@ -52,7 +56,7 @@ export function Workspace() {
         </span>
         <div className="no-drag flex items-center gap-3">
           <SaveIndicator />
-          <Button variant="primary" size="md" onClick={() => useUI.getState().setExportOpen(true)}>
+          <Button variant="primary" size="sm" onClick={() => useUI.getState().setExportOpen(true)}>
             <Download className="h-3.5 w-3.5" /> Export
           </Button>
         </div>

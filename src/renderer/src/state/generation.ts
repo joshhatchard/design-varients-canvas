@@ -127,6 +127,8 @@ async function runGroup(args: {
   run: (
     signal: AbortSignal,
     onPartial: (index: number, partial: ParsedScreen | null) => void,
+    /** The planner's directions, as soon as they're known: names and ideas show before any code. */
+    onPlan: (plans: { name: string; idea: string }[]) => void,
   ) => Promise<Result[]>
   /** Turns one model result into the variant's full screen HTML. */
   toScreenHtml: (r: ParsedScreen) => string
@@ -155,14 +157,23 @@ async function runGroup(args: {
     useProject.getState().setGroupStatus(screenId, groupId, s)
 
   try {
-    const results = await args.run(ac.signal, (i, partial) => {
-      if (partial?.html && !ac.signal.aborted)
-        update(i, {
-          status: 'streaming',
-          html: partial.html,
-          label: partial.name ?? args.fallbackLabel(i),
+    const results = await args.run(
+      ac.signal,
+      (i, partial) => {
+        if (partial?.html && !ac.signal.aborted)
+          update(i, {
+            status: 'streaming',
+            html: partial.html,
+            label: partial.name ?? args.fallbackLabel(i),
+          })
+      },
+      (plans) => {
+        if (ac.signal.aborted) return
+        plans.forEach((p, i) => {
+          if (i < variantIds.length) update(i, { label: p.name, rationale: p.idea, planned: true })
         })
-    })
+      },
+    )
     if (ac.signal.aborted) throw new DOMException('Cancelled', 'AbortError')
     let ok = 0
     variantIds.forEach((_, i) => {
@@ -223,7 +234,7 @@ export async function generateScreenVariants(
     count,
     source: () => ({ kind: 'generate', prompt: request }),
     fallbackLabel: (i) => `Variant ${i + 1}`,
-    run: (signal, onPartial) =>
+    run: (signal, onPartial, onPlan) =>
       engine.generateScreenVariants({
         runner: runAI,
         project: project(),
@@ -231,6 +242,7 @@ export async function generateScreenVariants(
         request,
         count,
         signal,
+        onPlan,
         onProgress: ({ index, partial }) => onPartial(index, partial),
         ...engineExtras(opts),
       }),

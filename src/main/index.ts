@@ -21,7 +21,8 @@ function createWindow(): void {
       process.platform === 'darwin'
         ? undefined
         : { color: '#1e1e1e', symbolColor: '#e5e5e5', height: 40 },
-    trafficLightPosition: { x: 14, y: 12 },
+    // Centred in the 40px top row (12px buttons), with the row's left padding kept clear in CSS.
+    trafficLightPosition: { x: 16, y: 14 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

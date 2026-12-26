@@ -66,7 +66,7 @@ export function SettingsDialog() {
         aria-label="Settings"
         className="fixed inset-0 z-40 flex flex-col bg-app text-ink"
       >
-        <header className="drag-region flex h-10 shrink-0 items-center justify-between border-b border-line bg-app pr-2 pl-20">
+        <header className="drag-region flex h-10 shrink-0 items-center justify-between border-b border-line bg-app pr-2 pl-[calc(88px/var(--dv-zoom,1))]">
           <div className="text-ui-lg font-medium">Settings</div>
           <IconButton
             label="Close settings"
