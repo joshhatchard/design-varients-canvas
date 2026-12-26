@@ -69,7 +69,7 @@ export interface AppSettings {
     accent?: AccentColor
     /** Row heights in panels and menus. */
     density?: 'compact' | 'comfortable'
-    /** The app's visual style (DESIGN.md). Classic is the original Figma-like look. */
+    /** The app's visual style (DESIGN.md). Techy is the default; Classic is the original Figma-like look. */
     style?: UIStyle
   }
   /** Stop a generation that runs longer than this, in seconds (0 = never). */
@@ -103,7 +103,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autosave: true,
   onboardingCompleted: false,
   shortcuts: {},
-  ui: { dockPanels: false, reduceMotion: false, accent: 'blue', density: 'compact' },
+  ui: {
+    dockPanels: false,
+    reduceMotion: false,
+    accent: 'blue',
+    density: 'compact',
+    style: 'techy',
+  },
   generationTimeoutSec: 300,
   telemetry: false,
 }

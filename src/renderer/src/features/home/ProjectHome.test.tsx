@@ -10,6 +10,16 @@ import { useUI } from '../../state/ui-store'
 import { on } from '../../lib/event-bus'
 import { useHomeDetails } from './home-store'
 import { ProjectHome } from './ProjectHome'
+import { AppShell } from '../../app/AppShell'
+import { useProjectsList } from '../../app/projects-list'
+
+/** Home as the app shows it: the app sidebar beside the home page. */
+const renderHome = () =>
+  render(
+    <AppShell>
+      <ProjectHome />
+    </AppShell>,
+  )
 
 function fakeBridge(initial: Project[]) {
   const store = new Map(initial.map((p) => [p.id, structuredClone(p)]))
@@ -77,7 +87,13 @@ beforeEach(() => {
   setBridge(f.bridge)
   useHomeDetails.setState({ details: {} })
   useProject.setState({ project: null })
-  useUI.setState({ route: { name: 'home' }, interviewOpen: false, homeSection: 'recents' })
+  useProjectsList.setState({ projects: null, trashCount: 0 })
+  useUI.setState({
+    route: { name: 'home' },
+    interviewOpen: false,
+    homeSection: 'recents',
+    leftPanelOpen: true,
+  })
 })
 afterEach(() => {
   cleanup()
@@ -93,7 +109,7 @@ const cardNames = () =>
 
 describe('ProjectHome', () => {
   it('lists recent projects newest first; search jumps to All projects', async () => {
-    render(<ProjectHome />)
+    renderHome()
     await screen.findAllByText('Agency site')
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
       /^Good (morning|afternoon|evening)$/,
@@ -110,7 +126,7 @@ describe('ProjectHome', () => {
   it('the prompt box starts a named project and hands the prompt to the chat', async () => {
     const seen: string[] = []
     const off = on('chat/focus-input', (e) => seen.push(e.prefill ?? ''))
-    render(<ProjectHome />)
+    renderHome()
     await screen.findAllByText('Agency site')
     const box = screen.getByLabelText('Describe what to design')
     fireEvent.change(box, { target: { value: 'a pricing page for a yoga studio' } })
@@ -123,7 +139,7 @@ describe('ProjectHome', () => {
   })
 
   it('new project opens the interview (e2e hook)', async () => {
-    render(<ProjectHome />)
+    renderHome()
     fireEvent.click(screen.getByTestId('new-project'))
     await waitFor(() => expect(useUI.getState().route.name).toBe('project'))
     expect(useUI.getState().interviewOpen).toBe(true)
@@ -131,7 +147,7 @@ describe('ProjectHome', () => {
   })
 
   it('starts from a template with screens and skips the interview', async () => {
-    render(<ProjectHome />)
+    renderHome()
     fireEvent.click((await screen.findAllByTestId('template-saas'))[0]!)
     await waitFor(() => expect(useUI.getState().route.name).toBe('project'))
     const p = useProject.getState().project!
@@ -141,14 +157,14 @@ describe('ProjectHome', () => {
   })
 
   it('opens a project', async () => {
-    render(<ProjectHome />)
+    renderHome()
     fireEvent.click(await screen.findByRole('button', { name: 'Open Banking app' }))
     await waitFor(() => expect(useProject.getState().project?.name).toBe('Banking app'))
     expect(useUI.getState().route.name).toBe('project')
   })
 
   it('renames, duplicates and deletes from the card menu', async () => {
-    render(<ProjectHome />)
+    renderHome()
     await screen.findAllByText('Banking app')
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Banking app' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
@@ -173,7 +189,7 @@ describe('ProjectHome', () => {
   })
 
   it('restores from the trash and deletes for good', async () => {
-    render(<ProjectHome />)
+    renderHome()
     await screen.findAllByText('Banking app')
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Banking app' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
@@ -204,7 +220,7 @@ describe('ProjectHome', () => {
   })
 
   it('shows design systems and starts a project from one', async () => {
-    render(<ProjectHome />)
+    renderHome()
     await screen.findAllByText('Agency site')
     fireEvent.click(screen.getByRole('button', { name: /^Design systems/ }))
     // Both projects use the default tokens, so they share one system card.
@@ -219,7 +235,7 @@ describe('ProjectHome', () => {
 
   it('shows the first-launch page with no projects', async () => {
     setBridge(fakeBridge([]).bridge)
-    render(<ProjectHome />)
+    renderHome()
     expect(
       await screen.findByRole('heading', { name: 'Design screens by talking' }),
     ).toBeInTheDocument()
@@ -228,7 +244,7 @@ describe('ProjectHome', () => {
   })
 
   it('⌘N starts a project and ⌘K focuses search', async () => {
-    render(<ProjectHome />)
+    renderHome()
     await screen.findAllByText('Agency site')
     fireEvent.keyDown(window, { key: 'k', metaKey: true })
     expect(screen.getByLabelText('Search projects')).toHaveFocus()

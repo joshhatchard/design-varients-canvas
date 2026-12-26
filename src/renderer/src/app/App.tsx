@@ -8,6 +8,7 @@ import { SettingsDialog } from '../features/settings/SettingsDialog'
 import { ExportDialog } from '../features/export/ExportDialog'
 import { InterviewDialog } from '../features/interview/InterviewDialog'
 import { Workspace } from './Workspace'
+import { AppShell } from './AppShell'
 import { DesignSystemEditorHost } from '../features/design-system/DesignSystemEditor'
 import { useAutosave } from './useAutosave'
 import { useShortcuts } from './useShortcuts'
@@ -49,7 +50,9 @@ export function App() {
 
   return (
     <>
-      {route.name === 'project' && hasProject ? <Workspace /> : <ProjectHome />}
+      <AppShell>
+        {route.name === 'project' && hasProject ? <Workspace /> : <ProjectHome />}
+      </AppShell>
       {route.name === 'project' && hasProject && <DesignSystemEditorHost />}
       <SettingsDialog />
       <ExportDialog />

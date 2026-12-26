@@ -36,7 +36,7 @@ export const SHORTCUTS = [
   { id: 'canvas.zoom100', label: 'Zoom to 100%', group: 'Canvas', defaultBinding: 'mod+0' },
   {
     id: 'view.toggleLeftPanel',
-    label: 'Show or hide layers panel',
+    label: 'Show or hide sidebar',
     group: 'View',
     defaultBinding: 'mod+\\',
   },

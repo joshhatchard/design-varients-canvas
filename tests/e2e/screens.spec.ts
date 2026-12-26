@@ -68,9 +68,13 @@ for (const ds of styles)
           .click({ timeout: t }),
       )
       await page.keyboard.press('Escape')
-      await shot('09-design-system', () =>
-        page.getByText('Design system', { exact: true }).first().click({ timeout: t }),
-      )
+      // The design system editor opens from the command palette (no right-panel tab any more).
+      await shot('09-design-system', async () => {
+        await openPalette(page)
+        await page.getByPlaceholder('Search actions and screens').fill('Open design system')
+        await page.keyboard.press('Enter')
+        await page.getByRole('dialog', { name: 'Design system' }).waitFor({ timeout: t })
+      })
       await page.keyboard.press('Escape')
       await shot('10-export', () =>
         page.getByRole('button', { name: 'Export' }).first().click({ timeout: t }),
@@ -85,12 +89,19 @@ for (const ds of styles)
         )
       }
       await page.keyboard.press('Escape')
-      await shot('14-home-projects', async () => {
-        await page
-          .getByRole('button', { name: /home|back/i })
-          .first()
-          .click({ timeout: 5_000 })
-      })
+      await shot('14-canvas-sidebar-hidden', () =>
+        page.getByRole('button', { name: 'Hide sidebar' }).click({ timeout: 5_000 }),
+      )
+      await page
+        .getByRole('button', { name: 'Show sidebar' })
+        .click({ timeout: 5_000 })
+        .catch(() => {})
+      await shot('15-home-projects', () =>
+        page
+          .getByRole('navigation', { name: 'Sidebar' })
+          .getByRole('button', { name: /^Recents/ })
+          .click({ timeout: 5_000 }),
+      )
     })
   }
 
