@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AIRunner } from '@shared/ai/runner'
 import { DEFAULT_SETTINGS } from '@shared/types'
+import { applyVariant } from '../../state/generation'
 import { useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
 import { mockRunner } from '../interview/testing'
 import { useChat } from './chat-store'
-import { answerPageInterview, sendChatMessage, stopChat } from './controller'
+import { answerPageInterview, focusProducedGroup, sendChatMessage, stopChat } from './controller'
 
 // Every AI call (chat, interviews and the real generation code) goes through this.
 const ai = vi.hoisted(() => ({ impl: null as null | AIRunner }))
@@ -40,6 +41,18 @@ describe('chat controller', () => {
     expect(last().producedGroupId).toBe(s.variantGroups[0]!.id)
     expect(useChat.getState().steps[last().id]!.every((st) => st.state === 'done')).toBe(true)
     expect(useChat.getState().turn).toBeNull()
+  })
+
+  it('Show variants reopens a closed set and selects its screen', async () => {
+    await sendChatMessage('Add a pricing page')
+    const s = screens()[0]!
+    const groupId = last().producedGroupId!
+    applyVariant(s.id, groupId, s.variants[0]!.id)
+    expect(screens()[0]!.variantGroups[0]!.status).toBe('resolved')
+    focusProducedGroup(groupId)
+    expect(screens()[0]!.variantGroups[0]!.status).toBe('open')
+    expect(screens()[0]!.currentVariantId).toBe(s.variants[0]!.id)
+    expect(useUI.getState().selectedScreenIds).toEqual([s.id])
   })
 
   it('runs a short page interview before designing, then saves the brief', async () => {

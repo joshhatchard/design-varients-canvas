@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Heading,
+  History,
   Image,
   LayoutTemplate,
   Pilcrow,
@@ -14,10 +15,13 @@ import type { LucideIcon } from 'lucide-react'
 import { isMicroflow, type CanvasViewport, type FrameRect, type Screen } from '@shared/types'
 import { isBlankPage } from '@shared/html/edit'
 import { BLOCKS, type BlockKind } from '@shared/html/edit'
+import { Menu } from '../../components/ui/menu'
 import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
 import { tryMicroflowWays } from '../../state/generation'
 import { useUI } from '../../state/ui-store'
+import { showGroup } from '../variants/actions'
+import { earlierGroups, groupTitle, timeAgo } from '../variants/model'
 import { useCanvas } from './canvas-store'
 import { canvasToScreen } from './viewport'
 import { askAI, insertBlockAtSelection } from './edit-actions'
@@ -39,8 +43,8 @@ const ICONS: Record<BlockKind, LucideIcon> = {
  * A small floating bar by the selection (screen space): "+" opens the block
  * menu (also "/"), "Ask AI" opens the chat with the selection as context.
  * Above the selected element's top-right corner, or centred above a selected
- * screen (its name and device toggle sit at the corners). Hidden while text is
- * being edited.
+ * screen (its name and device toggle sit at the corners). "Earlier variants"
+ * reopens a set the screen had before. Hidden while text is being edited.
  */
 export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
   const sel = useUI((s) => s.selectedElement)
@@ -80,6 +84,10 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
     if (s && html && !isBlankPage(html) && s.variantGroups.every((g) => g.status !== 'generating'))
       flowId = s.id
   }
+
+  const targetId = sel?.screenId ?? (selectedIds.length === 1 ? selectedIds[0] : undefined)
+  const target = screens.find((x) => x.id === targetId)
+  const earlier = target ? earlierGroups(target) : []
 
   if (editing && editing.screenId === (sel?.screenId ?? selectedIds[0])) return null
   if (!anchor) return menuOpen ? <InsertMenu style={{ left: '50%', top: '30%' }} /> : null
@@ -140,6 +148,32 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
             Try 3 ways
           </button>
         )}
+        {target && earlier.length > 0 && (
+          // Keys in the menu stay there: arrows would nudge the screen.
+          <span className="flex" onKeyDown={(e) => e.stopPropagation()}>
+            <Menu
+              key={selKey}
+              align="end"
+              className="max-w-80"
+              items={earlier.map((g) => ({
+                label: `${timeAgo(g.createdAt)} · ${groupTitle(g)}`,
+                onSelect: () => showGroup(target.id, g.id),
+              }))}
+              trigger={(props) => (
+                <button
+                  type="button"
+                  data-testid="earlier-variants"
+                  title="Reopen a set of variants this screen had before"
+                  className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-ui-md text-ink transition-colors hover:bg-panel-hover"
+                  {...props}
+                >
+                  <History className="h-3.5 w-3.5 text-ink-2" strokeWidth={1.75} />
+                  Earlier variants
+                </button>
+              )}
+            />
+          </span>
+        )}
       </div>
       {menuOpen && (
         <InsertMenu
@@ -164,8 +198,8 @@ interface Anchor {
   align: 'right' | 'center' | 'left'
 }
 
-/** Roughly the widest the bar gets (insert, Ask AI, Try 3 ways). */
-const BAR_W = 260
+/** Roughly the widest the bar gets (insert, Ask AI, Try 3 ways, Earlier variants). */
+const BAR_W = 400
 
 /**
  * Over a selected screen: centred above its chrome (`extra` px of label, toggle

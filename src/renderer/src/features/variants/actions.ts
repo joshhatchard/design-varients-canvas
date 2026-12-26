@@ -1,7 +1,9 @@
 import type { Screen, ScreenId, VariantGroup, VariantGroupId, VariantId } from '@shared/types'
 import { useProject } from '../../state/project-store'
-import { applyVariant, restoreVariant } from '../../state/generation'
-import { defaultSlot, groupTitle, groupVariants } from './model'
+import { applyVariant, reopenGroup, restoreVariant } from '../../state/generation'
+import { useUI } from '../../state/ui-store'
+import { emit } from '../../lib/event-bus'
+import { defaultSlot, groupTitle, groupVariants, openGroupOf } from './model'
 import { useVariantUI } from './variant-ui'
 
 /**
@@ -14,6 +16,34 @@ export function pickOption(screenId: ScreenId, groupId: VariantGroupId, variantI
   const id = applyVariant(screenId, groupId, variantId)
   if (id) useVariantUI.getState().clearSlot(groupId)
   return id
+}
+
+/**
+ * Show a set of variants again, even after it was cancelled or picked from. The
+ * screen keeps its current version on show until an option is flipped to or
+ * confirmed. A set still generating on the screen is never stopped for this.
+ */
+export function showGroup(screenId: ScreenId, groupId: VariantGroupId) {
+  const screen = useProject.getState().project?.screens.find((s) => s.id === screenId)
+  if (!screen) return
+  // The panel follows the selection, so another screen's open set can't take its place.
+  const { selectedScreenIds, selectScreens } = useUI.getState()
+  if (selectedScreenIds.length !== 1 || selectedScreenIds[0] !== screenId) selectScreens([screenId])
+
+  if (openGroupOf(screen)?.id !== groupId) {
+    if (screen.variantGroups.some((g) => g.id !== groupId && g.status === 'generating')) {
+      emit({
+        type: 'toast',
+        level: 'info',
+        message: 'New variants are still being made. Open the earlier ones when they finish.',
+      })
+    } else if (reopenGroup(screenId, groupId)) {
+      if (screen.currentVariantId) useVariantUI.getState().setSlot(groupId, 0)
+      else useVariantUI.getState().clearSlot(groupId)
+      return
+    }
+  }
+  emit({ type: 'canvas/focus-group', screenId, groupId })
 }
 
 /** Current flip slot for a group, clamped to the options that exist. */

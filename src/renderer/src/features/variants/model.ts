@@ -98,6 +98,19 @@ export function buildHistory(screen: Screen): HistoryEntry[] {
     .map(({ e }) => e)
 }
 
+/** Past sets with something to pick, newest first; leaves out the set on show now. */
+export function earlierGroups(screen: Screen): VariantGroup[] {
+  const showing = openGroupOf(screen)
+  return buildHistory(screen).flatMap((e) =>
+    e.kind === 'group' &&
+    e.group.id !== showing?.id &&
+    e.group.status !== 'generating' &&
+    e.variants.some((v) => v.status === 'ready')
+      ? [e.group]
+      : [],
+  )
+}
+
 export function groupTitle(group: VariantGroup): string {
   const what = group.scope.kind === 'element' ? 'Element options' : 'Page variants'
   return group.prompt ? `${what} · “${group.prompt}”` : what

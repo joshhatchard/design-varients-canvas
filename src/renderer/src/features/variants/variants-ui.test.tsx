@@ -38,6 +38,8 @@ const { useUI } = await import('../../state/ui-store')
 const { useVariantUI } = await import('./variant-ui')
 const { VariantsLayer } = await import('./VariantsLayer')
 const { VariantGroupNodes } = await import('./VariantGroupNodes')
+const { SelectionToolbar } = await import('../canvas/SelectionToolbar')
+const { showGroup } = await import('./actions')
 const heightsStore = await import('../screens/frame-heights')
 const generation = await import('../../state/generation')
 
@@ -209,6 +211,82 @@ describe('tray and compare', () => {
     fireEvent.click(rtl.getByTitle('Compare'))
     press('Escape')
     expect(rtl.queryByTestId('compare-view')).toBeNull()
+  })
+})
+
+describe('going back to a set of variants', () => {
+  const reopen = (name: RegExp) => {
+    fireEvent.click(rtl.getByTestId('earlier-variants'), { detail: 0 })
+    fireEvent.click(rtl.getByRole('menuitem', { name }))
+  }
+  const ui = (
+    <>
+      <SelectionToolbar viewport={{ x: 0, y: 0, zoom: 1 }} />
+      <VariantsLayer />
+    </>
+  )
+
+  it('reopens a cancelled set from the toolbar without changing the design', () => {
+    const { screenId, baseId } = setup()
+    useUI.getState().selectScreens([screenId])
+    render(ui)
+    expect(rtl.queryByTestId('earlier-variants')).toBeNull()
+    fireEvent.click(rtl.getByRole('button', { name: 'Cancel' }))
+    expect(rtl.queryByTestId('variant-tray')).toBeNull()
+
+    reopen(/rounder/)
+    expect(rtl.getAllByTestId('tray-thumb')).toHaveLength(3)
+    // The original is on show, not an option.
+    expect(rtl.getByTestId('variant-tray').textContent).toContain('3 options')
+    expect(scr(screenId).currentVariantId).toBe(baseId)
+  })
+
+  it('reopens a confirmed set to pick a different option', () => {
+    const { screenId, variantIds } = setup('screen')
+    useUI.getState().selectScreens([screenId])
+    render(ui)
+    press('Digit1', '1')
+    reopen(/rounder/)
+    expect(scr(screenId).currentVariantId).toBe(variantIds[0])
+    fireEvent.click(rtl.getAllByTestId('tray-thumb')[1]!)
+    fireEvent.click(rtl.getByRole('button', { name: 'Confirm variant' }))
+    expect(scr(screenId).currentVariantId).toBe(variantIds[1])
+  })
+
+  it('goes back to an earlier set after a new one, but never stops one being made', () => {
+    const { screenId, groupId } = setup('screen')
+    const st = useProject.getState()
+    const next = st.startVariantGroup({
+      screenId,
+      scope: { kind: 'screen' },
+      prompt: 'bolder',
+      count: 1,
+      source: () => ({ kind: 'generate', prompt: 'bolder' }),
+    })
+    const status = (id: string) => scr(screenId).variantGroups.find((g) => g.id === id)!.status
+    showGroup(screenId, groupId)
+    expect(status(next.groupId)).toBe('generating')
+
+    st.updateVariant(screenId, next.variantIds[0]!, { status: 'ready', html: BASE })
+    st.setGroupStatus(screenId, next.groupId, 'open')
+    render(ui)
+    reopen(/rounder/)
+    expect(status(groupId)).toBe('open')
+    expect(rtl.getAllByTestId('tray-thumb')).toHaveLength(3)
+    reopen(/bolder/)
+    expect(rtl.getAllByTestId('tray-thumb')).toHaveLength(1)
+  })
+
+  it('leaves arrows and Enter to an open menu', () => {
+    const { groupId } = setup()
+    render(
+      <>
+        <VariantsLayer />
+        <div role="menu" data-testid="menu" />
+      </>,
+    )
+    fireEvent.keyDown(rtl.getByTestId('menu'), { key: 'ArrowRight', code: 'ArrowRight' })
+    expect(useVariantUI.getState().slots[groupId]).toBeUndefined()
   })
 })
 
