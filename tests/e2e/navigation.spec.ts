@@ -22,12 +22,12 @@ test('navigation between home, design systems and projects', async ({ page }) =>
   await expect(systems).toHaveAttribute('aria-current', 'page')
   await expect(sidebar.getByTestId('sidebar-project')).toHaveCount(1)
 
-  // Open a design system → close: back on home, still on Design systems.
+  // Open a design system (fine-tune on home) → back: still on Design systems.
   await page.getByTestId('design-system-card').first().getByRole('button').first().click()
-  const editor = page.getByRole('dialog', { name: 'Design system' })
-  await expect(editor).toBeVisible()
-  await page.getByRole('button', { name: 'Close design system' }).click()
-  await expect(editor).toBeHidden()
+  const tune = page.getByRole('complementary', { name: 'Fine-tune' })
+  await expect(tune).toBeVisible()
+  await page.getByRole('button', { name: 'Back to design systems' }).click()
+  await expect(tune).toBeHidden()
   await expect(systems).toHaveAttribute('aria-current', 'page')
 
   // Open the project from the sidebar, then Recents takes you home.
