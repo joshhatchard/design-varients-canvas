@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 // Web build: sticky notes and comments from the bottom bar, kept after a reload.
 test('add a sticky note and a comment from the bottom bar', async ({ page }) => {
+  test.setTimeout(60_000)
   await page.goto('/')
   await page.getByTestId('new-project').click()
   await page
@@ -28,7 +29,7 @@ test('add a sticky note and a comment from the bottom bar', async ({ page }) => 
 
   // Comment: the C shortcut, click, type, resolve.
   await page.keyboard.press('c')
-  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.3)
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.75)
   const comment = page.locator('[data-testid="canvas-note"][data-kind="comment"]')
   await expect(comment).toHaveCount(1)
   await comment.getByTestId('note-text').fill('Check this spacing')

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, MessageSquare, RotateCcw, Trash2 } from 'lucide-react'
 import type { CanvasNote, NoteColor, NoteId } from '@shared/types'
 import { NOTE_COLORS } from '@shared/types'
@@ -167,6 +167,16 @@ function CommentPin({ note, zoom }: { note: CanvasNote; zoom: number }) {
   const [open, setOpen] = useState(false)
   const drag = useNoteDrag(note, zoom)
   const showCard = editing || open
+  // Open the bubble to the left when there's no room on the right (the agent chat floats there).
+  const pinRef = useRef<HTMLButtonElement>(null)
+  const [flip, setFlip] = useState(false)
+  useLayoutEffect(() => {
+    if (!showCard || !pinRef.current) return
+    const r = pinRef.current.getBoundingClientRect()
+    const chat = document.querySelector('[data-testid="agent-panel"]')?.closest('aside')
+    const limit = chat ? chat.getBoundingClientRect().left : window.innerWidth
+    setFlip(r.right + 16 + 256 > limit)
+  }, [showCard, note.x, note.y, zoom])
   return (
     <div
       data-testid="canvas-note"
@@ -184,6 +194,7 @@ function CommentPin({ note, zoom }: { note: CanvasNote; zoom: number }) {
       {...drag}
     >
       <button
+        ref={pinRef}
         type="button"
         data-testid="comment-pin"
         aria-label={note.resolved ? 'Resolved comment' : 'Comment'}
@@ -203,7 +214,11 @@ function CommentPin({ note, zoom }: { note: CanvasNote; zoom: number }) {
         <div
           data-testid="comment-card"
           data-no-drag
-          className="absolute left-10 top-0 w-64 -translate-y-full rounded-lg bg-overlay p-3 text-ui-md text-ink shadow-[var(--shadow-pop)]"
+          data-flip={flip ? 'true' : undefined}
+          className={cn(
+            'absolute top-0 w-64 -translate-y-full rounded-lg bg-overlay p-3 text-ui-md text-ink shadow-[var(--shadow-pop)]',
+            flip ? 'right-10' : 'left-10',
+          )}
         >
           {editing ? (
             <NoteText note={note} className="min-h-[60px] text-ink placeholder:text-ink-3" />
