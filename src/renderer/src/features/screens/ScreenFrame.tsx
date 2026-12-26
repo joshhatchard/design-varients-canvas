@@ -46,6 +46,12 @@ export interface ScreenFrameProps {
   measureKey?: string
   /** Scroll so this element is at the top (e.g. a thumbnail showing what was added). */
   scrollToId?: ElementId | null
+  /**
+   * Key for this frame's static snapshots (snapshot-cache), when it differs
+   * from the frame id: a canvas frame keeps one iframe per screen (no reload
+   * when its version changes) but caches snapshots per version.
+   */
+  snapshotKey?: string
   onMessage?: (msg: FrameToApp) => void
   className?: string
 }
@@ -72,6 +78,7 @@ export function ScreenFrame({
   viewportHeight,
   measureKey,
   scrollToId = null,
+  snapshotKey,
   onMessage,
   className,
 }: ScreenFrameProps) {
@@ -103,6 +110,7 @@ export function ScreenFrame({
     viewportHeight,
     measureKey,
     scrollToId,
+    snapshotKey,
     onMessage,
   })
   useEffect(() => {
@@ -116,6 +124,7 @@ export function ScreenFrame({
       viewportHeight,
       measureKey,
       scrollToId,
+      snapshotKey,
       onMessage,
     }
   })
@@ -177,7 +186,7 @@ export function ScreenFrame({
       if (m.type === 'hover') setFrameHover(m.elementId)
       if (m.type === 'contextmenu' && ref.current) replayContextMenu(ref.current, m)
       // Keep the latest static copy for when the canvas culls this frame.
-      if (m.type === 'snapshot') setSnapshot(frameId, toSnapshot(m))
+      if (m.type === 'snapshot') setSnapshot(latest.current.snapshotKey ?? frameId, toSnapshot(m))
       latest.current.onMessage?.(m)
     }
     window.addEventListener('message', handler)

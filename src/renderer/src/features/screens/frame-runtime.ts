@@ -14,6 +14,10 @@
  * - applies html updates with a DOM morph (no flicker while streaming)
  * - forwards wheel and key events so canvas gestures and shortcuts still work
  *   while the pointer or focus is inside the frame
+ * - edits text in place on `edit-text` (contentEditable on elements that hold
+ *   only text and inline formatting); Enter, blur or a click elsewhere commits
+ *   (`text-edit` with the new inner HTML), Escape cancels. While editing, keys
+ *   stay in the frame instead of being forwarded as shortcuts.
  */
 export interface FrameRuntimeConfig {
   frameId: string
@@ -38,6 +42,7 @@ export function frameRuntime(
   let lastBoxes = ''
   let rafPending = false
   let snapTimer: ReturnType<typeof setTimeout> | null = null
+  let editing: { el: HTMLElement; id: string; original: string } | null = null
 
   const root = document.getElementById('dv-root') as HTMLElement
   const html = document.documentElement
@@ -155,6 +160,56 @@ export function frameRuntime(
     snapTimer = setTimeout(sendSnapshot, delay)
   }
 
+  /** Inline elements that may sit inside editable text. */
+  const INLINE = 'span,strong,em,b,i,u,s,a,br,small,code,mark,sub,sup,abbr,time,q,cite,kbd'
+  /** Tags that are text even when empty (an emptied heading can still be typed into). */
+  const TEXT_TAGS =
+    /^(H[1-6]|P|SPAN|A|BUTTON|LABEL|LI|TD|TH|DT|DD|FIGCAPTION|BLOCKQUOTE|SMALL|STRONG|EM|B|I|CODE|LEGEND|CAPTION|SUMMARY|Q|CITE|TIME)$/
+  /** Holds only text and inline formatting (no images, icons, blocks). */
+  const isTextEditable = (el: Element) => {
+    if (el === root || !root.contains(el) || el.closest('svg')) return false
+    const kids = el.querySelectorAll('*')
+    for (let i = 0; i < kids.length; i++) if (!kids[i]!.matches(INLINE)) return false
+    return !!(el.textContent || '').trim() || TEXT_TAGS.test(el.tagName)
+  }
+  const finishEdit = (commit: boolean) => {
+    const e = editing
+    if (!e) return
+    editing = null
+    e.el.removeAttribute('contenteditable')
+    let changed: string | null = null
+    if (!commit) e.el.innerHTML = e.original
+    else if (e.el.innerHTML !== e.original) changed = e.el.innerHTML
+    const sel = window.getSelection && window.getSelection()
+    if (sel) sel.removeAllRanges()
+    post({ type: 'text-edit', elementId: e.id, html: changed })
+    scheduleBoxes()
+  }
+  const startEdit = (id: string) => {
+    if (interactive) return
+    const el = byId(id) as HTMLElement | null
+    if (!el || !isTextEditable(el)) return
+    if (editing) {
+      if (editing.el === el) return
+      finishEdit(true)
+    }
+    editing = { el, id, original: el.innerHTML }
+    // plaintext-only: typing and pasting add text, never markup.
+    el.setAttribute('contenteditable', 'plaintext-only')
+    window.focus()
+    el.focus()
+    const sel = window.getSelection && window.getSelection()
+    if (sel && document.createRange) {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      sel.removeAllRanges()
+      sel.addRange(range)
+    }
+    post({ type: 'text-edit-start', elementId: id })
+    sendBoxes(false)
+  }
+  const inEdit = (e: Event) => !!editing && !!e.target && editing.el.contains(e.target as Node)
+
   const setHover = (id: string | null, el: Element | null) => {
     if (id === hoverId) return
     hoverId = id
@@ -163,6 +218,7 @@ export function frameRuntime(
   }
 
   const setMode = (value: boolean) => {
+    if (value) finishEdit(true)
     interactive = value
     html.classList.toggle('dv-select', !interactive)
     if (interactive) setHover(null, null)
@@ -180,14 +236,17 @@ export function frameRuntime(
   document.addEventListener(
     'mousedown',
     (e) => {
-      if (!interactive) e.preventDefault()
+      if (interactive || inEdit(e)) return
+      // A press outside the text being edited commits it (focus doesn't move, see below).
+      if (editing) finishEdit(true)
+      e.preventDefault()
     },
     true,
   )
   document.addEventListener(
     'click',
     (e) => {
-      if (interactive) return
+      if (interactive || inEdit(e)) return
       e.preventDefault()
       e.stopPropagation()
       const el = targetOf(e)
@@ -203,7 +262,7 @@ export function frameRuntime(
   document.addEventListener(
     'dblclick',
     (e) => {
-      if (interactive) return
+      if (interactive || inEdit(e)) return
       e.preventDefault()
       const el = targetOf(e)
       if (el)
@@ -233,9 +292,29 @@ export function frameRuntime(
     true,
   )
   document.addEventListener('submit', (e) => e.preventDefault(), true)
+  // Focus leaving the text (another app control, another window) commits it.
+  document.addEventListener(
+    'focusout',
+    (e) => {
+      if (editing && e.target === editing.el) finishEdit(true)
+    },
+    true,
+  )
+  document.addEventListener('input', () => editing && scheduleBoxes(), true)
   document.addEventListener(
     'keydown',
     (e) => {
+      // Editing text: Enter commits, Escape cancels, every other key types.
+      if (editing) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault()
+          finishEdit(true)
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          finishEdit(false)
+        }
+        return
+      }
       // Prototype mode: the page gets its keys, except Escape and app chords.
       if (interactive && e.key !== 'Escape' && !e.metaKey && !e.ctrlKey) return
       // Select mode: space (pan) and arrows must not scroll the frame.
@@ -287,6 +366,8 @@ export function frameRuntime(
     const m = e.data
     if (!m || m.target !== 'dv-frame') return
     if (m.type === 'set-html') {
+      // New html from outside (e.g. the AI) wins over a half-typed edit.
+      if (editing) finishEdit(false)
       const t = document.createElement('template')
       t.innerHTML = String(m.html)
       morph(root, t.content)
@@ -323,6 +404,10 @@ export function frameRuntime(
           behavior: m.smooth === false ? 'auto' : 'smooth',
         })
       scheduleBoxes()
+    } else if (m.type === 'edit-text') {
+      startEdit(m.elementId)
+    } else if (m.type === 'end-edit') {
+      finishEdit(true)
     } else if (m.type === 'request-snapshot') {
       sendSnapshot()
     } else if (m.type === 'request-rect') {

@@ -1,0 +1,187 @@
+import { newElementId } from '../ids'
+import type { ElementId } from '../types/ids'
+import { DV_ID_ATTR, normalizeScreenHtml } from './element-ids'
+
+/**
+ * Pure HTML transforms for direct manipulation on the canvas: blank frames,
+ * inline text edits, delete, duplicate and quick-insert blocks.
+ *
+ * Every transform keeps the data-dv-id of every element it doesn't create,
+ * so selections, layers and element variants keep pointing at the same
+ * elements. New elements get fresh ids. Output is normalised (sanitised, every
+ * element has a unique id), like any markup entering the app.
+ */
+
+function parse(html: string): HTMLElement {
+  return new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body
+}
+
+function find(body: HTMLElement, id: ElementId): HTMLElement | null {
+  return body.querySelector<HTMLElement>(`[${DV_ID_ATTR}="${id}"]`)
+}
+
+const isRoot = (el: Element) => el.parentElement?.tagName === 'BODY'
+
+/** Root classes of a blank frame: a white page that stacks what you add. */
+export const BLANK_ROOT_CLASS = 'flex min-h-screen flex-col gap-4 bg-background p-8 text-foreground'
+
+/** A new, empty page: one root element with an id and nothing in it. */
+export function blankPageHtml(): string {
+  return `<main ${DV_ID_ATTR}="${newElementId()}" class="${BLANK_ROOT_CLASS}"></main>`
+}
+
+/** True when the page has no content: its root elements hold no elements and no text. */
+export function isBlankPage(html: string): boolean {
+  const body = parse(html)
+  if ((body.textContent ?? '').trim()) return false
+  return Array.from(body.children).every((root) => root.children.length === 0)
+}
+
+/** Ids of the page's top-level elements (usually one: the page root). */
+export function rootElementIds(html: string): ElementId[] {
+  return Array.from(parse(html).children)
+    .map((el) => el.getAttribute(DV_ID_ATTR))
+    .filter((id): id is ElementId => !!id)
+}
+
+/**
+ * Replace one element's contents (an inline text edit), keeping the element,
+ * its id and attributes. `innerHtml` is untrusted (it comes from a
+ * contentEditable in the frame) and is sanitised. A lone trailing `<br>` that
+ * editing leaves behind is dropped. Returns null if the element isn't there.
+ */
+export function setElementContent(html: string, id: ElementId, innerHtml: string): string | null {
+  const body = parse(html)
+  const el = find(body, id)
+  if (!el) return null
+  el.innerHTML = innerHtml.replace(/<br\s*\/?>\s*$/i, '')
+  return normalizeScreenHtml(body.innerHTML, { previous: html })
+}
+
+/**
+ * Remove one element. The page root can't be removed this way (a screen keeps
+ * one root); returns null for it or for a missing id.
+ */
+export function removeElement(html: string, id: ElementId): string | null {
+  const body = parse(html)
+  const el = find(body, id)
+  if (!el || isRoot(el)) return null
+  el.remove()
+  return body.innerHTML
+}
+
+/** Give an element and everything inside it fresh ids. */
+function reassignIds(el: Element): void {
+  el.setAttribute(DV_ID_ATTR, newElementId())
+  el.querySelectorAll(`[${DV_ID_ATTR}]`).forEach((c) => c.setAttribute(DV_ID_ATTR, newElementId()))
+}
+
+/**
+ * Duplicate one element right after itself. The copy and its children get new
+ * ids. Returns null for the page root or a missing id.
+ */
+export function duplicateElement(
+  html: string,
+  id: ElementId,
+): { html: string; newId: ElementId } | null {
+  const body = parse(html)
+  const el = find(body, id)
+  if (!el || isRoot(el)) return null
+  const copy = el.cloneNode(true) as HTMLElement
+  reassignIds(copy)
+  el.after(copy)
+  return {
+    html: normalizeScreenHtml(body.innerHTML),
+    newId: copy.getAttribute(DV_ID_ATTR) as ElementId,
+  }
+}
+
+export type BlockKind = 'heading' | 'paragraph' | 'button' | 'image' | 'card' | 'section'
+
+export interface BlockDef {
+  kind: BlockKind
+  label: string
+  description: string
+  html: string
+}
+
+/**
+ * Quick-insert blocks. Styled only with the semantic token utilities generated
+ * screens use (bg-primary + text-primary-foreground, bg-surface,
+ * text-muted-foreground, border-border, rounded-*, font-display), so a design
+ * system change restyles them like everything else.
+ */
+export const BLOCKS: BlockDef[] = [
+  {
+    kind: 'heading',
+    label: 'Heading',
+    description: 'A section title',
+    html: '<h2 class="font-display text-3xl font-semibold tracking-tight text-foreground">Heading</h2>',
+  },
+  {
+    kind: 'paragraph',
+    label: 'Paragraph',
+    description: 'A line or two of text',
+    html: '<p class="max-w-prose text-base text-muted-foreground">Write something here.</p>',
+  },
+  {
+    kind: 'button',
+    label: 'Button',
+    description: 'A primary action',
+    html: '<button type="button" class="inline-flex h-10 w-fit items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Button</button>',
+  },
+  {
+    kind: 'image',
+    label: 'Image',
+    description: 'A placeholder to fill later',
+    html: '<div role="img" aria-label="Image placeholder" class="flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-border bg-muted text-sm text-muted-foreground">Image</div>',
+  },
+  {
+    kind: 'card',
+    label: 'Card',
+    description: 'A title and description in a box',
+    html: '<div class="rounded-lg border border-border bg-surface p-6 text-surface-foreground shadow-sm"><h3 class="font-display text-lg font-semibold">Card title</h3><p class="mt-2 text-sm text-muted-foreground">A short description of this card.</p></div>',
+  },
+  {
+    kind: 'section',
+    label: 'Section',
+    description: 'A full-width block with a title',
+    html: '<section class="w-full px-6 py-16"><div class="mx-auto max-w-6xl"><h2 class="font-display text-3xl font-semibold tracking-tight text-foreground">Section title</h2><p class="mt-4 max-w-prose text-muted-foreground">Describe what this section is for.</p></div></section>',
+  },
+]
+
+export function blockHtml(kind: BlockKind): string {
+  return BLOCKS.find((b) => b.kind === kind)!.html
+}
+
+/**
+ * Insert a block after the element `afterId`. With no element, or when it's
+ * the page root, the block goes at the end of the page root instead (a screen
+ * keeps one root). A page with no root gets the block as its root's content.
+ * Returns the new html and the id of the inserted block's root, or null if
+ * `afterId` isn't on the page.
+ */
+export function insertBlock(
+  html: string,
+  kind: BlockKind,
+  afterId?: ElementId | null,
+): { html: string; newId: ElementId } | null {
+  const body = parse(html)
+  const block = parse(blockHtml(kind)).firstElementChild!
+  reassignIds(block)
+  const anchor = afterId ? find(body, afterId) : null
+  if (afterId && !anchor) return null
+  if (anchor && !isRoot(anchor)) anchor.after(block)
+  else {
+    let root = anchor ?? (body.lastElementChild as HTMLElement | null)
+    if (!root) {
+      body.innerHTML = blankPageHtml()
+      root = body.firstElementChild as HTMLElement
+    }
+    root.appendChild(block)
+  }
+  return {
+    html: normalizeScreenHtml(body.innerHTML),
+    newId: block.getAttribute(DV_ID_ATTR) as ElementId,
+  }
+}

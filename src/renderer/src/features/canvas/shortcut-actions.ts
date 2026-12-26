@@ -7,6 +7,7 @@ import { useCanvas } from './canvas-store'
 import { useSettings } from '../../state/settings-store'
 import { resolveShortcutWithOverrides } from '../settings/shortcuts'
 import type { KeyLike, ShortcutAction } from './shortcuts'
+import { deleteSelectedElement, duplicateSelectedElement, selectionScreenId } from './edit-actions'
 
 /**
  * Handles one key press for the editor, from the window or forwarded from a
@@ -36,6 +37,13 @@ export function perform(action: ShortcutAction): boolean {
     case 'tool':
       ui.setTool(action.tool)
       return true
+    case 'frame-tool':
+      ui.setTool('frame')
+      return true
+    case 'insert':
+      if (!selectionScreenId()) return false
+      useCanvas.getState().setInsertMenu(true)
+      return true
     case 'zoom-in':
       return runCanvasCommand('zoomIn')
     case 'zoom-out':
@@ -51,6 +59,7 @@ export function perform(action: ShortcutAction): boolean {
       ui.selectScreens((project.project?.screens ?? []).map((s) => s.id))
       return true
     case 'duplicate': {
+      if (ui.selectedElement) return duplicateSelectedElement()
       if (!selected.length) return false
       const ids = selected
         .map((id) => project.duplicateScreen(id))
@@ -59,7 +68,8 @@ export function perform(action: ShortcutAction): boolean {
       return true
     }
     case 'delete':
-      if (!selected.length || ui.selectedElement) return false
+      if (ui.selectedElement) return deleteSelectedElement()
+      if (!selected.length) return false
       project.removeScreens(selected)
       ui.selectScreens([])
       return true
@@ -73,7 +83,9 @@ export function perform(action: ShortcutAction): boolean {
       return true
     }
     case 'escape':
-      if (ui.selectedElement) ui.selectElement(null)
+      if (useCanvas.getState().insertMenuOpen) useCanvas.getState().setInsertMenu(false)
+      else if (ui.tool === 'frame') ui.setTool('move')
+      else if (ui.selectedElement) ui.selectElement(null)
       else ui.selectScreens([])
       return true
     case 'settings':

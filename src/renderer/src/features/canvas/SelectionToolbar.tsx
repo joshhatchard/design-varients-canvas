@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  Heading,
+  Image,
+  LayoutTemplate,
+  Pilcrow,
+  Plus,
+  RectangleHorizontal,
+  Sparkles,
+  SquareMousePointer,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import type { CanvasViewport, FrameRect, Screen } from '@shared/types'
+import { BLOCKS, type BlockKind } from '@shared/html/edit'
+import { cn } from '../../lib/utils'
+import { useProject } from '../../state/project-store'
+import { useUI } from '../../state/ui-store'
+import { useCanvas } from './canvas-store'
+import { canvasToScreen } from './viewport'
+import { askAI, insertBlockAtSelection } from './edit-actions'
+
+const NO_SCREENS: Screen[] = []
+const BAR_H = 32
+const GAP = 8
+
+const ICONS: Record<BlockKind, LucideIcon> = {
+  heading: Heading,
+  paragraph: Pilcrow,
+  button: SquareMousePointer,
+  image: Image,
+  card: RectangleHorizontal,
+  section: LayoutTemplate,
+}
+
+/**
+ * A small floating bar by the selection (screen space): "+" opens the block
+ * menu (also "/"), "Ask AI" opens the chat with the selection as context.
+ * Above the selected element's top-right corner, or centred above a selected
+ * screen (its name and device toggle sit at the corners). Hidden while text is
+ * being edited.
+ */
+export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
+  const sel = useUI((s) => s.selectedElement)
+  const selectedIds = useUI((s) => s.selectedScreenIds)
+  const screens = useProject((s) => s.project?.screens ?? NO_SCREENS)
+  const box = useCanvas((s) => s.selectionBox)
+  const editing = useCanvas((s) => s.editingText)
+  const menuOpen = useCanvas((s) => s.insertMenuOpen)
+  const setMenu = useCanvas((s) => s.setInsertMenu)
+
+  let anchor: { left: number; top: number; align: 'right' | 'center' } | null = null
+  if (sel) {
+    if (box && box.screenId === sel.screenId && box.elementId === sel.elementId)
+      anchor = place(viewport, box.rect, 'right')
+  } else if (selectedIds.length === 1) {
+    const s = screens.find((x) => x.id === selectedIds[0])
+    // Above the name label and device toggle (they sit ~26px above the frame).
+    if (s) anchor = place(viewport, s.frame, 'center', 30)
+  }
+
+  if (editing) return null
+  if (!anchor) return menuOpen ? <InsertMenu style={{ left: '50%', top: '30%' }} /> : null
+  return (
+    <div
+      className="absolute z-10"
+      style={{
+        left: anchor.left,
+        top: anchor.top,
+        transform: anchor.align === 'center' ? 'translateX(-50%)' : 'translateX(-100%)',
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
+    >
+      <div
+        data-testid="selection-toolbar"
+        className="flex items-center gap-0.5 rounded-full bg-panel p-0.5 shadow-[var(--shadow-panel)]"
+        style={{ height: BAR_H }}
+      >
+        <button
+          type="button"
+          data-testid="selection-insert"
+          title="Add a block (/)"
+          aria-label="Add a block"
+          aria-expanded={menuOpen}
+          onClick={() => setMenu(!menuOpen)}
+          className={cn(
+            'flex h-7 w-7 items-center justify-center rounded-full transition-colors',
+            menuOpen ? 'bg-panel-hover text-ink' : 'text-ink-2 hover:bg-panel-hover hover:text-ink',
+          )}
+        >
+          <Plus className="h-4 w-4" strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          data-testid="selection-ask-ai"
+          title="Ask AI about this (⌘K)"
+          onClick={() => askAI()}
+          className="flex h-7 items-center gap-1.5 rounded-full px-2.5 text-ui-md text-ink transition-colors hover:bg-panel-hover"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-ai" strokeWidth={1.75} />
+          Ask AI
+        </button>
+      </div>
+      {menuOpen && (
+        <InsertMenu
+          style={{
+            top: BAR_H + 6,
+            ...(anchor.align === 'center' ? { left: '50%', translate: '-50% 0' } : { right: 0 }),
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Screen-space spot for the bar above `rect` (canvas space); below it when there's no room. */
+function place(
+  v: CanvasViewport,
+  rect: FrameRect,
+  align: 'right' | 'center',
+  extra = 0,
+): { left: number; top: number; align: 'right' | 'center' } {
+  const x = align === 'center' ? rect.x + rect.width / 2 : rect.x + rect.width
+  const p = canvasToScreen(v, x, rect.y)
+  let top = p.y - GAP - BAR_H - extra
+  if (top < GAP) {
+    const below = canvasToScreen(v, x, rect.y + rect.height).y + GAP
+    top = align === 'right' ? below : Math.max(GAP, top)
+  }
+  return { left: p.x, top, align }
+}
+
+/**
+ * The quick-insert block menu: type to filter, arrows to move, Enter to add.
+ * Blocks go after the selected element, or at the end of the selected page.
+ */
+export function InsertMenu({ style }: { style: React.CSSProperties }) {
+  const setMenu = useCanvas((s) => s.setInsertMenu)
+  const [query, setQuery] = useState('')
+  const [index, setIndex] = useState(0)
+  const ref = useRef<HTMLDivElement>(null)
+  const q = query.trim().toLowerCase()
+  const items = BLOCKS.filter((b) => !q || b.label.toLowerCase().includes(q) || b.kind.includes(q))
+  const active = Math.min(index, Math.max(0, items.length - 1))
+
+  useEffect(() => {
+    const close = (e: PointerEvent) => {
+      const t = e.target as Element | null
+      if (ref.current?.contains(t) || t?.closest?.('[data-testid="selection-insert"]')) return
+      setMenu(false)
+    }
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [setMenu])
+
+  const pick = (kind: BlockKind) => {
+    setMenu(false)
+    insertBlockAtSelection(kind)
+  }
+
+  return (
+    <div
+      ref={ref}
+      data-testid="insert-menu"
+      role="dialog"
+      aria-label="Add a block"
+      className="absolute z-20 w-60 overflow-hidden rounded-lg border border-line bg-panel p-1 shadow-[var(--shadow-panel)]"
+      style={style}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <input
+        autoFocus
+        aria-label="Filter blocks"
+        placeholder="Add a block…"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setIndex(0)
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            setIndex((active + 1) % Math.max(1, items.length))
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            setIndex((active - 1 + items.length) % Math.max(1, items.length))
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            const b = items[active]
+            if (b) pick(b.kind)
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            setMenu(false)
+          }
+        }}
+        className="mb-1 h-8 w-full rounded-md bg-panel-2 px-2 text-ui-md text-ink outline-none placeholder:text-ink-3"
+      />
+      <div role="listbox" aria-label="Blocks">
+        {items.map((b, i) => {
+          const Icon = ICONS[b.kind]
+          return (
+            <button
+              key={b.kind}
+              type="button"
+              role="option"
+              aria-selected={i === active}
+              onMouseEnter={() => setIndex(i)}
+              onClick={() => pick(b.kind)}
+              className={cn(
+                'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left',
+                i === active ? 'bg-panel-hover' : '',
+              )}
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line text-ink-2">
+                <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-ui-md text-ink">{b.label}</span>
+                <span className="block truncate text-ui text-ink-3">{b.description}</span>
+              </span>
+            </button>
+          )
+        })}
+        {!items.length && <div className="px-2 py-2 text-ui text-ink-3">No blocks match.</div>}
+      </div>
+    </div>
+  )
+}

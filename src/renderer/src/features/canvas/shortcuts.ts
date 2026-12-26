@@ -4,6 +4,10 @@
  */
 export type ShortcutAction =
   | { type: 'tool'; tool: 'move' | 'hand' }
+  /** F: draw a frame (separate from `tool` so Settings' move/hand bindings are unaffected). */
+  | { type: 'frame-tool' }
+  /** /: quick-insert a block by the selection. */
+  | { type: 'insert' }
   | { type: 'zoom-in' }
   | { type: 'zoom-out' }
   | { type: 'zoom-to'; zoom: number }
@@ -76,7 +80,9 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     case '-':
       return { type: 'zoom-out' }
   }
+  if (e.key === '/') return { type: 'insert' }
   if (e.shiftKey) return null
+  if (key === 'f') return { type: 'frame-tool' }
   if (key === 'v') return { type: 'tool', tool: 'move' }
   if (key === 'h') return { type: 'tool', tool: 'hand' }
   return null

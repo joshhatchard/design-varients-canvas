@@ -54,9 +54,13 @@ export interface ProjectState {
 
   addScreen(args: {
     name: string
-    device?: DevicePreset
+    device?: DevicePreset | 'custom'
     brief?: PageBrief
     at?: { x: number; y: number }
+    /** Frame size; defaults to the device's size. Needed for a 'custom' device. */
+    size?: { width: number; height: number }
+    /** Starting page: added as a ready manual variant and made current, in the same undo step. */
+    html?: string
   }): ScreenId
   updateScreen(
     id: ScreenId,
@@ -201,11 +205,11 @@ export const useProject = create<ProjectState>()(
           if (s.project) s.project.viewport = v
         }),
 
-      addScreen({ name, device, brief, at }) {
+      addScreen({ name, device, brief, at, size: customSize, html }) {
         const id = newScreenId()
         mutate((p) => {
           const d = device ?? 'desktop'
-          const size = DEVICE_SIZES[d]
+          const size = customSize ?? DEVICE_SIZES[d === 'custom' ? 'desktop' : d]
           const last = p.screens[p.screens.length - 1]
           const x = at?.x ?? (last ? last.frame.x + last.frame.width + SCREEN_GAP : 0)
           const y = at?.y ?? (last ? last.frame.y : 0)
@@ -221,6 +225,20 @@ export const useProject = create<ProjectState>()(
             createdAt: now,
             updatedAt: now,
           })
+          if (html !== undefined) {
+            const screen = p.screens[p.screens.length - 1]!
+            const variantId = newVariantId()
+            screen.variants.push({
+              id: variantId,
+              screenId: id,
+              label: 'Blank',
+              html,
+              source: { kind: 'manual' },
+              status: 'ready',
+              createdAt: now,
+            })
+            screen.currentVariantId = variantId
+          }
         })
         return id
       },

@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { Sparkles } from 'lucide-react'
 import type { Screen } from '@shared/types'
+import { isBlankPage, rootElementIds } from '@shared/html/edit'
 import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
@@ -13,6 +15,7 @@ import { useCanvas } from './canvas-store'
 import { forwardFrameKey } from '../variants/forwardKey'
 import { ScreenDeviceToggle } from '../screens/DeviceToggle'
 import { contentKey, useContentHeights, variantDisplayHeight } from '../screens/frame-heights'
+import { askAI, canvasFrameId, commitTextEdit, startTextEdit } from './edit-actions'
 
 /**
  * One screen on the canvas: name label (drag handle), its current variant in a
@@ -21,7 +24,11 @@ import { contentKey, useContentHeights, variantDisplayHeight } from '../screens/
  * snapping; see useScreenDrag.
  * Resize handles live in ResizeHandles (screen space).
  * The desktop/mobile toggle sits at the frame's top-right, beside the name.
- * TODO(canvas workstream): context menu.
+ *
+ * Direct manipulation: clicking the page background (its root element)
+ * selects the screen, like a frame in Figma; double-clicking text edits it in
+ * place (committed as a new version on Enter/blur); a blank page shows a
+ * "Describe what goes here" prompt that opens the chat.
  */
 export function ScreenNode({
   screen,
@@ -67,10 +74,15 @@ export function ScreenNode({
     })
   }
   const drag = useScreenDrag(screen.id, zoom)
+  const html = variant?.status === 'ready' ? variant.html : ''
+  const roots = useMemo(() => (html ? rootElementIds(html) : []), [html])
+  const blank = useMemo(() => !!html && isBlankPage(html), [html])
 
   const onFrameMessage = (m: FrameToApp) => {
     if (m.type === 'select' && variant) {
-      if (m.elementId)
+      // The page root is the frame's background: select the screen, like Figma.
+      if (m.elementId && roots.includes(m.elementId) && !m.shift) selectScreens([screen.id])
+      else if (m.elementId)
         selectElement({ screenId: screen.id, variantId: variant.id, elementId: m.elementId })
       else if (m.shift) selectScreens(toggleId(useUI.getState().selectedScreenIds, screen.id))
       else selectScreens([screen.id])
@@ -79,6 +91,43 @@ export function ScreenNode({
     if (m.type === 'keydown' && m.code !== 'Space' && m.key !== ' ') forwardFrameKey(m)
     if (m.type === 'wheel')
       onWheel(m.deltaX, m.deltaY, m.ctrlKey || m.metaKey, m.clientX, m.clientY)
+    if (m.type === 'dblclick' && useUI.getState().tool === 'move')
+      startTextEdit(screen.id, m.elementId)
+    if (m.type === 'text-edit-start')
+      useCanvas.getState().setEditingText({ screenId: screen.id, elementId: m.elementId })
+    if (m.type === 'text-edit') {
+      useCanvas.getState().setEditingText(null)
+      if (m.html !== null) commitTextEdit(screen.id, m.elementId, m.html)
+    }
+    if (m.type === 'boxes') reportSelectionBox(m.boxes)
+  }
+
+  /** Keep the selected element's canvas-space box for the floating toolbar. */
+  const reportSelectionBox = (
+    boxes: Record<string, { x: number; y: number; width: number; height: number } | null>,
+  ) => {
+    const sel = useUI.getState().selectedElement
+    if (!sel || sel.screenId !== screen.id) return
+    const b = boxes[sel.elementId]
+    if (!b) return
+    const rect = {
+      x: screen.frame.x + b.x,
+      y: screen.frame.y + b.y,
+      width: b.width,
+      height: b.height,
+    }
+    const cur = useCanvas.getState().selectionBox
+    if (
+      cur &&
+      cur.screenId === screen.id &&
+      cur.elementId === sel.elementId &&
+      cur.rect.x === rect.x &&
+      cur.rect.y === rect.y &&
+      cur.rect.width === rect.width &&
+      cur.rect.height === rect.height
+    )
+      return
+    useCanvas.getState().setSelectionBox({ screenId: screen.id, elementId: sel.elementId, rect })
   }
 
   return (
@@ -150,7 +199,8 @@ export function ScreenNode({
           </div>
         ) : variant?.html ? (
           <ScreenFrame
-            frameId={`${screen.id}:${variant.id}`}
+            frameId={canvasFrameId(screen.id)}
+            snapshotKey={`${screen.id}:${variant.id}`}
             html={variant.html}
             tokens={tokens}
             width={screen.frame.width}
@@ -171,6 +221,42 @@ export function ScreenNode({
             {screen.variantGroups.length ? 'Pick a variant below' : 'Empty screen'}
           </div>
         )}
+        {blank && live && (
+          <BlankFrameHint
+            zoom={zoom}
+            onAsk={() => {
+              selectScreens([screen.id])
+              askAI()
+            }}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Centred in an empty frame: describe it to the AI, or add blocks by hand. */
+function BlankFrameHint({ zoom, onAsk }: { zoom: number; onAsk(): void }) {
+  const px = 1 / Math.max(zoom, 0.01)
+  return (
+    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+      <button
+        type="button"
+        data-testid="blank-frame-ask"
+        className="pointer-events-auto flex items-center rounded-full bg-panel text-ink shadow-[var(--shadow-panel)] transition-colors hover:bg-panel-hover"
+        style={{
+          fontSize: 13 * px,
+          gap: 6 * px,
+          padding: `${8 * px}px ${14 * px}px`,
+        }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={onAsk}
+      >
+        <Sparkles className="text-ai" style={{ width: 14 * px, height: 14 * px }} />
+        Describe what goes here
+      </button>
+      <div className="text-ink-3" style={{ fontSize: 11 * px, marginTop: 8 * px }}>
+        or press / to add a block
       </div>
     </div>
   )

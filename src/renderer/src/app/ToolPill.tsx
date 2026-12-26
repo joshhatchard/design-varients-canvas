@@ -1,8 +1,20 @@
-import { Hand, Maximize, MousePointer2, Sparkles } from 'lucide-react'
+import {
+  Frame,
+  Hand,
+  Maximize,
+  Monitor,
+  MousePointer2,
+  Smartphone,
+  Sparkles,
+  Tablet,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { DEVICE_SIZES } from '@shared/types'
 import { cn } from '../lib/utils'
 import { emit } from '../lib/event-bus'
 import { useUI, type Tool } from '../state/ui-store'
+import { useCanvas } from '../features/canvas/canvas-store'
+import { createPresetFrame } from '../features/canvas/edit-actions'
 
 /**
  * Bottom tool pill (Figma UI3 style), centred over the canvas.
@@ -18,6 +30,7 @@ export function ToolPill() {
   const tools: { id: Tool; icon: LucideIcon; label: string }[] = [
     { id: 'move', icon: MousePointer2, label: 'Move (V)' },
     { id: 'hand', icon: Hand, label: 'Hand (H)' },
+    { id: 'frame', icon: Frame, label: 'Frame (F)' },
   ]
   return (
     <div
@@ -25,6 +38,7 @@ export function ToolPill() {
       style={{ left: CENTER }}
       className="pointer-events-auto absolute bottom-2 z-20 flex h-11 -translate-x-1/2 items-center gap-0.5 rounded-full bg-panel px-1.5 shadow-[var(--shadow-panel)]"
     >
+      {tool === 'frame' && <FramePresets />}
       {tools.map((t) => (
         <PillButton key={t.id} label={t.label} active={tool === t.id} onClick={() => setTool(t.id)}>
           <t.icon className="h-4 w-4" strokeWidth={1.5} />
@@ -46,6 +60,49 @@ export function ToolPill() {
       >
         <Maximize className="h-4 w-4" strokeWidth={1.5} />
       </PillButton>
+    </div>
+  )
+}
+
+const PRESETS = [
+  { id: 'desktop', label: 'Desktop', icon: Monitor },
+  { id: 'tablet', label: 'Tablet', icon: Tablet },
+  { id: 'mobile', label: 'Mobile', icon: Smartphone },
+] as const
+
+/**
+ * While the frame tool is on: drag on the canvas for any size, click for the
+ * highlighted preset, or pick a preset here to drop a frame of that size
+ * beside the others.
+ */
+function FramePresets() {
+  const preset = useCanvas((s) => s.framePreset)
+  return (
+    <div
+      data-testid="frame-presets"
+      className="absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full bg-panel p-1 shadow-[var(--shadow-panel)]"
+    >
+      <span className="px-2 text-ui text-ink-3">Drag to draw, or</span>
+      {PRESETS.map((p) => {
+        const size = DEVICE_SIZES[p.id]
+        return (
+          <button
+            key={p.id}
+            type="button"
+            title={`${p.label} frame, ${size.width} × ${size.height}`}
+            onClick={() => createPresetFrame(p.id)}
+            className={cn(
+              'flex h-7 items-center gap-1.5 rounded-full px-2.5 text-ui-md transition-colors',
+              preset === p.id
+                ? 'bg-panel-hover text-ink'
+                : 'text-ink-2 hover:bg-panel-hover hover:text-ink',
+            )}
+          >
+            <p.icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+            {p.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
