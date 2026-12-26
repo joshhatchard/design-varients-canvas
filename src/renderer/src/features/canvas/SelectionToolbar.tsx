@@ -64,8 +64,11 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
   // A selected microflow with something in it offers "Try 3 ways".
   let flowId: Screen['id'] | null = null
   if (sel) {
+    const frame = screens.find((x) => x.id === sel.screenId)?.frame
     if (box && box.screenId === sel.screenId && box.elementId === sel.elementId)
-      anchor = place(viewport, box.rect, 'right')
+      anchor = frame
+        ? placeOverElement(viewport, box.rect, frame)
+        : place(viewport, box.rect, 'right')
   } else if (selectedIds.length === 1) {
     const s = screens.find((x) => x.id === selectedIds[0])
     // Above the name label and device toggle (~26px above the frame), and above
@@ -177,6 +180,25 @@ function placeOverScreen(v: CanvasViewport, rect: FrameRect, extra: number): Anc
   const roomRight = typeof window === 'undefined' || corner.x + GAP + BAR_W < window.innerWidth
   if (roomRight) return { left: corner.x + GAP, top: Math.max(GAP, corner.y), align: 'left' }
   return above
+}
+
+/** Screen px above a frame taken by its name label and the device / Play-Edit toggle. */
+const FRAME_CHROME = 28
+
+/**
+ * Over a selected element: above its top-right corner, but never on the
+ * frame's name label or mode toggle. An element at the top of the frame would
+ * put the bar right on them, so it goes above them instead (or below the
+ * element when there's no room up there).
+ */
+function placeOverElement(v: CanvasViewport, rect: FrameRect, frame: FrameRect): Anchor {
+  const a = place(v, rect, 'right')
+  const frameTop = canvasToScreen(v, frame.x, frame.y).y
+  const chromeTop = frameTop - FRAME_CHROME
+  if (a.top >= frameTop || a.top + BAR_H <= chromeTop) return a
+  const above = chromeTop - GAP - BAR_H
+  if (above >= GAP) return { ...a, top: above }
+  return { ...a, top: canvasToScreen(v, rect.x + rect.width, rect.y + rect.height).y + GAP }
 }
 
 /** Screen-space spot for the bar above `rect` (canvas space); below it when there's no room. */
