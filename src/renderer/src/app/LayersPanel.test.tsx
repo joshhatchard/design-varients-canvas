@@ -21,11 +21,24 @@ function setup() {
   const a = st.addScreen({ name: 'Landing' })
   const b = st.addScreen({ name: 'Pricing page' })
   const v = st.commitVariant(a, { label: 'V1', html: HTML, source: { kind: 'import' } })
-  render(<LayersPanel />)
+  render(<LayersPanel defaultLayersOpen />)
   return { a, b, v }
 }
 
 describe('LayersPanel', () => {
+  it('keeps the layer tree collapsed until asked', () => {
+    const st = useProject.getState()
+    st.newProject('Demo')
+    const a = st.addScreen({ name: 'Landing' })
+    st.commitVariant(a, { label: 'V1', html: HTML, source: { kind: 'import' } })
+    render(<LayersPanel />)
+    fireEvent.click(screen.getByTestId(`layer-screen-${a}`))
+    expect(screen.queryByTestId(`layer-root-${a}`)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }))
+    expect(screen.getByTestId(`layer-root-${a}`)).toBeTruthy()
+    expect(screen.getByTestId('layer-el-el_btn001')).toBeTruthy()
+  })
+
   it('lists pages and shows the focused screen as a layer tree', () => {
     const { a, v } = setup()
     expect(screen.getByTestId(`layer-screen-${a}`)).toBeTruthy()

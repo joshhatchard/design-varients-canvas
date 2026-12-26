@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen as rtl } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { normalizeScreenHtml } from '@shared/html/element-ids'
-import type { ElementId, ScreenId, VariantGroupId, VariantId } from '@shared/types'
+import type { ElementId, ScreenId } from '@shared/types'
 
 // Iframes aren't needed to test the variants UI; a plain box stands in for a screen frame.
 const frames = vi.hoisted(() => new Map<string, (m: unknown) => void>())
@@ -40,7 +40,6 @@ const { VariantsLayer } = await import('./VariantsLayer')
 const { VariantGroupNodes } = await import('./VariantGroupNodes')
 const heightsStore = await import('../screens/frame-heights')
 const { GROUP_GAP } = await import('../canvas/layout')
-const { InspectPanel } = await import('./InspectPanel')
 const generation = await import('../../state/generation')
 
 const BASE = normalizeScreenHtml(
@@ -281,31 +280,6 @@ describe('tray and compare', () => {
     fireEvent.click(rtl.getByTitle('Compare'))
     press('Escape')
     expect(rtl.queryByTestId('compare-view')).toBeNull()
-  })
-})
-
-describe('inspect panel', () => {
-  it('offers element and section variants for a selected element', () => {
-    const spy = vi.spyOn(generation, 'generateElementVariants').mockResolvedValue(null)
-    const { screenId, baseId, btn } = setup()
-    useUI.getState().selectElement({ screenId, variantId: baseId as VariantId, elementId: btn })
-    render(<InspectPanel />)
-    fireEvent.click(rtl.getByRole('button', { name: /Vary section/ }))
-    expect(spy).toHaveBeenCalledWith(screenId, idOf('section'), '')
-    fireEvent.click(rtl.getByRole('button', { name: /Vary element/ }))
-    expect(spy).toHaveBeenLastCalledWith(screenId, btn, '')
-    expect(rtl.getByText(/3 variants per request/)).toBeTruthy()
-  })
-
-  it('lists history and restores an earlier version', () => {
-    const { screenId, groupId, variantIds, baseId } = setup()
-    generation.applyVariant(screenId, groupId as VariantGroupId, variantIds[0]!)
-    useUI.getState().selectScreens([screenId])
-    render(<InspectPanel />)
-    expect(rtl.getByTestId('history').textContent).toContain('Picked')
-    const baseRow = rtl.getAllByTestId('history-row').find((r) => r.textContent?.includes('Base'))!
-    fireEvent.click(baseRow.querySelector('button:last-child')!)
-    expect(scr(screenId).currentVariantId).toBe(baseId)
   })
 })
 

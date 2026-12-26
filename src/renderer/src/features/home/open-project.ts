@@ -2,6 +2,7 @@ import type { Project, ProjectId } from '@shared/types'
 import { emit } from '../../lib/event-bus'
 import { getBridge } from '../../platform'
 import { useProject } from '../../state/project-store'
+import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
 
 /**
@@ -21,4 +22,20 @@ export async function openProject(p: Project | ProjectId): Promise<boolean> {
   if (current?.id !== project.id) useProject.getState().load(project)
   useUI.getState().goProject()
   return true
+}
+
+/**
+ * Start a blank project and open its design-system interview, from home or
+ * from the sidebar inside another project (which is saved first). Making a
+ * project counts as being past first-run setup.
+ */
+export async function createBlankProject(name = 'Untitled'): Promise<void> {
+  const settings = useSettings.getState()
+  if (!settings.settings.onboardingCompleted) void settings.update({ onboardingCompleted: true })
+  const { project: current, dirty } = useProject.getState()
+  if (current && dirty) await getBridge().projects.save(current)
+  const p = useProject.getState().newProject(name)
+  await getBridge().projects.save(p)
+  useUI.getState().goProject()
+  useUI.getState().setInterviewOpen(true)
 }

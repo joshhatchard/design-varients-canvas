@@ -3,6 +3,7 @@ import { Search } from 'lucide-react'
 import type { Screen } from '@shared/types'
 import { cn } from '../lib/utils'
 import { emit } from '../lib/event-bus'
+import { generateElementVariants, generateScreenVariants } from '../state/generation'
 import { useProject } from '../state/project-store'
 import { useSettings } from '../state/settings-store'
 import { useUI } from '../state/ui-store'
@@ -61,22 +62,31 @@ export function CommandPalette() {
         id: 'variants',
         group: 'Create',
         label: 'Create variants of selection',
-        run: () => ui().setRightPanel('inspect'),
+        run: () => {
+          const el = ui().selectedElement
+          if (el) {
+            void generateElementVariants(el.screenId, el.elementId, 'Alternatives for this element')
+            return
+          }
+          const screen = useProject
+            .getState()
+            .project?.screens.find((s) => s.id === ui().selectedScreenIds[0])
+          if (screen) void generateScreenVariants(screen.id, `Fresh take on ${screen.name}`)
+        },
         when: () => inProject() && (ui().selectedScreenIds.length > 0 || !!ui().selectedElement),
       },
       {
         id: 'ds',
         group: 'Design system',
         label: 'Open design system',
-        run: () => ui().setRightPanel('design'),
+        run: () => ui().openDesignSystem(),
         when: inProject,
       },
       {
-        id: 'ds-explore',
+        id: 'ds-all',
         group: 'Design system',
-        label: 'Explore design system variants…',
-        run: () => ui().setRightPanel('design'),
-        when: inProject,
+        label: 'All design systems',
+        run: () => ui().openHomeSection('systems'),
       },
       {
         id: 'fit',
@@ -89,19 +99,16 @@ export function CommandPalette() {
       {
         id: 'layers',
         group: 'View',
-        label: 'Toggle layers panel',
+        label: 'Show or hide sidebar',
+        hint: '⌘\\',
         run: () => ui().toggleLeftPanel(),
-        when: inProject,
       },
       {
         id: 'chat',
         group: 'View',
         label: 'Focus AI chat',
         hint: '⌘K',
-        run: () => {
-          ui().setRightPanel('chat')
-          emit({ type: 'chat/focus-input' })
-        },
+        run: () => emit({ type: 'chat/focus-input' }),
         when: inProject,
       },
       {
@@ -127,7 +134,12 @@ export function CommandPalette() {
         run: () => ui().setExportOpen(true),
         when: inProject,
       },
-      { id: 'home', group: 'File', label: 'Back to projects', run: () => ui().goHome() },
+      {
+        id: 'home',
+        group: 'File',
+        label: 'Go to Recents',
+        run: () => ui().openHomeSection('recents'),
+      },
       {
         id: 'settings',
         group: 'App',

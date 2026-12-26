@@ -38,7 +38,7 @@ const KIND_ICON: Record<ElementKind, typeof Frame> = {
 
 const NO_SCREENS: Screen[] = []
 
-const rowBase = 'mx-2 flex h-7 cursor-default items-center gap-1.5 rounded-sm pr-2 text-ui-md'
+const rowBase = 'flex h-8 cursor-default items-center gap-2 rounded-[6px] pr-2 text-ui-md'
 
 function openMenu(e: React.MouseEvent, target: MenuTarget) {
   e.preventDefault()
@@ -47,23 +47,25 @@ function openMenu(e: React.MouseEvent, target: MenuTarget) {
 }
 
 /**
- * Left panel, per the Figma frames: a Pages list (one row per screen) and a
- * Layers tree for the focused screen (the one holding the selected element,
- * else the first selected screen). Click a page to select and focus it,
- * shift-click to add it, double-click to rename. Click a layer to select it
- * on the canvas; hovering outlines it in the frame. Right-click opens the
- * canvas menu for the page or element.
- * TODO(canvas workstream): variant history per screen, drag to reorder.
+ * The open project's outline, shown under it in the app sidebar: a Pages list
+ * (one row per screen) and, collapsed by default, the Layers tree of the
+ * focused screen (the one holding the selected element, else the first
+ * selected screen). Click a page to select and focus it, shift-click to add
+ * it, double-click to rename. Click a layer to select it on the canvas;
+ * hovering outlines it in the frame. Right-click opens the canvas menu for
+ * the page or element.
  */
-export function LayersPanel() {
+export function LayersPanel({ defaultLayersOpen = false }: { defaultLayersOpen?: boolean }) {
   const screens = useProject((s) => s.project?.screens ?? NO_SCREENS)
   const selected = useUI((s) => s.selectedScreenIds)
   const elScreenId = useUI((s) => s.selectedElement?.screenId)
   const focusId = elScreenId ?? selected[0]
   const focused = screens.find((s) => s.id === focusId)
+  const [layersOpen, setLayersOpen] = useState(defaultLayersOpen)
+  const LayersChevron = layersOpen ? ChevronDown : ChevronRight
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto pb-2" data-testid="layers-panel">
+    <div className="flex flex-col" data-testid="layers-panel">
       <SectionHeader
         title="Pages"
         action={{
@@ -71,21 +73,29 @@ export function LayersPanel() {
           run: () => emit({ type: 'chat/focus-input', prefill: 'Add a ' }),
         }}
       />
-      <div role="tree" aria-label="Pages">
+      <div role="tree" aria-label="Pages" className="space-y-px">
         {screens.length === 0 && (
-          <div className="px-4 py-1 text-ui text-ink-3">Screens you make show up here.</div>
+          <div className="px-2 py-1.5 text-ui text-ink-3">Screens you make show up here.</div>
         )}
         {screens.map((s) => (
           <PageRow key={s.id} screen={s} selected={selected.includes(s.id)} />
         ))}
       </div>
-      <div className="mx-3 my-2 border-t border-line" />
-      <SectionHeader title="Layers" />
-      {focused ? (
-        <LayerTree screen={focused} />
-      ) : (
-        <div className="px-4 py-1 text-ui text-ink-3">Select a screen to see its layers.</div>
-      )}
+      <button
+        type="button"
+        aria-expanded={layersOpen}
+        onClick={() => setLayersOpen((o) => !o)}
+        className="mt-3 flex h-8 w-full items-center gap-1.5 rounded-[6px] px-2 text-left text-ink-3 hover:bg-panel-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-brand"
+      >
+        <span className="dv-eyebrow flex-1 text-ui font-medium">Layers</span>
+        <LayersChevron className="h-3.5 w-3.5" />
+      </button>
+      {layersOpen &&
+        (focused ? (
+          <LayerTree screen={focused} />
+        ) : (
+          <div className="px-2 py-1.5 text-ui text-ink-3">Select a screen to see its layers.</div>
+        ))}
     </div>
   )
 }
@@ -98,10 +108,11 @@ function SectionHeader({
   action?: { label: string; run(): void }
 }) {
   return (
-    <div className="flex h-8 shrink-0 items-center justify-between px-4 pt-1">
-      <span className="dv-eyebrow text-ui font-medium text-ink-2">{title}</span>
+    <div className="flex h-8 shrink-0 items-center justify-between pr-1 pl-2">
+      <span className="dv-eyebrow text-ui font-medium text-ink-3">{title}</span>
       {action && (
         <button
+          type="button"
           className="flex h-6 w-6 items-center justify-center rounded-sm text-ink-3 hover:bg-panel-hover hover:text-ink"
           title={action.label}
           aria-label={action.label}
@@ -143,7 +154,7 @@ function PageRow({ screen, selected }: { screen: Screen; selected: boolean }) {
       className={cn(
         rowBase,
         'pl-2',
-        selected ? 'bg-panel-hover text-ink' : 'text-ink-2 hover:bg-panel-2',
+        selected ? 'bg-panel-hover font-medium text-ink' : 'text-ink-2 hover:bg-panel-2',
       )}
     >
       <FileText className="h-3.5 w-3.5 shrink-0 text-ink-3" strokeWidth={1.5} />
@@ -214,7 +225,7 @@ function LayerTree({ screen }: { screen: Screen }) {
             empty={!html.trim()}
           />
         ) : (
-          <div className="py-1 pl-10 text-ui text-ink-3">No design yet</div>
+          <div className="py-1.5 pl-8 text-ui text-ink-3">No design yet</div>
         ))}
     </div>
   )
@@ -269,8 +280,8 @@ function ElementTree({
     [tree, selectedId],
   )
 
-  if (empty) return <div className="py-1 pl-10 text-ui text-ink-3">No design yet</div>
-  if (!tree.length) return <div className="py-1 pl-10 text-ui text-ink-3">No layers</div>
+  if (empty) return <div className="py-1.5 pl-8 text-ui text-ink-3">No design yet</div>
+  if (!tree.length) return <div className="py-1.5 pl-8 text-ui text-ink-3">No layers</div>
 
   const rows: { node: ElementNode; depth: number }[] = []
   const visit = (nodes: ElementNode[], depth: number) => {
@@ -343,7 +354,7 @@ function ElementRow({
         openMenu(e, { kind: 'element', ...sel })
       }}
       className={cn(rowBase, selected ? 'bg-brand-subtle text-ink' : 'text-ink-2 hover:bg-panel-2')}
-      style={{ paddingLeft: 20 + depth * 16 }}
+      style={{ paddingLeft: 16 + depth * 12 }}
     >
       {node.children.length ? (
         <button

@@ -2,6 +2,11 @@ import { create } from 'zustand'
 import type { ElementId, ScreenId, SettingsTab, TokenSection, VariantId } from '@shared/types'
 
 export type Tool = 'move' | 'hand' | 'frame'
+/**
+ * The right panel is only the agent chat now. 'design' and 'inspect' stay in
+ * the type so older callers compile: 'design' opens the design system editor
+ * window instead, 'inspect' shows the chat.
+ */
 export type RightPanel = 'chat' | 'design' | 'inspect'
 
 export interface ElementSelection {
@@ -18,6 +23,7 @@ interface UIState {
   selectedScreenIds: ScreenId[]
   selectedElement: ElementSelection | null
   hoveredElement: ElementSelection | null
+  /** The app sidebar (home and projects). */
   leftPanelOpen: boolean
   leftPanelWidth: number
   rightPanelWidth: number
@@ -43,6 +49,8 @@ interface UIState {
   closeSettings(): void
   openDesignSystem(section?: TokenSection, returnTo?: 'home'): void
   setHomeSection(section: HomeSection): void
+  /** Go to a home section from anywhere (the sidebar's nav). */
+  openHomeSection(section: HomeSection): void
   closeDesignSystem(): void
   setExportOpen(open: boolean): void
   setInterviewOpen(open: boolean): void
@@ -54,7 +62,7 @@ export const useUI = create<UIState>()((set) => ({
   selectedScreenIds: [],
   selectedElement: null,
   hoveredElement: null,
-  leftPanelOpen: true,
+  leftPanelOpen: localStorage.getItem('dv.sidebarOpen') !== '0',
   leftPanelWidth: Number(localStorage.getItem('dv.leftPanelWidth')) || 248,
   rightPanelWidth: Number(localStorage.getItem('dv.rightPanelWidth')) || 360,
   rightPanel: 'chat',
@@ -80,8 +88,17 @@ export const useUI = create<UIState>()((set) => ({
       selectedScreenIds: selectedElement ? [selectedElement.screenId] : s.selectedScreenIds,
     })),
   hoverElement: (hoveredElement) => set({ hoveredElement }),
-  setRightPanel: (rightPanel) => set({ rightPanel }),
-  toggleLeftPanel: () => set((s) => ({ leftPanelOpen: !s.leftPanelOpen })),
+  setRightPanel: (p) =>
+    set(
+      p === 'design'
+        ? { rightPanel: 'chat', designSystem: { open: true } }
+        : { rightPanel: 'chat' },
+    ),
+  toggleLeftPanel: () =>
+    set((s) => {
+      localStorage.setItem('dv.sidebarOpen', s.leftPanelOpen ? '0' : '1')
+      return { leftPanelOpen: !s.leftPanelOpen }
+    }),
   setPanelWidth: (side, width) => {
     localStorage.setItem(
       side === 'left' ? 'dv.leftPanelWidth' : 'dv.rightPanelWidth',
@@ -99,6 +116,14 @@ export const useUI = create<UIState>()((set) => ({
         : { designSystem: { open: false } },
     ),
   setHomeSection: (homeSection) => set({ homeSection }),
+  openHomeSection: (homeSection) =>
+    set({
+      homeSection,
+      route: { name: 'home' },
+      selectedScreenIds: [],
+      selectedElement: null,
+      designSystem: { open: false },
+    }),
   setExportOpen: (exportOpen) => set({ exportOpen }),
   setInterviewOpen: (interviewOpen) => set({ interviewOpen }),
 }))

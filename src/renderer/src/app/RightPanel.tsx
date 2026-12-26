@@ -1,38 +1,16 @@
-import { cn } from '../lib/utils'
-import { useUI, type RightPanel as Panel } from '../state/ui-store'
+import { Sparkles } from 'lucide-react'
 import { ChatPanel } from '../features/chat/ChatPanel'
-import { DesignSystemPanel } from '../features/design-system/DesignSystemPanel'
-import { InspectPanel } from '../features/variants/InspectPanel'
 
-const TABS: { id: Panel; label: string }[] = [
-  { id: 'chat', label: 'AI' },
-  { id: 'design', label: 'Design system' },
-  { id: 'inspect', label: 'Inspect' },
-]
-
+/** The right panel: the agent chat, nothing else. */
 export function RightPanel() {
-  const panel = useUI((s) => s.rightPanel)
-  const setPanel = useUI((s) => s.setRightPanel)
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-9 items-center gap-1 border-b border-line px-2">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setPanel(t.id)}
-            className={cn(
-              'rounded px-2 py-1 text-ui font-medium',
-              panel === t.id ? 'text-ink' : 'text-ink-3 hover:text-ink-2',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
+    <div className="flex h-full flex-col" data-testid="agent-panel">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
+        <Sparkles className="h-3.5 w-3.5 text-ai" strokeWidth={1.75} />
+        <span className="dv-eyebrow text-ui font-medium text-ink-2">Agent</span>
       </div>
       <div className="min-h-0 flex-1">
-        {panel === 'chat' && <ChatPanel />}
-        {panel === 'design' && <DesignSystemPanel />}
-        {panel === 'inspect' && <InspectPanel />}
+        <ChatPanel />
       </div>
     </div>
   )
