@@ -142,11 +142,11 @@ export function Canvas() {
   }, [])
 
   const fit = useCallback(
-    (rects: FrameRect[], maxZoom = 1) => {
+    (rects: FrameRect[], maxZoom = 1, insets?: { top?: number; bottom?: number }) => {
       const b = boundsOf(rects)
       const el = ref.current
       if (b && el)
-        update(fitRect(b, el.clientWidth - coveredRight(el), el.clientHeight, 80, maxZoom))
+        update(fitRect(b, el.clientWidth - coveredRight(el), el.clientHeight, 80, maxZoom, insets))
     },
     [update],
   )
@@ -184,7 +184,8 @@ export function Canvas() {
   })
   useAppEvent('canvas/focus-group', (e) => {
     const s = useProject.getState().project?.screens.find((x) => x.id === e.screenId)
-    if (s) fit(screenRects(s))
+    // Room for the selection toolbar and flip bar above, and the ways' captions below.
+    if (s) fit(screenRects(s), 1, GROUP_FIT_INSETS)
   })
 
   const handMode = tool === 'hand' || spaceDown
@@ -401,6 +402,9 @@ function EmptyCanvasHint() {
  * How much of the canvas's right edge a floating panel (the agent chat) covers,
  * so fitting frames into view keeps them out from under it.
  */
+/** Extra room (screen px) when fitting an open variant group: chrome above the screen, captions below the cards. */
+const GROUP_FIT_INSETS = { top: 48, bottom: 56 }
+
 function coveredRight(canvas: HTMLElement): number {
   const panel = document.querySelector('[data-testid="agent-panel"]')?.closest('aside')
   if (!panel) return 0

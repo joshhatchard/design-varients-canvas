@@ -84,6 +84,18 @@ export interface GenerationOptions {
   signal?: AbortSignal
 }
 
+/** For a microflow, what an edit needs to keep its interaction working: frame size and script. */
+function microflowArgs(
+  screen: Screen | undefined,
+  v: Variant | undefined,
+): { microflow?: { width: number; height: number }; script?: string } {
+  if (!screen || !isMicroflow(screen)) return {}
+  return {
+    microflow: { width: screen.frame.width, height: screen.frame.height },
+    ...(v?.script ? { script: v.script } : {}),
+  }
+}
+
 /** Engine options from GenerationOptions (reference images, when there are any). */
 function engineExtras(opts: GenerationOptions): { images?: AIImageInput[] } {
   return opts.images?.length ? { images: opts.images } : {}
@@ -113,6 +125,8 @@ async function runGroup(args: {
   ) => Promise<Result[]>
   /** Turns one model result into the variant's full screen HTML. */
   toScreenHtml: (r: ParsedScreen) => string
+  /** A microflow option's prototype script (absent: none). */
+  toScript?: (r: ParsedScreen) => string | undefined
   /** The caller's Stop; aborting it cancels the group. */
   signal?: AbortSignal
 }): Promise<VariantGroupId> {
@@ -151,11 +165,13 @@ async function runGroup(args: {
       if (!r || r instanceof Error)
         return update(i, { status: 'error', error: r?.message ?? 'No result came back' })
       try {
+        const script = args.toScript?.(r)
         update(i, {
           status: 'ready',
           html: args.toScreenHtml(r),
           label: r.name ?? args.fallbackLabel(i),
           rationale: r.rationale,
+          ...(script ? { script } : {}),
         })
         ok++
       } catch (err) {
@@ -214,6 +230,8 @@ export async function generateScreenVariants(
         ...engineExtras(opts),
       }),
     toScreenHtml: (r) => normalizeScreenHtml(r.html),
+    // A new microflow from a description: each option is a working prototype.
+    ...(isMicroflow(screen) ? { toScript: (r: ParsedScreen) => r.script } : {}),
   })
 }
 
@@ -310,6 +328,7 @@ export async function tryMicroflowWays(
         onProgress: ({ index, partial }) => onPartial(index, partial),
       }),
     toScreenHtml: (r) => normalizeScreenHtml(r.html),
+    toScript: (r) => r.script,
   })
 }
 
@@ -366,6 +385,8 @@ export async function generateElementVariants(
         ...engineExtras(opts),
       }),
     toScreenHtml: (r) => replaceElement(base.html, elementId, r.html),
+    // Only a subtree changes: a microflow keeps its prototype.
+    toScript: () => base.script,
   })
 }
 
@@ -468,6 +489,7 @@ export async function moreLikeThis(
         : undefined
   const count = variantCount()
   const prompt = `${MORE_LIKE_PREFIX} “${v.label}”`
+  const flowArgs = microflowArgs(findScreen(screenId), v)
   const nudge = (i: number) => SIMILAR_NUDGES[i % SIMILAR_NUDGES.length]!
   closeOtherOpenGroups(screenId)
 
@@ -503,6 +525,7 @@ export async function moreLikeThis(
           }),
         ),
       toScreenHtml: (r) => replaceElement(v.html, elementId, r.html),
+      toScript: () => v.script,
     })
   }
 
@@ -523,11 +546,14 @@ export async function moreLikeThis(
               html: v.html,
               request: `Make a close sibling of this design: keep its layout, sections, content and overall look, and vary only ${nudge(i)}.`,
               signal,
+              ...flowArgs,
             })
             .catch(toError),
         ),
       ),
     toScreenHtml: (r) => normalizeScreenHtml(r.html, { previous: v.html }),
+    // A microflow sibling keeps its prototype unless the model rewrote it.
+    toScript: (r) => r.script ?? v.script,
   })
 }
 
@@ -595,6 +621,7 @@ export async function retryVariant(
   update({ status: 'pending', error: undefined })
   try {
     let html: string
+    let script: string | undefined
     let r: ParsedScreen | Error | undefined
     if (g.scope.kind === 'element') {
       const elementId = g.scope.elementId
@@ -614,6 +641,7 @@ export async function retryVariant(
       )[0]
       if (!r || r instanceof Error) throw r ?? new Error('No result came back')
       html = replaceElement(base.html, elementId, r.html)
+      script = base.script
     } else if (isMicroflow(screen)) {
       // Another way: the first pattern none of the options (this one included) already is.
       const parent = v.source.kind === 'edit' ? v.source.parentVariantId : undefined
@@ -637,6 +665,7 @@ export async function retryVariant(
       )[0]
       if (!r || r instanceof Error) throw r ?? new Error('No result came back')
       html = normalizeScreenHtml(r.html)
+      script = r.script
     } else {
       r = (
         await engine.generateScreenVariants({
@@ -654,9 +683,10 @@ export async function retryVariant(
       )[0]
       if (!r || r instanceof Error) throw r ?? new Error('No result came back')
       html = normalizeScreenHtml(r.html)
+      if (isMicroflow(screen)) script = r.script
     }
     if (ac.signal.aborted) throw new DOMException('Cancelled', 'AbortError')
-    update({ status: 'ready', html, label: r.name ?? v.label, rationale: r.rationale })
+    update({ status: 'ready', html, label: r.name ?? v.label, rationale: r.rationale, script })
     return true
   } catch (e) {
     update({ status: 'error', error: ac.signal.aborted ? 'Cancelled' : toError(e).message })
@@ -772,9 +802,7 @@ export async function editScreen(
     html: base.html,
     request,
     signal: opts.signal,
-    ...(isMicroflow(screen) && screen
-      ? { microflow: { width: screen.frame.width, height: screen.frame.height } }
-      : {}),
+    ...microflowArgs(screen, base),
     ...engineExtras(opts),
   })
   if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
@@ -782,6 +810,8 @@ export async function editScreen(
     label: r.name ?? 'Edited',
     html: normalizeScreenHtml(r.html, { previous: base.html }),
     rationale: r.rationale,
+    // A microflow edit that wrote no new script keeps the current one (commitVariant inherits).
+    ...(r.script ? { script: r.script } : {}),
     source: { kind: 'edit', prompt: request, parentVariantId: base.id },
   })
 }

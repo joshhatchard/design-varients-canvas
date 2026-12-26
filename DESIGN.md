@@ -67,48 +67,95 @@ AI one click away. Code: `src/renderer/src/features/canvas/`, frames in
 
 ## Microflows
 
-A microflow is a small frame (480×360) holding **one live, clickable interaction**: a
-menu, tabs, a carousel, a hover preview. You click through it on the canvas, then ask
-for **Try 3 ways** and get three working versions of the same content, each built on a
-different interaction pattern, side by side to click through and pick from. It works
-for interactions in the apps you design, and for trying changes to Variant's own UI
-(the "Variant: variants picker" template recreates our variants picker).
+A microflow is a small frame (480×360) holding **one interaction as a working mini
+prototype**: a menu, tabs, a carousel you can swipe, a hover preview with real motion.
+You play it on the canvas, then ask for **Try 3 ways** and get three playable versions
+of the same content, each built on a different interaction idea, side by side to try
+and pick from. It works for interactions in the apps you design, and for trying
+changes to Variant's own UI (the "Variant: variants picker" template recreates our
+variants picker).
 
 **Make one**
 
 - Frame tool (F) → **Microflow** in the preset bar opens **New microflow**: starter
-  templates shown live (Variant: variants picker, Card hover preview, Onboarding steps)
-  or **Describe your own**, a blank microflow that opens the chat.
+  templates (Variant: variants picker with sliding tabs, Card hover preview with a
+  quick look that grows out of the card, Onboarding steps you can swipe) or **Describe
+  your own**, a blank microflow that opens the chat.
 - A blank microflow says **Describe the interaction**, or "start from a template".
 - Chat: `/flow a menu that opens from the avatar` makes a new microflow (three
   takes, as for any new screen). With a microflow selected, `/flow` (optionally with
   what to explore) runs Try 3 ways.
 
+**The prototype model**
+
+- A microflow version is **HTML + an optional script**: `Variant.script` (vanilla JS,
+  persisted; older projects have none and load unchanged). The HTML is sanitised like
+  any screen's (no scripts, handlers or `<style>`; `data-dv-id` kept). The script is
+  stored apart and never goes through or into the HTML.
+- The HTML holds every element up front in its starting state, so Edit shows and edits
+  all of it. The script only wires behaviour and motion, finding elements by
+  `data-part="..."` hooks (or existing `data-dv-id`s), never by text or classes, so text
+  and style edits don't break it. State lives in data attributes styled with Tailwind
+  data variants written in the HTML (`data-[state=open]:opacity-100`), or `el.style`
+  for transforms. Motion: CSS transitions or the Web Animations API; drag and swipe with
+  pointer events; `motion-reduce:` / `prefers-reduced-motion` respected.
+- The script stays with the version: manual edits (text, blocks, element edits) keep
+  the parent's script; an AI edit gets the current script and may return an updated
+  one (or keeps the current one); element options keep it.
+
 **Play and edit**
 
 - A microflow's name carries a **Flow** badge, and its top-right corner has a
   **Play / Edit** toggle instead of the device toggle.
-- **Play** (default): clicks run the interaction; a press anywhere selects the frame;
-  the wheel still pans the canvas when the frame has nothing to scroll.
-- **Edit**: clicks select elements, double-click edits text, like any screen.
+- **Play** (default): with a script, the microflow runs in a dedicated **prototype
+  frame** (`features/screens/PrototypeFrame.tsx`): real hover, drag, state and
+  animation. A press selects the frame; the wheel still pans and zooms the canvas when
+  the frame has nothing to scroll; Escape and Cmd/Ctrl shortcuts still reach the app.
+  A script error shows a small **Prototype error** note on the frame (Edit still
+  works). Without a script, the screen frame runs the vocabulary below.
+- **Edit**: always the normal screen frame with no script: clicks select elements,
+  double-click edits text, Ask AI and "/" blocks work on the markup.
 - Page screens behave exactly as before.
+
+**Sandbox and CSP**
+
+- The prototype iframe is `sandbox="allow-scripts"` only: an opaque origin with no
+  same-origin access, forms, popups, modals or top navigation. Its srcdoc
+  (`features/screens/prototype-srcdoc.ts`) starts with a CSP meta tag:
+  `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'
+https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data:
+blob: https:; media-src data: blob:; connect-src 'none'; form-action 'none';
+frame-src 'none'; worker-src 'none'; base-uri 'none'` (`PROTOTYPE_CSP` in
+  `src/shared/microflows/prototype.ts`). It inlines the same Tailwind browser build and
+  token theme as screen frames, so it looks identical.
+- The script runs after the DOM, wrapped in try/catch; a window error listener reports
+  syntax and async errors. It is escaped so it can't close its own `<script>`.
+- The app treats the frame as untrusted. It only listens to that iframe's own window
+  (`event.source`) and only to an allow-list (`prototype-protocol.ts`): content height
+  (clamped), activate, wheel, Escape / Cmd-Ctrl chords, error. Messages are rebuilt
+  field by field; edits, selection, snapshots and anything else are dropped, so a
+  prototype can never change the HTML. A frame that navigates itself away is reset,
+  and switched off after a few tries. Links and form submits inside are blocked.
 
 **Try 3 ways**
 
 - The selection toolbar of a selected microflow has **Try 3 ways**. It makes a variant
-  group of three options in the usual strip under the frame, in this order of
-  patterns: Hover overlay, Bottom tabs, Carousel (then Popover menu, Accordion stack,
-  Side drawer, Segmented control, Stepper for regenerations and more). Every option is
-  a live frame you can click through right in the strip, with its one-line rationale
-  under it. **Pick** makes it the microflow's current version, as for any variant;
-  Regenerate on one option asks for a pattern none of the others use.
+  group of three options in the strip under the frame, in this order of patterns:
+  Hover overlay, Bottom tabs, Carousel (then Popover menu, Accordion stack, Side
+  drawer, Segmented control, Stepper for regenerations and more). Every option is a
+  playable prototype right in the strip, labelled with its letter and name, with its
+  one-line rationale under it. **Pick** (on hover) makes it the microflow's current
+  version; Regenerate on one option asks for a pattern none of the others use. The
+  bottom variant tray stays away for microflow groups so the captions stay clear, and
+  fitting the group leaves room for the toolbar above and the captions below.
 - Asking a selected microflow for variants in the chat means the same thing: ways.
 
-**The vocabulary (no scripts)**
+**The vocabulary (fallback, no scripts)**
 
-Screen HTML never carries scripts. Interactions are data attributes that the frame
-runtime carries out inside the sandboxed iframe; the sanitiser keeps only these, with
-strict values (`src/shared/microflows/vocabulary.ts`):
+Older microflows (and HTML-only answers) use data attributes that the screen frame's
+runtime carries out; the sanitiser keeps only these, with strict values
+(`src/shared/microflows/vocabulary.ts`). The model is only taught them when the
+current HTML still uses them.
 
 - `data-dv-name="menu"`: names a target or group (lower-case words and hyphens).
 - `data-dv-action="VERB:NAME"` on a button or `#` link, up to four separated by spaces:
@@ -125,14 +172,19 @@ strict values (`src/shared/microflows/vocabulary.ts`):
 
 **How it's built**
 
-- Model: `Screen.kind?: 'screen' | 'microflow'` (absent = screen; saved projects load
-  unchanged). Templates and patterns: `src/shared/microflows/`.
-- Runtime: `features/screens/frame-runtime.ts` runs the actions in prototype mode and
-  posts an additive `activate` message on a press.
-- AI: `generateMicroflowWays` in `src/shared/ai/engine.ts` (purpose `microflow`), one
-  run per pattern, prompt `microflowWayPrompt`; microflow frames also get the
-  vocabulary in their screen and edit prompts. The mock returns three distinct working
-  patterns. UI: `features/microflows/`, `state/generation.ts` (`tryMicroflowWays`).
+- Model: `Screen.kind?: 'screen' | 'microflow'`, `Variant.script?: string`. Templates,
+  mock ways and the prototype helpers: `src/shared/microflows/`.
+- AI: microflow prompts (`microflowNote`, `PROTOTYPE_GUIDE`) ask for one `<screen>`
+  block then one ` ```js ` block; `pickMicroflow` in `src/shared/ai/engine.ts` takes the
+  script out before the HTML is parsed (also accepting `<script>` / `<prototype>`, and
+  HTML-only answers). `generateMicroflowWays` (purpose `microflow`) runs one prompt per
+  pattern. The mock returns three working prototypes (hover overlay, sliding tabs, a
+  draggable carousel that sets `data-active-index`).
+- Export: an HTML export of a microflow plays: its script goes in a `<script>` at the
+  end of the body (ids kept, Tailwind's browser build added next to the compiled CSS).
+  React export has the markup only, with a warning.
+- UI: `features/microflows/`, `features/screens/PrototypeFrame.tsx`,
+  `state/generation.ts` (`tryMicroflowWays`).
 
 How the app's own screens are meant to look and behave. Each area adds its own section.
 

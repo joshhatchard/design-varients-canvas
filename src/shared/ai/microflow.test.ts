@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { createMockProvider } from './providers/mock'
-import { editScreen, generateMicroflowWays, generateScreenVariants, preferExtend } from './engine'
+import {
+  editScreen,
+  generateMicroflowWays,
+  generateScreenVariants,
+  pickMicroflow,
+  preferExtend,
+} from './engine'
 import type { AIRunInput, AIRunner } from './runner'
 import { createDesignSystem } from '../design-system/defaults'
 import { getMicroflowTemplate } from '../microflows/templates'
-import { parseDvActions } from '../microflows/vocabulary'
 import { PROJECT_SCHEMA_VERSION, type Project } from '../types/project'
 import type { Screen } from '../types/screen'
 
@@ -61,11 +66,13 @@ const project: Project = {
   updatedAt: '',
 }
 
-const actionsIn = (s: string) =>
-  [...s.matchAll(/data-dv-action="([^"]+)"/g)].flatMap((m) => parseDvActions(m[1]))
+/** The data-part hooks a script looks up, and whether the html has each. */
+const hooksIn = (script: string) => [
+  ...new Set([...script.matchAll(/data-part="([a-z-]+)"/g)].map((m) => m[1]!)),
+]
 
 describe('Try 3 ways', () => {
-  it('asks for one pattern per option and teaches the vocabulary', async () => {
+  it('asks for one working prototype per pattern', async () => {
     const { runner, calls } = recordingRunner()
     const out = await generateMicroflowWays({
       runner,
@@ -80,14 +87,19 @@ describe('Try 3 ways', () => {
     expect(calls[1]!.prompt).toMatch(/^Microflow way 2 of 3: Bottom tabs/)
     expect(calls[2]!.prompt).toMatch(/^Microflow way 3 of 3: Carousel/)
     for (const c of calls) {
-      expect(c.prompt).toContain('data-dv-action')
+      expect(c.prompt).toContain('working mini prototype')
+      expect(c.prompt).toContain('pointer events')
+      expect(c.prompt).toContain('prefers-reduced-motion')
+      expect(c.prompt).toContain('```js')
+      expect(c.prompt).toContain('data-part')
+      expect(c.prompt).not.toContain('data-dv-action="VERB:NAME"') // the template uses no vocabulary
       expect(c.prompt).toContain('other ways to pick a variant')
-      expect(c.prompt).toContain('data-dv-name="options"') // the current microflow
+      expect(c.prompt).toContain('data-part="tab"') // the current microflow
     }
     expect(out.every((r) => !(r instanceof Error))).toBe(true)
   })
 
-  it('returns three distinct, working patterns from the mock', async () => {
+  it('returns three distinct prototypes (html + script) from the mock', async () => {
     const { runner } = recordingRunner()
     const out = await generateMicroflowWays({
       runner,
@@ -101,16 +113,21 @@ describe('Try 3 ways', () => {
       name?: string
       rationale?: string
       html: string
+      script?: string
     }[]
     expect(ok.map((r) => r.name)).toEqual(['Hover overlay', 'Bottom tabs', 'Carousel'])
     expect(new Set(ok.map((r) => r.html)).size).toBe(3)
     for (const r of ok) {
       expect(r.rationale).toBeTruthy()
-      expect(actionsIn(r.html).length).toBeGreaterThan(0)
+      expect(r.script).toBeTruthy()
+      // The script never ends up in the html, and every hook it uses is there.
+      expect(r.html).not.toMatch(/<script|```/)
+      for (const hook of hooksIn(r.script!)) expect(r.html).toContain(`data-part="${hook}"`)
     }
-    const verbs = (i: number) => new Set(actionsIn(ok[i]!.html).map((a) => a.verb))
-    expect(verbs(2).has('next') && verbs(2).has('prev')).toBe(true)
-    expect(ok[0]!.html).toContain('group-hover:flex')
+    expect(ok[0]!.script).toContain('pointerenter')
+    expect(ok[1]!.script).toContain('indicator')
+    expect(ok[2]!.script).toMatch(/pointerdown[\s\S]*pointermove[\s\S]*pointerup/)
+    expect(ok[2]!.script).toContain('setPointerCapture')
   })
 
   it('cycles patterns when asked for more than there are and stops on abort', async () => {
@@ -155,21 +172,38 @@ describe('microflow frames in other prompts', () => {
       count: 1,
     })
     expect(calls.at(-1)!.prompt).toContain('This is a microflow frame (480x360px)')
+    expect(calls.at(-1)!.prompt).toContain('```js')
     const r = out[0]!
     expect(r).not.toBeInstanceOf(Error)
-    if (!(r instanceof Error)) expect(actionsIn(r.html).length).toBeGreaterThan(0)
+    if (!(r instanceof Error)) expect(r.script).toContain('data-part')
   })
 
   it('keeps the interaction in a direct edit', async () => {
     const { runner, calls } = recordingRunner()
-    await editScreen({
+    const r = await editScreen({
       runner,
       project,
       html,
       request: 'rounder tabs',
       microflow: { width: 480, height: 360 },
+      script: 'const marker = "current script"',
     })
     expect(calls[0]!.prompt).toContain('This is a microflow frame')
+    expect(calls[0]!.prompt).toContain('const marker = "current script"')
+    expect(r.script).toBeTruthy()
+  })
+
+  it('teaches the old vocabulary only to a microflow that still uses it', async () => {
+    const { runner, calls } = recordingRunner()
+    const legacy = '<main><button data-dv-action="toggle:menu">Menu</button></main>'
+    await editScreen({
+      runner,
+      project,
+      html: legacy,
+      request: 'make it a drawer',
+      microflow: { width: 480, height: 360 },
+    })
+    expect(calls[0]!.prompt).toContain('data-dv-action="VERB:NAME"')
   })
 
   it('never turns a request on a microflow into new sections', () => {
@@ -179,5 +213,34 @@ describe('microflow frames in other prompts', () => {
       request: 'add a section below',
     }
     expect(preferExtend(intent, project)).toBe(intent)
+  })
+})
+
+describe('pickMicroflow', () => {
+  const screen = '<screen name="Tabs" rationale="Quick."><main data-part="root">Hi</main></screen>'
+
+  it('takes the ```js block after the screen block as the script', () => {
+    const r = pickMicroflow(`${screen}\n\n\`\`\`js\nconst a = 1\n\`\`\``)!
+    expect(r.html).toBe('<main data-part="root">Hi</main>')
+    expect(r.script).toBe('const a = 1')
+    expect(r.name).toBe('Tabs')
+  })
+
+  it('accepts a <script> inside the block, keeping it out of the html', () => {
+    const r = pickMicroflow(
+      '<screen name="X"><main>Hi</main><script>document.title = "x"</script></screen>',
+    )!
+    expect(r.html).toBe('<main>Hi</main>')
+    expect(r.script).toBe('document.title = "x"')
+  })
+
+  it('falls back to html only', () => {
+    const r = pickMicroflow(screen)!
+    expect(r.html).toContain('Hi')
+    expect(r.script).toBeUndefined()
+    // Loose fenced html with a js fence still splits.
+    const loose = pickMicroflow('```html\n<main>Loose</main>\n```\n```js\nlet b = 2\n```')!
+    expect(loose.html).toBe('<main>Loose</main>')
+    expect(loose.script).toBe('let b = 2')
   })
 })

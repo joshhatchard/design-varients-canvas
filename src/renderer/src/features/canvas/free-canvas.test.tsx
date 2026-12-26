@@ -110,6 +110,28 @@ describe('free canvas', () => {
     expect(currentVariant(screens()[0])!.html).toContain('<button')
   })
 
+  it('keeps the toolbar off the frame’s name label and mode toggle', () => {
+    const id = useProject.getState().addScreen({
+      name: 'Page',
+      at: { x: 0, y: 200 },
+      html: '<main data-dv-id="el_main01"><h1 data-dv-id="el_head01">Hi</h1></main>',
+    })
+    const variantId = currentVariant(screens()[0])!.id
+    act(() => {
+      useUI.getState().selectElement({ screenId: id, variantId, elementId: 'el_head01' as never })
+      // The heading sits right at the top of the frame (frame top is 200px on screen).
+      useCanvas.getState().setSelectionBox({
+        screenId: id,
+        elementId: 'el_head01' as never,
+        rect: { x: 10, y: 202, width: 100, height: 20 },
+      })
+    })
+    render(<Canvas />)
+    const top = parseFloat(screen.getByTestId('selection-toolbar').parentElement!.style.top)
+    // Above the ~28px label band (and its 8px gap), not on it.
+    expect(top + 32).toBeLessThanOrEqual(200 - 28)
+  })
+
   it('hides the toolbar while text is edited', () => {
     const id = useProject.getState().addScreen({
       name: 'Page',

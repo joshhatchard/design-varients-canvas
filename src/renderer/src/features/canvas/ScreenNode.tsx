@@ -7,6 +7,7 @@ import { currentVariant, useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { useSettings } from '../../state/settings-store'
 import { ScreenFrame } from '../screens/ScreenFrame'
+import { PrototypeFrame } from '../screens/PrototypeFrame'
 import { ScreenSnapshot } from '../screens/ScreenSnapshot'
 import type { FrameToApp } from '../screens/protocol'
 import { useScreenDrag } from './useScreenDrag'
@@ -34,7 +35,10 @@ import { useFlowEditing } from '../microflows/flow-mode'
  *
  * Microflows (screen.kind 'microflow') carry a "Flow" badge and a Play / Edit
  * toggle in place of the device toggle. In play mode (the default) the frame
- * is interactive: clicks run its interaction and a press selects the frame.
+ * is interactive: a microflow with a prototype script runs as a working mini
+ * prototype in a PrototypeFrame (sandboxed, untrusted); one without runs the
+ * declarative vocabulary in its screen frame. A press selects the frame. Edit
+ * mode is always a plain ScreenFrame, so selection and text edits work.
  */
 export function ScreenNode({
   screen,
@@ -87,6 +91,8 @@ export function ScreenNode({
   const editingFlow = useFlowEditing(screen.id)
   // A microflow plays unless switched to edit; a blank one has nothing to play yet.
   const playing = flow && !editingFlow && !blank
+  // With a prototype script it plays in its own sandboxed frame; without, the vocabulary runs.
+  const prototype = playing && variant?.status === 'ready' && variant.script ? variant.script : null
 
   const onFrameMessage = (m: FrameToApp) => {
     // Playing a microflow: a press selects the frame (the click still runs the interaction).
@@ -223,6 +229,19 @@ export function ScreenNode({
               viewportHeight={screen.frame.height}
             />
           </div>
+        ) : variant?.html && prototype ? (
+          <PrototypeFrame
+            frameId={canvasFrameId(screen.id)}
+            html={variant.html}
+            script={prototype}
+            tokens={tokens}
+            width={screen.frame.width}
+            height={height}
+            viewportHeight={screen.frame.height}
+            measureKey={measureKey}
+            zoom={zoom}
+            onMessage={onFrameMessage}
+          />
         ) : variant?.html ? (
           <ScreenFrame
             frameId={canvasFrameId(screen.id)}

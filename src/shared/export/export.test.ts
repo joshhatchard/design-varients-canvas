@@ -55,6 +55,26 @@ describe('screenHtmlDocument', () => {
     expect(doc).not.toContain('fonts.googleapis.com')
     expect(doc).not.toMatch(/<script|onclick/)
   })
+  it('plays a microflow: its script at the end of the body, ids kept', () => {
+    const doc = screenHtmlDocument({
+      title: 'Carousel',
+      html,
+      tokens: DEFAULT_TOKENS,
+      css: '.p-8{padding:2rem}',
+      script: 'document.body.dataset.ready = "1" // </script> stays inside',
+    })
+    expect(doc).toContain('.p-8{padding:2rem}')
+    // Classes the script switches on still get styles.
+    expect(doc).toContain(TAILWIND_BROWSER_CDN)
+    expect(doc).toContain('data-dv-id="el_aaaaaa"')
+    const body = doc.slice(doc.indexOf('<body>'))
+    const scripts = [...body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!)
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0]).toContain('document.body.dataset.ready = "1"')
+    expect(body.lastIndexOf('<script>')).toBeGreaterThan(body.indexOf('</main>'))
+    // The screen html itself is still cleaned.
+    expect(doc).not.toMatch(/onclick|alert\(1\)/)
+  })
   it('falls back to the Tailwind CDN and Google Fonts', () => {
     const doc = screenHtmlDocument({ title: 'x', html, tokens: DEFAULT_TOKENS, dark: true })
     expect(doc).toContain(TAILWIND_BROWSER_CDN)

@@ -1,6 +1,7 @@
 import { googleFontsUrl, tokensToThemeCss } from '../design-system/css'
 import type { DesignTokens } from '../types/design-system'
 import { cleanScreenHtml, escapeHtml } from './sanitize'
+import { inlineScriptText, normalizePrototypeScript } from '../microflows/prototype'
 
 /** Tailwind's browser build, used only when compiled CSS isn't available. */
 export const TAILWIND_BROWSER_CDN = 'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4'
@@ -20,6 +21,13 @@ export interface ScreenHtmlOptions {
   fontCss?: string
   /** Render in the design system's dark colours. */
   dark?: boolean
+  /**
+   * A microflow's prototype script. It goes in a <script> at the end of the
+   * body so the file plays like the canvas does; ids stay in the markup (the
+   * script may target them), and Tailwind's browser build is added next to the
+   * compiled CSS so classes the script switches on still get styles.
+   */
+  script?: string
 }
 
 /** One self-contained HTML file for a screen. */
@@ -37,21 +45,25 @@ export function screenHtmlDocument(o: ScreenHtmlOptions): string {
     head.push('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>')
     head.push(`<link rel="stylesheet" href="${escapeHtml(fontsUrl)}">`)
   }
+  const script = normalizePrototypeScript(o.script)
   if (o.css) head.push(`<style>${o.css.replace(/<\/style/gi, '<\\/style')}</style>`)
-  else {
+  if (!o.css || script) {
     head.push(`<script src="${TAILWIND_BROWSER_CDN}"></script>`)
     head.push(
       `<style type="text/tailwindcss">${tokensToThemeCss(o.tokens).replace(/<\/style/gi, '<\\/style')}</style>`,
     )
   }
-  const body = cleanScreenHtml(o.html)
+  const body = cleanScreenHtml(o.html, script ? { stripIds: false } : {})
+  const tail = script
+    ? `\n<script>\n${inlineScriptText(`document.addEventListener('DOMContentLoaded', function () {\n${script}\n})`)}\n</script>`
+    : ''
   return `<!doctype html>
 <html lang="en"${o.dark ? ' class="dark"' : ''}>
 <head>
 ${head.join('\n')}
 </head>
 <body>
-${body}
+${body}${tail}
 </body>
 </html>
 `

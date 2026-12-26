@@ -60,16 +60,22 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
     setMenu(false)
   }, [selKey, setMenu])
 
-  let anchor: { left: number; top: number; align: 'right' | 'center' } | null = null
+  let anchor: Anchor | null = null
   // A selected microflow with something in it offers "Try 3 ways".
   let flowId: Screen['id'] | null = null
   if (sel) {
+    const frame = screens.find((x) => x.id === sel.screenId)?.frame
     if (box && box.screenId === sel.screenId && box.elementId === sel.elementId)
-      anchor = place(viewport, box.rect, 'right')
+      anchor = frame
+        ? placeOverElement(viewport, box.rect, frame)
+        : place(viewport, box.rect, 'right')
   } else if (selectedIds.length === 1) {
     const s = screens.find((x) => x.id === selectedIds[0])
-    // Above the name label and device toggle (they sit ~26px above the frame).
-    if (s) anchor = place(viewport, s.frame, 'center', 30)
+    // Above the name label and device toggle (~26px above the frame), and above
+    // the flip bar (~52px) when the screen has options open. With no room above,
+    // beside the frame's top-right corner rather than over its label.
+    const open = s?.variantGroups.some((g) => g.status === 'open' || g.status === 'generating')
+    if (s) anchor = placeOverScreen(viewport, s.frame, open ? 56 : 30)
     const html = s && isMicroflow(s) ? currentVariant(s)?.html : undefined
     if (s && html && !isBlankPage(html) && s.variantGroups.every((g) => g.status !== 'generating'))
       flowId = s.id
@@ -83,7 +89,12 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
       style={{
         left: anchor.left,
         top: anchor.top,
-        transform: anchor.align === 'center' ? 'translateX(-50%)' : 'translateX(-100%)',
+        transform:
+          anchor.align === 'center'
+            ? 'translateX(-50%)'
+            : anchor.align === 'right'
+              ? 'translateX(-100%)'
+              : undefined,
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.stopPropagation()}
@@ -134,7 +145,11 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
         <InsertMenu
           style={{
             top: BAR_H + 6,
-            ...(anchor.align === 'center' ? { left: '50%', translate: '-50% 0' } : { right: 0 }),
+            ...(anchor.align === 'center'
+              ? { left: '50%', translate: '-50% 0' }
+              : anchor.align === 'left'
+                ? { left: 0 }
+                : { right: 0 }),
           }}
         />
       )}
@@ -142,13 +157,52 @@ export function SelectionToolbar({ viewport }: { viewport: CanvasViewport }) {
   )
 }
 
+interface Anchor {
+  left: number
+  top: number
+  /** Which edge of the bar `left` is: its centre, its right end or its left end. */
+  align: 'right' | 'center' | 'left'
+}
+
+/** Roughly the widest the bar gets (insert, Ask AI, Try 3 ways). */
+const BAR_W = 260
+
+/**
+ * Over a selected screen: centred above its chrome (`extra` px of label, toggle
+ * or flip bar). When that would leave the canvas, never clamp it down onto the
+ * label: put it beside the frame's top-right corner instead, if there's room.
+ */
+function placeOverScreen(v: CanvasViewport, rect: FrameRect, extra: number): Anchor {
+  const above = place(v, rect, 'center', extra)
+  const top = canvasToScreen(v, rect.x + rect.width / 2, rect.y).y - GAP - BAR_H - extra
+  if (top >= GAP) return above
+  const corner = canvasToScreen(v, rect.x + rect.width, rect.y)
+  const roomRight = typeof window === 'undefined' || corner.x + GAP + BAR_W < window.innerWidth
+  if (roomRight) return { left: corner.x + GAP, top: Math.max(GAP, corner.y), align: 'left' }
+  return above
+}
+
+/** Screen px above a frame taken by its name label and the device / Play-Edit toggle. */
+const FRAME_CHROME = 28
+
+/**
+ * Over a selected element: above its top-right corner, but never on the
+ * frame's name label or mode toggle. An element at the top of the frame would
+ * put the bar right on them, so it goes above them instead (or below the
+ * element when there's no room up there).
+ */
+function placeOverElement(v: CanvasViewport, rect: FrameRect, frame: FrameRect): Anchor {
+  const a = place(v, rect, 'right')
+  const frameTop = canvasToScreen(v, frame.x, frame.y).y
+  const chromeTop = frameTop - FRAME_CHROME
+  if (a.top >= frameTop || a.top + BAR_H <= chromeTop) return a
+  const above = chromeTop - GAP - BAR_H
+  if (above >= GAP) return { ...a, top: above }
+  return { ...a, top: canvasToScreen(v, rect.x + rect.width, rect.y + rect.height).y + GAP }
+}
+
 /** Screen-space spot for the bar above `rect` (canvas space); below it when there's no room. */
-function place(
-  v: CanvasViewport,
-  rect: FrameRect,
-  align: 'right' | 'center',
-  extra = 0,
-): { left: number; top: number; align: 'right' | 'center' } {
+function place(v: CanvasViewport, rect: FrameRect, align: 'right' | 'center', extra = 0): Anchor {
   const x = align === 'center' ? rect.x + rect.width / 2 : rect.x + rect.width
   const p = canvasToScreen(v, x, rect.y)
   let top = p.y - GAP - BAR_H - extra

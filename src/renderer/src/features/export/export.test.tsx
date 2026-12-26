@@ -106,6 +106,26 @@ describe('runExport', () => {
     expect(res.warnings).toEqual([])
   })
 
+  it('exports a microflow as a file that plays (its script included)', async () => {
+    makeProject()
+    const st = useProject.getState()
+    const id = st.addScreen({
+      name: 'Carousel',
+      kind: 'microflow',
+      device: 'custom',
+      size: { width: 480, height: 360 },
+      html: '<main data-dv-id="el_root01" data-part="root">Slides</main>',
+      script: 'document.querySelector(\'[data-part="root"]\').dataset.on = "1"',
+    })
+    const p = useProject.getState().project!
+    const res = await runExport({ project: p, screenIds: [id], format: 'html' }, fakeDeps())
+    const text = new TextDecoder().decode(res.data)
+    expect(text).toContain('dataset.on = "1"')
+    expect(text).toContain('data-dv-id="el_root01"')
+    const react = await runExport({ project: p, screenIds: [id], format: 'react' }, fakeDeps())
+    expect(react.warnings.join(' ')).toMatch(/Carousel is a prototype/)
+  })
+
   it('zips several screens with an index and skips unfinished ones', async () => {
     const p = makeProject()
     const progress: string[] = []

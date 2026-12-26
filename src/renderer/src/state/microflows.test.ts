@@ -28,13 +28,16 @@ const { useSettings } = await import('./settings-store')
 
 const screenOf = (id: string) => useProject.getState().project!.screens.find((s) => s.id === id)!
 
-function addFlow(html = getMicroflowTemplate('variants-picker')!.html) {
+const template = getMicroflowTemplate('variants-picker')!
+
+function addFlow(html = template.html, script: string | undefined = template.script) {
   return useProject.getState().addScreen({
     name: 'Picker',
     kind: 'microflow',
     device: 'custom',
     size: MICROFLOW_SIZE,
     html,
+    script,
   })
 }
 
@@ -51,7 +54,8 @@ describe('microflow frames', () => {
     const s = screenOf(id)
     expect(s.kind).toBe('microflow')
     expect(s.frame).toMatchObject({ width: 480, height: 360 })
-    expect(currentVariant(s)!.html).toContain('select:options')
+    expect(currentVariant(s)!.html).toContain('data-part="tab"')
+    expect(currentVariant(s)!.script).toBe(template.script)
     useProject.getState().undo()
     expect(useProject.getState().project!.screens).toHaveLength(0)
     // A plain screen has no kind at all (saved files stay as they were).
@@ -73,8 +77,10 @@ describe('Try 3 ways', () => {
     for (const v of options) {
       expect(v.status).toBe('ready')
       expect(v.rationale).toBeTruthy()
-      expect(v.html).toMatch(/data-dv-action="(select|next|prev):/)
+      expect(v.html).toContain('data-part="root"')
       expect(v.html).toContain('data-dv-id=')
+      expect(v.script).toContain('activeIndex')
+      expect(v.html).not.toContain('<script')
     }
   })
 
@@ -87,7 +93,8 @@ describe('Try 3 ways', () => {
     gen.applyVariant(id, groupId, carousel)
     const s = screenOf(id)
     expect(s.currentVariantId).toBe(carousel)
-    expect(currentVariant(s)!.html).toContain('next:slides')
+    expect(currentVariant(s)!.html).toContain('data-part="slide"')
+    expect(currentVariant(s)!.script).toContain('setPointerCapture')
     expect(s.variantGroups.find((x) => x.id === groupId)!.status).toBe('resolved')
   })
 
@@ -115,5 +122,53 @@ describe('Try 3 ways', () => {
     expect(await gen.tryMicroflowWays(page)).toBeNull()
     const { blankPageHtml } = await import('@shared/html/edit')
     expect(await gen.tryMicroflowWays(addFlow(blankPageHtml()))).toBeNull()
+  })
+})
+
+describe('prototype scripts', () => {
+  it('stay with the microflow through manual and AI edits', async () => {
+    const id = addFlow()
+    const base = currentVariant(screenOf(id))!
+    // A manual edit (text, blocks): no script given, the parent's is kept.
+    useProject.getState().commitVariant(id, {
+      label: 'Edited text',
+      html: base.html.replace('Pricing', 'Plans'),
+      source: { kind: 'manual', parentVariantId: base.id },
+    })
+    expect(currentVariant(screenOf(id))!.script).toBe(template.script)
+    // An explicit empty script removes it.
+    useProject.getState().commitVariant(id, {
+      label: 'No behaviour',
+      html: base.html,
+      script: '',
+      source: { kind: 'manual', parentVariantId: base.id },
+    })
+    expect(currentVariant(screenOf(id))!.script).toBeUndefined()
+  })
+
+  it('are never put on a plain page', () => {
+    const page = useProject
+      .getState()
+      .addScreen({ name: 'Page', html: '<main>Hi</main>', script: 'x()' })
+    expect(currentVariant(screenOf(page))!.script).toBeUndefined()
+  })
+
+  it('come back from an AI edit, or the current one is kept', async () => {
+    const id = addFlow()
+    await gen.editScreen(id, 'rounder tabs')
+    expect(ai.prompts.at(-1)).toContain('Its current prototype script')
+    expect(currentVariant(screenOf(id))!.script).toBeTruthy()
+  })
+
+  it('are kept for element options of a microflow', async () => {
+    const { normalizeScreenHtml } = await import('@shared/html/element-ids')
+    const id = addFlow(normalizeScreenHtml(template.html))
+    const v = currentVariant(screenOf(id))!
+    const doc = new DOMParser().parseFromString(v.html, 'text/html')
+    const elementId = doc.querySelector('[data-part="pick"]')!.getAttribute('data-dv-id') as never
+    const groupId = (await gen.generateElementVariants(id, elementId, 'bolder'))!
+    const g = screenOf(id).variantGroups.find((x) => x.id === groupId)!
+    for (const vid of g.variantIds)
+      expect(screenOf(id).variants.find((x) => x.id === vid)!.script).toBe(template.script)
   })
 })

@@ -24,6 +24,7 @@ import { currentVariant, useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
 import { dismissGroup, moreLikeThis, regenerateGroup, retryVariant } from '../../state/generation'
 import { ScreenFrame } from '../screens/ScreenFrame'
+import { PrototypeFrame } from '../screens/PrototypeFrame'
 import type { FrameToApp } from '../screens/protocol'
 import {
   contentKey,
@@ -54,8 +55,11 @@ type Fs = (px: number) => number
  *   a bar above the screen to step through Original / A / B / C.
  * Number keys, arrows and Enter work too (useVariantKeys).
  *
- * For a microflow ("Try 3 ways"), every option frame is live: clicks run its
- * interaction right there, and each card says in one line how it feels.
+ * For a microflow ("Try 3 ways"), every option frame is live: an option with a
+ * prototype script plays as a working mini prototype (PrototypeFrame), one
+ * without runs the declarative vocabulary; each card says in one line how it
+ * feels. The bottom tray stays away for microflow groups (VariantTray), so the
+ * captions under the cards stay clear.
  */
 export function VariantGroupNodes({
   screen,
@@ -118,20 +122,35 @@ export function VariantGroupNodes({
             outline: `${fs(1)}px solid var(--color-brand)`,
           }}
         >
-          <ScreenFrame
-            frameId={`${screen.id}:${group.id}:flip`}
-            html={shown.html}
-            tokens={tokens}
-            width={screen.frame.width}
-            height={flipHeight}
-            viewportHeight={screen.frame.height}
-            measureKey={contentKey(shown.id, screen.frame.width)}
-            highlightId={elementId}
-            streaming={shown.status === 'streaming'}
-            interactive={isMicroflow(screen) && shown.status === 'ready'}
-            zoom={zoom}
-            onMessage={passThrough}
-          />
+          {isMicroflow(screen) && shown.status === 'ready' && shown.script ? (
+            <PrototypeFrame
+              frameId={`${screen.id}:${group.id}:flip`}
+              html={shown.html}
+              script={shown.script}
+              tokens={tokens}
+              width={screen.frame.width}
+              height={flipHeight}
+              viewportHeight={screen.frame.height}
+              measureKey={contentKey(shown.id, screen.frame.width)}
+              zoom={zoom}
+              onMessage={passThrough}
+            />
+          ) : (
+            <ScreenFrame
+              frameId={`${screen.id}:${group.id}:flip`}
+              html={shown.html}
+              tokens={tokens}
+              width={screen.frame.width}
+              height={flipHeight}
+              viewportHeight={screen.frame.height}
+              measureKey={contentKey(shown.id, screen.frame.width)}
+              highlightId={elementId}
+              streaming={shown.status === 'streaming'}
+              interactive={isMicroflow(screen) && shown.status === 'ready'}
+              zoom={zoom}
+              onMessage={passThrough}
+            />
+          )}
         </div>
       )}
       <FlipBar {...shared} />
@@ -192,7 +211,7 @@ function PageStrip({
         <span className="shrink-0 text-ink">{screen.name}</span>
         <span className="min-w-0 truncate text-ink-3">
           {flow
-            ? `${options.length} ways · click through each, pick one`
+            ? `${options.length} ways · play each one, pick one`
             : `${options.length} variants · ${kept ? 'pick one to replace the page' : 'not kept yet'}`}
         </span>
         {group.status === 'generating' && (
@@ -215,23 +234,35 @@ function PageStrip({
             style={{ left: pos.x, top: pos.y, width: pos.width }}
             onPointerDown={(e) => e.stopPropagation()}
           >
+            {/* Letter chip + name first; the hover actions take only the room they need
+                (icon-only More like this for a microflow's narrow cards). */}
             <div
+              data-testid="variant-card-label"
               className="absolute flex w-full items-center justify-between"
               style={{ top: fs(-28), height: fs(20), fontSize: fs(12), gap: fs(6) }}
             >
               <button
-                className="flex min-w-0 items-center text-left"
+                className="flex min-w-0 flex-1 items-center text-left"
                 style={{ gap: fs(8) }}
-                title={v.rationale ?? 'Show this option on the screen'}
+                title={
+                  v.rationale ? `${v.label}: ${v.rationale}` : 'Show this option on the screen'
+                }
                 onClick={() => setSlot(i + 1)}
               >
                 <LetterChip letter={variantLetter(i)} active={flipped} px={fs} />
                 {showLabels && (
-                  <span className={cn('min-w-0 truncate', flipped ? 'text-ink' : 'text-ink-2')}>
+                  <span
+                    className={cn(
+                      'min-w-0 truncate whitespace-nowrap',
+                      flipped ? 'text-ink' : 'text-ink-2',
+                    )}
+                    style={{ minWidth: Math.min(fs(64), pos.width / 3) }}
+                  >
                     {v.label}
                   </span>
                 )}
-                <StageOrDiff v={v} diff={diffs[i]} fs={fs} />
+                {/* A way's caption sits under its frame; the diff would only repeat it. */}
+                <StageOrDiff v={v} diff={flow ? undefined : diffs[i]} fs={fs} />
               </button>
               {v.status === 'ready' && (
                 <span
@@ -244,7 +275,8 @@ function PageStrip({
                     title="More like this"
                     onClick={() => void moreLikeThis(screen.id, v.id)}
                   >
-                    <Sparkles style={{ width: fs(11), height: fs(11) }} /> More like this
+                    <Sparkles style={{ width: fs(11), height: fs(11) }} />
+                    {!flow && ' More like this'}
                   </CanvasButton>
                   <CanvasButton
                     fs={fs}
@@ -264,7 +296,20 @@ function PageStrip({
                 outline: flipped ? `${zoomFs(1)}px solid var(--color-brand)` : undefined,
               }}
             >
-              {v.html ? (
+              {v.html && flow && v.status === 'ready' && v.script ? (
+                <PrototypeFrame
+                  frameId={`${screen.id}:${v.id}:alt`}
+                  html={v.html}
+                  script={v.script}
+                  tokens={tokens}
+                  width={pos.width}
+                  height={pos.height}
+                  viewportHeight={screen.frame.height}
+                  measureKey={contentKey(v.id, pos.width)}
+                  zoom={1 / zoomFs(1)}
+                  onMessage={passThrough}
+                />
+              ) : v.html ? (
                 <ScreenFrame
                   frameId={`${screen.id}:${v.id}:alt`}
                   html={v.html}

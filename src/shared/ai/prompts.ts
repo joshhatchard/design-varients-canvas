@@ -7,6 +7,7 @@ import { DEVICE_SIZES, isMicroflow } from '../types/screen'
 import { tokenRulesText } from './tokens'
 import { componentClassesForPrompt } from '../design-system/prompt'
 import { MICROFLOW_VOCABULARY } from '../microflows/vocabulary'
+import { PROTOTYPE_FORMAT, PROTOTYPE_GUIDE } from '../microflows/prototype'
 
 /**
  * Prompt builders. Every builder returns { system, prompt } for an AIRunner.
@@ -211,14 +212,33 @@ export function currentHtml(screen: Screen): string | null {
 }
 
 /**
- * Microflows: a small frame holding ONE live interaction. Added to prompts for
- * microflow frames; the mock provider recognises "microflow frame".
+ * Microflows: a small frame holding ONE live interaction, built as a working
+ * mini prototype (html + a vanilla JS script, see microflows/prototype.ts).
+ * Added to prompts for microflow frames; the mock provider recognises
+ * "microflow frame". `legacy` adds the declarative vocabulary, for a
+ * microflow whose current html still uses it.
  */
-export function microflowNote(width: number, height: number): string {
-  return `This is a microflow frame (${width}x${height}px): a small, self-contained, clickable interaction, not a page. Make the root element fill the frame (min-h-screen, which is pinned to the frame height) and keep everything inside it, with no page navigation or footer. Make the interaction work with the attributes below and show its starting state clearly.
-
-${MICROFLOW_VOCABULARY}`
+export function microflowNote(width: number, height: number, legacy = false): string {
+  return [
+    `This is a microflow frame (${width}x${height}px): a small, self-contained, interactive prototype of one interaction, not a page. Make the root element fill the frame (min-h-screen, which is pinned to the frame height) and keep everything inside it, with no page navigation or footer. Show the starting state clearly.`,
+    PROTOTYPE_GUIDE,
+    legacy &&
+      `The current version uses the older declarative interaction attributes below. Replace them with the script, or keep them working if you leave the behaviour as it is.\n${MICROFLOW_VOCABULARY}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
+
+/** The answer format for a microflow: one <screen> block, then the ```js prototype. */
+function microflowFormat(name: string, rationale: string): string {
+  return `Respond with exactly one block:
+<screen name="${name}" rationale="${rationale}">
+...html...
+</screen>
+${PROTOTYPE_FORMAT}`
+}
+
+const usesVocabulary = (html: string | null | undefined) => !!html && /data-dv-action=/.test(html)
 
 export function screenVariantPrompt(args: {
   project: Project
@@ -246,7 +266,9 @@ export function screenVariantPrompt(args: {
     system: systemPrompt(args.project),
     prompt: [
       `Design the screen "${args.screen.name}" for a ${size.width}px-wide viewport.`,
-      flow ? microflowNote(size.width, size.height) : deviceNote(size.width),
+      flow
+        ? microflowNote(size.width, size.height, usesVocabulary(args.current))
+        : deviceNote(size.width),
       briefText(args.screen.brief),
       `Request: ${args.request}`,
       referenceNote(args.imageCount),
@@ -259,7 +281,12 @@ export function screenVariantPrompt(args: {
         `Reuse this existing navigation/footer exactly (same markup and data-dv-id values) so pages stay consistent:\n${args.chrome}`,
       args.current &&
         `Current version of this screen, for content and context (the layout may change to follow the brief):\n${args.current}`,
-      `Respond with exactly one block:
+      flow
+        ? microflowFormat(
+            '2-4 word name for this variant',
+            'one sentence on how this interaction feels to use',
+          )
+        : `Respond with exactly one block:
 <screen name="2-4 word name for this variant" rationale="one sentence on the idea">
 ...html...
 </screen>`,
@@ -319,12 +346,32 @@ export function editScreenPrompt(args: {
   imageCount?: number
   /** The screen is a microflow (keep its interaction working). */
   microflow?: { width: number; height: number }
+  /** The microflow's current prototype script. */
+  script?: string
 }): Prompt {
+  const flow = args.microflow
+  if (flow)
+    return {
+      system: systemPrompt(args.project),
+      prompt: [
+        `Here is the current microflow:\n${args.html}`,
+        args.script
+          ? `Its current prototype script:\n\`\`\`js\n${args.script}\n\`\`\``
+          : 'It has no prototype script yet.',
+        microflowNote(flow.width, flow.height, usesVocabulary(args.html)),
+        `Apply this change: ${args.request}`,
+        referenceNote(args.imageCount),
+        `Keep everything else the same, including every data-dv-id and data-part hook, and keep the interaction working. Respond with one <screen name="..." rationale="..."> block containing the full updated microflow.`,
+        `${PROTOTYPE_FORMAT}\nGive the full updated script (or the current one unchanged if the change needs no new behaviour).`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    }
   return {
     system: systemPrompt(args.project),
     prompt: `Here is the current screen:
 ${args.html}
-${args.microflow ? `\n${microflowNote(args.microflow.width, args.microflow.height)}\n` : ''}
+
 Apply this change: ${args.request}
 ${referenceNote(args.imageCount)}
 Keep everything else the same, including every data-dv-id. Respond with one <screen name="..." rationale="..."> block containing the full updated screen.`,
@@ -358,15 +405,12 @@ export function microflowWayPrompt(args: {
       `Microflow way ${args.index + 1} of ${args.count}: ${args.pattern.name}`,
       microflowNote(width, height),
       `Here is the current microflow "${args.screen.name}":\n${args.html}`,
-      `Rebuild it around a different interaction pattern so the user can compare ways of doing the same thing. Keep the same content, purpose and design-system styling; change how the user moves between and reveals things.`,
+      `Rebuild it around a genuinely different interaction idea so the user can compare ways of doing the same thing, each as a working prototype they can play with: real hover, drag or swipe, state changes and motion. Keep the same content, purpose and design-system styling; change how the user moves between and reveals things.`,
       args.request && `What the user wants to explore: ${args.request}`,
       `Your pattern: ${args.pattern.name}: ${args.pattern.idea}.`,
       args.siblings.length &&
         `Other ways are being made in parallel (${args.siblings.join(', ')}); make yours clearly different from them and from the current version.`,
-      `Respond with exactly one block:
-<screen name="2-4 word name of the pattern" rationale="one sentence on how this way feels to use">
-...html...
-</screen>`,
+      microflowFormat('2-4 word name of the pattern', 'one sentence on how this way feels to use'),
     ]
       .filter(Boolean)
       .join('\n\n'),

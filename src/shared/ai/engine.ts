@@ -13,9 +13,11 @@ import { PROJECT_SCHEMA_VERSION, type Project } from '../types/project'
 import type { Screen } from '../types/screen'
 import { DEVICE_SIZES, isMicroflow } from '../types/screen'
 import { MICROFLOW_PATTERNS } from '../microflows/templates'
+import { normalizePrototypeScript } from '../microflows/prototype'
 import { getElementHtml } from '../html/element-ids'
 import { applyEditOps, coerceEditOps, type EditOp, type EditResult } from './edits'
 import {
+  extractPrototypeScript,
   parseElements,
   parseJson,
   parseLooseHtml,
@@ -196,6 +198,24 @@ function pickScreen(text: string): ParsedScreen | null {
   return parseLooseHtml(text)
 }
 
+/**
+ * A microflow answer: the screen block plus its prototype script (a ```js
+ * block), taken out before the html is parsed. HTML-only answers still work
+ * (the declarative vocabulary is the fallback).
+ */
+export function pickMicroflow(text: string): ParsedScreen | null {
+  const { script, rest } = extractPrototypeScript(text)
+  const parsed = pickScreen(rest)
+  if (!parsed) return null
+  const clean = normalizePrototypeScript(script)
+  return clean ? { ...parsed, script: clean } : parsed
+}
+
+/** Streaming partial of a microflow answer (html only; the script comes at the end). */
+function partialMicroflow(text: string): ParsedScreen | null {
+  return parseScreens(extractPrototypeScript(text).rest)[0] ?? null
+}
+
 function pickElement(text: string): ParsedScreen | null {
   const parsed = parseElements(text)[0]
   if (parsed?.html) return parsed
@@ -230,6 +250,7 @@ export async function generateScreenVariants(
   args.onPlan?.(plans)
   const chrome = sharedChrome(project, screen.id)
   const current = currentHtml(screen)
+  const flow = isMicroflow(screen)
   return Promise.all(
     plans.map(async (plan, index) => {
       const p = screenVariantPrompt({
@@ -246,9 +267,13 @@ export async function generateScreenVariants(
       try {
         const text = await forPurpose(runner, 'screen')(withImages(p, args.images), {
           signal,
-          onDelta: (t) => args.onProgress?.({ index, partial: parseScreens(t)[0] ?? null }),
+          onDelta: (t) =>
+            args.onProgress?.({
+              index,
+              partial: flow ? partialMicroflow(t) : (parseScreens(t)[0] ?? null),
+            }),
         })
-        const parsed = pickScreen(text)
+        const parsed = flow ? pickMicroflow(text) : pickScreen(text)
         if (!parsed?.html) throw new Error('Model returned no <screen> block')
         return await enforceTokens(runner, project, 'screen', parsed, args.repair !== false, signal)
       } catch (e) {
@@ -353,12 +378,14 @@ export async function editScreen(args: {
   images?: AIImageInput[]
   /** Frame size when the screen is a microflow (its interaction must keep working). */
   microflow?: { width: number; height: number }
+  /** The microflow's current prototype script, to update alongside the html. */
+  script?: string
 }): Promise<ParsedScreen> {
   const text = await forPurpose(args.runner, 'edit')(
     withImages(editScreenPrompt({ ...args, imageCount: args.images?.length }), args.images),
     { signal: args.signal },
   )
-  const parsed = pickScreen(text)
+  const parsed = args.microflow ? pickMicroflow(text) : pickScreen(text)
   if (!parsed?.html) throw new Error('Model returned no <screen> block')
   return enforceTokens(
     args.runner,
@@ -408,9 +435,9 @@ export async function generateMicroflowWays(args: {
       try {
         const text = await forPurpose(runner, 'microflow')(p, {
           signal,
-          onDelta: (t) => args.onProgress?.({ index, partial: parseScreens(t)[0] ?? null }),
+          onDelta: (t) => args.onProgress?.({ index, partial: partialMicroflow(t) }),
         })
-        const parsed = pickScreen(text)
+        const parsed = pickMicroflow(text)
         if (!parsed?.html) throw new Error('Model returned no <screen> block')
         const named = { ...parsed, name: parsed.name || pattern.name }
         return await enforceTokens(runner, project, 'screen', named, args.repair !== false, signal)

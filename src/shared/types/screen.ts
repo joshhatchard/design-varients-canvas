@@ -30,6 +30,14 @@ export interface Variant {
   html: string
   /** One-line description of the idea behind this variant, from the AI. */
   rationale?: string
+  /**
+   * Microflows only: the prototype script (vanilla JS) that makes this version
+   * play as a working mini prototype. Stored apart from `html`, which stays
+   * script-free; it only ever runs in the sandboxed prototype frame
+   * (shared/microflows/prototype.ts). Absent: the declarative vocabulary (or
+   * nothing) drives the interaction.
+   */
+  script?: string
   source: VariantSource
   status: 'pending' | 'streaming' | 'ready' | 'error'
   error?: string
@@ -72,8 +80,9 @@ export interface PageBrief {
 
 /**
  * What a frame holds. 'screen' (the default; absent in older files) is a page.
- * 'microflow' is a small frame holding one live interaction, run with the
- * declarative vocabulary in shared/microflows/vocabulary.ts.
+ * 'microflow' is a small frame holding one live interaction: a working mini
+ * prototype (html plus `Variant.script`, shared/microflows/prototype.ts), or
+ * the older declarative vocabulary (shared/microflows/vocabulary.ts).
  */
 export type ScreenKind = 'screen' | 'microflow'
 

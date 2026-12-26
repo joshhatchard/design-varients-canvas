@@ -42,21 +42,32 @@ export function boundsOf(rects: FrameRect[]): FrameRect | null {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
 }
 
-/** Viewport that fits `rect` into a viewport of size (w, h) with padding. */
+/**
+ * Viewport that fits `rect` into a viewport of size (w, h) with padding.
+ * `insets` adds room above and below (screen px) for chrome drawn outside the
+ * rects, like the toolbar over a frame or the captions under variant cards.
+ */
 export function fitRect(
   rect: FrameRect,
   w: number,
   h: number,
   padding = 80,
   maxZoom = 1,
+  insets: { top?: number; bottom?: number } = {},
 ): CanvasViewport {
+  const top = insets.top ?? 0
+  const bottom = insets.bottom ?? 0
   const zoom = clampZoom(
-    Math.min((w - padding * 2) / rect.width, (h - padding * 2) / rect.height, maxZoom),
+    Math.min(
+      (w - padding * 2) / rect.width,
+      (h - padding * 2 - top - bottom) / rect.height,
+      maxZoom,
+    ),
   )
   return {
     zoom,
     x: rect.x + rect.width / 2 - w / 2 / zoom,
-    y: rect.y + rect.height / 2 - h / 2 / zoom,
+    y: rect.y + rect.height / 2 - (h + top - bottom) / 2 / zoom,
   }
 }
 

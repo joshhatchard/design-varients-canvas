@@ -114,6 +114,7 @@ export function createMicroflow(
     at,
     size: { ...MICROFLOW_SIZE },
     html: template ? normalizeScreenHtml(template.html) : blankPageHtml(),
+    ...(template ? { script: template.script } : {}),
   })
   const ui = useUI.getState()
   ui.selectScreens([id])

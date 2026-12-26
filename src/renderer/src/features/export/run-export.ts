@@ -3,7 +3,7 @@ import { htmlIndexDocument, screenHtmlDocument } from '@shared/export/html'
 import { fileSafeName, uniqueScreenNames } from '@shared/export/names'
 import { buildViteStarter } from '@shared/export/vite-starter'
 import { buildZip } from '@shared/export/zip'
-import type { Project, Screen, ScreenId } from '@shared/types'
+import { isMicroflow, type Project, type Screen, type ScreenId } from '@shared/types'
 import { currentVariant } from '../../state/project-store'
 import { exportFileName } from '../settings/export-naming'
 import {
@@ -66,6 +66,8 @@ const defaultDeps: ExportDeps = {
 interface Job {
   screen: Screen
   html: string
+  /** A microflow's prototype script (HTML export plays it). */
+  script?: string
   slug: string
   component: string
 }
@@ -86,7 +88,12 @@ function jobsFor(req: ExportRequest, warnings: string[]): Job[] {
       warnings.push(`${s.name} has no finished design yet, so it was skipped.`)
       continue
     }
-    jobs.push({ screen: s, html: v.html, ...names.get(s.id)! })
+    jobs.push({
+      screen: s,
+      html: v.html,
+      ...(isMicroflow(s) && v.script ? { script: v.script } : {}),
+      ...names.get(s.id)!,
+    })
   }
   return jobs
 }
@@ -134,6 +141,11 @@ export async function runExport(
     )
 
   if (req.format === 'react') {
+    for (const job of jobs)
+      if (job.script)
+        warnings.push(
+          `${job.screen.name} is a prototype: React export has its markup only. Export it as HTML to keep the interaction.`,
+        )
     const extra: Record<string, Uint8Array> = {}
     if (req.react?.includePreviews) {
       const previewFonts = fontsUrl ? await deps.embedFonts(fontsUrl) : null
@@ -230,6 +242,7 @@ export async function runExport(
           css,
           fontCss: fontCss ?? undefined,
           dark: req.dark,
+          script: job.script,
         }),
       })
     }
