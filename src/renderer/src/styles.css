@@ -319,7 +319,14 @@ html[data-ds='techy'] {
   --radius-xl: 10px;
   --tracking-ui: -0.01em;
 }
-/* Techy: small labels and figures in mono, like a spec sheet. */
+/* Techy: section labels and figures in mono, like a spec sheet. */
+html[data-ds='techy'] .dv-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 html[data-ds='techy'] :is(kbd, [data-testid='save-indicator'], [data-testid='selection-size']) {
   font-family: var(--font-mono);
 }

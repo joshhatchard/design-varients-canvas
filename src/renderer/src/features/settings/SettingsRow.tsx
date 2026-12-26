@@ -61,7 +61,7 @@ export function SettingsSection({
     <section className="mb-7">
       <div className="mb-2 flex min-h-6 items-end justify-between gap-4">
         <div>
-          <h3 className="text-ui-lg font-medium text-ink-2">{title}</h3>
+          <h3 className="dv-eyebrow text-ui-lg font-medium text-ink-2">{title}</h3>
           {description && <p className="mt-0.5 text-ui-md text-ink-3">{description}</p>}
         </div>
         {actions}
