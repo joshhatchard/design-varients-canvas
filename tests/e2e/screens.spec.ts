@@ -3,7 +3,7 @@ import { test, type Page } from '@playwright/test'
 /**
  * Screenshots of every main screen, dark and light, for design review
  * (DESIGN.md). Runs only in CI's `screens` job (SCREENS=1), which uploads
- * test-results/screens as an artifact. Each shot is best-effort: a screen
+ * test-results/screens as an artifact and to the ci-screens branch. Each shot is best-effort: a screen
  * that can't be reached is skipped, never failed.
  */
 test.skip(!process.env.SCREENS, 'Set SCREENS=1 to take design screenshots')
@@ -21,7 +21,11 @@ for (const ds of styles)
         try {
           if (prepare) await prepare()
           await page.waitForTimeout(400)
-          await page.screenshot({ path: `test-results/screens/${ds}/${scheme}-${name}.png` })
+          await page.screenshot({
+            path: `test-results/screens/${ds}/${scheme}-${name}.jpg`,
+            type: 'jpeg',
+            quality: 82,
+          })
         } catch (e) {
           console.log(`skipped ${name}: ${(e as Error).message.split('\n')[0]}`)
         }
@@ -65,7 +69,7 @@ for (const ds of styles)
       )
       await page.keyboard.press('Escape')
       await shot('09-design-system', () =>
-        page.getByTestId('design-system-card').first().click({ timeout: t }),
+        page.getByText('Design system', { exact: true }).first().click({ timeout: t }),
       )
       await page.keyboard.press('Escape')
       await shot('10-export', () =>
