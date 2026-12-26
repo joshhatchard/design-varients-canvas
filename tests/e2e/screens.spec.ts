@@ -34,6 +34,11 @@ for (const ds of styles)
         }
       }
       const t = 15_000
+      // Escape goes to the app, not a screen's iframe.
+      const esc = async () => {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+        await esc()
+      }
       await page.goto(`/?ds=${ds}&theme=${scheme}`)
       await shot('01-home-empty')
       await shot('02-onboarding', () => page.getByTestId('new-project').click({ timeout: t }))
@@ -85,7 +90,7 @@ for (const ds of styles)
           .nth(3)
           .click({ timeout: t }),
       )
-      await page.keyboard.press('Escape')
+      await esc()
       // The design system editor opens from the command palette (no right-panel tab any more).
       await shot('09-design-system', async () => {
         await openPalette(page)
@@ -95,27 +100,29 @@ for (const ds of styles)
         await page.keyboard.press('Enter')
         await page.getByRole('dialog', { name: 'Design system' }).waitFor({ timeout: t })
       })
-      await page.keyboard.press('Escape')
+      await esc()
       await shot('10-export', () =>
         page.getByRole('button', { name: 'Export' }).first().click({ timeout: t }),
       )
-      await page.keyboard.press('Escape')
+      await esc()
       await shot('11-command-palette', () => openPalette(page))
-      await page.keyboard.press('Escape')
+      await esc()
       await shot('12-settings', () => page.keyboard.press('ControlOrMeta+Comma'))
       for (const section of ['Appearance', 'AI engine', 'Shortcuts']) {
         await shot(`13-settings-${section.toLowerCase().replace(/\s+/g, '-')}`, () =>
           page.getByRole('button', { name: section }).first().click({ timeout: 5_000 }),
         )
       }
-      await page.keyboard.press('Escape')
+      await esc()
       await shot('14-canvas-sidebar-hidden', () =>
-        page.getByRole('button', { name: 'Hide sidebar' }).click({ timeout: 5_000 }),
+        page.getByRole('button', { name: 'Hide sidebar' }).first().click({ timeout: 5_000 }),
       )
       await page
         .getByRole('button', { name: 'Show sidebar' })
         .click({ timeout: 5_000 })
         .catch(() => {})
+      // Start the home shots from a fresh load (projects are saved), so no dialog lingers.
+      await page.goto(`/?ds=${ds}&theme=${scheme}`)
       await shot('15-home-projects', () =>
         page
           .getByRole('navigation', { name: 'Sidebar' })
