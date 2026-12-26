@@ -32,12 +32,6 @@ interface VariantUIState {
   slots: Record<VariantGroupId, number>
   compare: CompareState | null
   mix: MixState | null
-  /**
-   * Show every option as a big frame beside the screen (where Variant started).
-   * Off by default: the variants panel is the picker. Per session.
-   */
-  sideBySide: boolean
-  toggleSideBySide(): void
   setSlot(groupId: VariantGroupId, slot: number): void
   clearSlot(groupId: VariantGroupId): void
   openCompare(c: CompareState): void
@@ -51,8 +45,6 @@ export const useVariantUI = create<VariantUIState>()((set) => ({
   slots: {},
   compare: null,
   mix: null,
-  sideBySide: false,
-  toggleSideBySide: () => set((s) => ({ sideBySide: !s.sideBySide })),
   setSlot: (groupId, slot) => set((s) => ({ slots: { ...s.slots, [groupId]: slot } })),
   clearSlot: (groupId) =>
     set((s) => {

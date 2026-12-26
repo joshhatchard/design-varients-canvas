@@ -55,32 +55,3 @@ describe('canvas settings', () => {
     expect(screen.getByTestId(`screen-label-${id}`).className).toContain('text-ink-2')
   })
 })
-
-describe('variant frame labels', () => {
-  it('hides option names above variant frames when frame labels are off', async () => {
-    const { VariantGroupNodes } = await import('../variants/VariantGroupNodes')
-    const { useVariantUI } = await import('../variants/variant-ui')
-    useVariantUI.setState({ sideBySide: true })
-    const st = useProject.getState()
-    const id = st.project!.screens[0]!.id
-    const { groupId, variantIds } = st.startVariantGroup({
-      screenId: id,
-      scope: { kind: 'screen' },
-      prompt: 'hero',
-      count: 2,
-      source: () => ({ kind: 'generate', prompt: 'hero' }),
-    })
-    for (const v of variantIds)
-      st.updateVariant(id, v, { html: '<main data-dv-id="el_main01"></main>', status: 'ready' })
-    st.setGroupStatus(id, groupId, 'open')
-    const s = () => useProject.getState().project!.screens[0]!
-    const view = () => (
-      <VariantGroupNodes screen={s()} group={s().variantGroups[0]!} zoom={1} onWheel={() => {}} />
-    )
-    const { rerender } = render(view())
-    expect(screen.getAllByText('Variant 1').length).toBeGreaterThan(0)
-    setCanvas({ showFrameLabels: false })
-    rerender(view())
-    expect(screen.queryByText('Variant 1')).toBeNull()
-  })
-})

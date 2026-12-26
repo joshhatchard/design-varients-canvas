@@ -19,7 +19,6 @@ import {
   X,
 } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { useVariantUI } from './variant-ui'
 import { cn } from '../../lib/utils'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
@@ -73,7 +72,6 @@ export function VariantGroupNodes({
   zoom: number
   onWheel: WheelFn
 }) {
-  const sideBySide = useVariantUI((s) => s.sideBySide)
   const tokens = useProject((s) => s.project!.designSystem.tokens)
   const [slot, setSlot] = useFlipSlot(screen, group)
   const options = groupVariants(screen, group)
@@ -156,7 +154,7 @@ export function VariantGroupNodes({
         </div>
       )}
       <FlipBar {...shared} />
-      {(isMicroflow(screen) || sideBySide) &&
+      {isMicroflow(screen) &&
         (elementId ? <ElementOptions {...shared} /> : <PageStrip {...shared} />)}
     </>
   )

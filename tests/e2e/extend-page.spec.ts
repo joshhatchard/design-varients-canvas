@@ -13,21 +13,22 @@ test('options for new sections show the whole page, not just the hero', async ({
   await page.getByTestId('chat-input').fill('Add a landing page for a design tool')
   await page.getByTestId('chat-input').press('Enter')
   await page.getByRole('button', { name: 'Skip, design it now' }).click({ timeout: 15_000 })
-  // This flow checks the big side-by-side frames, which are off by default.
-  await page.getByRole('button', { name: /^Side by side/ }).click({ timeout: 20_000 })
-  await expect(page.getByRole('button', { name: 'Pick' }).first()).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'Pick' }).first().click()
-  await expect(page.getByTestId('variant-card')).toHaveCount(0)
+  const panel = page.getByTestId('variant-tray')
+  await expect(panel.getByTestId('tray-thumb').nth(0)).toBeEnabled({ timeout: 20_000 })
+  await panel.getByTestId('tray-thumb').nth(0).click()
+  await panel.getByRole('button', { name: 'Confirm variant' }).click({ timeout: 20_000 })
+  await expect(panel).toHaveCount(0)
 
   await page
     .getByTestId('chat-input')
     .fill('Build the next sections of the landing page underneath')
   await page.getByTestId('chat-input').press('Enter')
-  await expect(page.getByTestId('variant-card')).toHaveCount(3, { timeout: 20_000 })
-  await expect(page.getByRole('button', { name: 'Pick' }).first()).toBeVisible({ timeout: 20_000 })
-
-  const card = page.getByTestId('variant-card').first()
-  const frame = card.locator('iframe')
+  await expect(panel.getByTestId('tray-thumb')).toHaveCount(3, { timeout: 20_000 })
+  await expect(panel.getByTestId('tray-thumb').nth(0)).toBeEnabled({ timeout: 20_000 })
+  // Try the first option on the screen: the flip view shows that option in place.
+  const thumb = panel.getByTestId('tray-thumb').nth(0)
+  if ((await thumb.getAttribute('aria-pressed')) !== 'true') await thumb.click()
+  const frame = page.getByTestId('variant-flip').locator('iframe')
   const added = frame.contentFrame().getByText(/Mock features \d/)
   await expect(added).toBeAttached({ timeout: 15_000 })
   const last = frame.contentFrame().getByText(/Mock showcase \d/)
