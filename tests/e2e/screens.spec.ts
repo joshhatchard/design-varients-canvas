@@ -37,7 +37,7 @@ for (const ds of styles)
       // Escape goes to the app, not a screen's iframe.
       const esc = async () => {
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-        await esc()
+        await page.keyboard.press('Escape')
       }
       await page.goto(`/?ds=${ds}&theme=${scheme}`)
       await shot('01-home-empty')
