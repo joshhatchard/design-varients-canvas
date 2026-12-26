@@ -22,6 +22,7 @@ export function App() {
   const reduceMotion = useSettings((s) => s.settings.ui?.reduceMotion ?? false)
   const accent = useSettings((s) => s.settings.ui?.accent ?? 'blue')
   const density = useSettings((s) => s.settings.ui?.density ?? 'compact')
+  const style = useSettings((s) => s.settings.ui?.style ?? 'classic')
 
   useEffect(() => void load(), [load])
   useEffect(() => {
@@ -35,7 +36,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.accent = accent
     document.documentElement.dataset.density = density
-  }, [accent, density])
+    // ?ds=linear|techy|balanced previews a style without changing settings (design review).
+    const preview = new URLSearchParams(location.search).get('ds')
+    document.documentElement.dataset.ds = preview || style
+  }, [accent, density, style])
   useAutosave()
   useShortcuts()
   useEffect(() => {

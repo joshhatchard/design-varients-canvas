@@ -1,0 +1,96 @@
+import { test, type Page } from '@playwright/test'
+
+/**
+ * Screenshots of every main screen, dark and light, for design review
+ * (DESIGN.md). Runs only in CI's `screens` job (SCREENS=1), which uploads
+ * test-results/screens as an artifact. Each shot is best-effort: a screen
+ * that can't be reached is skipped, never failed.
+ */
+test.skip(!process.env.SCREENS, 'Set SCREENS=1 to take design screenshots')
+test.setTimeout(180_000)
+
+// Style candidates to shoot (DESIGN.md); 'classic' is the current look.
+const styles = (process.env.SCREENS_DS ?? 'classic,linear,techy,balanced').split(',')
+
+for (const ds of styles)
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`screens (${ds}, ${scheme})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      const shot = async (name: string, prepare?: () => Promise<unknown>) => {
+        try {
+          if (prepare) await prepare()
+          await page.waitForTimeout(400)
+          await page.screenshot({ path: `test-results/screens/${ds}/${scheme}-${name}.png` })
+        } catch (e) {
+          console.log(`skipped ${name}: ${(e as Error).message.split('\n')[0]}`)
+        }
+      }
+      const t = 15_000
+      await page.goto(`/?ds=${ds}`)
+      await shot('01-home-empty')
+      await shot('02-onboarding', () => page.getByTestId('new-project').click({ timeout: t }))
+      await page
+        .getByRole('button', { name: 'Skip for now' })
+        .click({ timeout: t })
+        .catch(() => {})
+      await shot('03-canvas-empty')
+      await page.getByTestId('chat-input').fill('Add a landing page for a design tool')
+      await page.getByTestId('chat-input').press('Enter')
+      await shot('04-page-interview', () =>
+        page.getByTestId('page-interview').waitFor({ timeout: t }),
+      )
+      await page
+        .getByRole('button', { name: 'Skip, design it now' })
+        .click({ timeout: t })
+        .catch(() => {})
+      await shot('05-generating', () =>
+        page.getByTestId('variant-card').first().waitFor({ timeout: t }),
+      )
+      await shot('06-variants', () =>
+        page.getByRole('button', { name: 'Pick' }).first().waitFor({ timeout: 30_000 }),
+      )
+      await shot('07-canvas-picked', async () => {
+        await page.getByRole('button', { name: 'Pick' }).first().click({ timeout: t })
+        await page.keyboard.press('Shift+1')
+      })
+      await shot('08-element-selected', () =>
+        page
+          .locator('iframe')
+          .first()
+          .contentFrame()
+          .locator('[data-dv-id]')
+          .nth(3)
+          .click({ timeout: t }),
+      )
+      await page.keyboard.press('Escape')
+      await shot('09-design-system', () =>
+        page.getByTestId('design-system-card').first().click({ timeout: t }),
+      )
+      await page.keyboard.press('Escape')
+      await shot('10-export', () =>
+        page.getByRole('button', { name: 'Export' }).first().click({ timeout: t }),
+      )
+      await page.keyboard.press('Escape')
+      await shot('11-command-palette', () => openPalette(page))
+      await page.keyboard.press('Escape')
+      await shot('12-settings', () => page.keyboard.press('ControlOrMeta+Comma'))
+      for (const section of ['Appearance', 'AI engine', 'Shortcuts']) {
+        await shot(`13-settings-${section.toLowerCase().replace(/\s+/g, '-')}`, () =>
+          page.getByRole('button', { name: section }).first().click({ timeout: 5_000 }),
+        )
+      }
+      await page.keyboard.press('Escape')
+      await shot('14-home-projects', async () => {
+        await page
+          .getByRole('button', { name: /home|back/i })
+          .first()
+          .click({ timeout: 5_000 })
+      })
+    })
+  }
+
+async function openPalette(page: Page) {
+  await page.keyboard.press('ControlOrMeta+Shift+P')
+  if (!(await page.getByRole('dialog').count())) await page.keyboard.press('ControlOrMeta+P')
+}

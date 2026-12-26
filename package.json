@@ -29,6 +29,9 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource-variable/geist-mono": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
     "@radix-ui/react-slot": "^1.5.4",
     "@tailwindcss/browser": "^4.3.5",
     "class-variance-authority": "^0.7.1",

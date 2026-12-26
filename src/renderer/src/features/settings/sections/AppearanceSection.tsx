@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import type { AccentColor, ThemePreference } from '@shared/types'
+import type { AccentColor, ThemePreference, UIStyle } from '@shared/types'
 import { Button } from '../../../components/ui/button'
 import { SegmentedControl } from '../../../components/ui/segmented'
 import { Switch } from '../../../components/ui/switch'
@@ -33,6 +33,22 @@ export function AppearanceSection() {
       </SettingsSection>
 
       <SettingsSection title="Interface">
+        <SettingsRow
+          label="Style"
+          description="Linear: calm and precise. Techy: monochrome and mono labels. Balanced: a mix of the two."
+        >
+          <SegmentedControl<UIStyle>
+            aria-label="Style"
+            value={ui.style ?? 'classic'}
+            onValueChange={(style) => setUi({ style })}
+            options={[
+              { value: 'classic', label: 'Classic' },
+              { value: 'linear', label: 'Linear' },
+              { value: 'techy', label: 'Techy' },
+              { value: 'balanced', label: 'Balanced' },
+            ]}
+          />
+        </SettingsRow>
         <SettingsRow
           label="Accent colour"
           description="Used for selection, focus rings and primary buttons"
