@@ -341,3 +341,12 @@ Padding and gaps:
 Type (Techy): 13px body with 20px line height (`text-ui-md`), 12px/18px meta
 (`text-ui`), 14px/22px emphasis (`text-ui-lg`), 16px dialog titles. Section
 labels with `dv-eyebrow` turn into small mono caps in Techy.
+
+## Variants panel
+
+Picking between variants happens in a floating panel beside what they're for (the screen, or the selected section), joined to it by a curved line. This replaces the old pick bar above the tool pill, and it's the design Josh chose in his "Like this one" microflow.
+
+- Header: grip to drag the panel, "{section} variants", "2 of 3", and Regenerate all, Compare, Mix and Dismiss as icons.
+- Body: options top to bottom, each a thumbnail and its name. Click one to try it on the screen; click again for the original. More like this sits on the chosen row.
+- Footer: Cancel (back to the original) and Confirm variant, which is disabled until an option is chosen.
+- Microflow ways keep their own live cards and don't use the panel.
