@@ -1,3 +1,4 @@
+import type { MovePlace } from '@shared/html/edit'
 import type { ElementId } from '@shared/types'
 
 /**
@@ -140,6 +141,26 @@ export type FrameToApp =
       elementId: ElementId
       html: string | null
     }
+  | {
+      source: 'dv-frame'
+      frameId: string
+      /**
+       * Where the element being dragged would land, in the frame's viewport:
+       * a line (zero width or height) between elements, or the box of an empty
+       * container. Null when it would not move, and when the drag ends.
+       */
+      type: 'element-drag'
+      drop: ElementRect | null
+    }
+  | {
+      source: 'dv-frame'
+      frameId: string
+      /** The selected element was dropped somewhere new (see `highlight.movable`). */
+      type: 'element-move'
+      elementId: ElementId
+      targetId: ElementId
+      place: MovePlace
+    }
 
 /** app → iframe */
 export type AppToFrame =
@@ -148,7 +169,8 @@ export type AppToFrame =
   | { target: 'dv-frame'; type: 'set-interactive'; interactive: boolean }
   /** Pin vh units to the device viewport (null: the iframe's own height). */
   | { target: 'dv-frame'; type: 'set-viewport-height'; height: number | null }
-  | { target: 'dv-frame'; type: 'highlight'; elementId: ElementId | null }
+  /** The selected element. `movable`: it can be dragged to another place in the page. */
+  | { target: 'dv-frame'; type: 'highlight'; elementId: ElementId | null; movable?: boolean }
   | { target: 'dv-frame'; type: 'request-rect'; elementId: ElementId }
   /** Elements whose boxes the frame should keep reporting (e.g. hovered in the layers panel). */
   | { target: 'dv-frame'; type: 'track'; elementIds: ElementId[] }

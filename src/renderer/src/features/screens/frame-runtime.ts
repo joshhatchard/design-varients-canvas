@@ -18,6 +18,9 @@
  *   only text and inline formatting); Enter, blur or a click elsewhere commits
  *   (`text-edit` with the new inner HTML), Escape cancels. While editing, keys
  *   stay in the frame instead of being forwarded as shortcuts.
+ * - drags the selected element (when the app says it is movable): reports where
+ *   it would land (`element-drag`) and, on release, the move (`element-move`).
+ *   The app makes the change; Escape cancels.
  * - runs microflow interactions (shared/microflows/vocabulary.ts) in
  *   prototype mode: a click on `[data-dv-action]` toggles, shows, hides or
  *   steps the named targets by rewriting their `data-dv-state`, which Tailwind
@@ -43,6 +46,7 @@ export function frameRuntime(
   let interactive = config.interactive
   let hoverId: string | null = null
   let selectedId: string | null = null
+  let movable = false
   let tracked: string[] = []
   let lastBoxes = ''
   let rafPending = false
@@ -307,6 +311,136 @@ export function frameRuntime(
     )
   }
 
+  // ── Dragging the selected element to another place in the page ──
+  type Drop = { targetId: string; place: string; rect: Record<string, number> }
+  type Drag = {
+    el: Element
+    pointerId: number
+    x: number
+    y: number
+    started: boolean
+    drop: Drop | null
+    fits: Map<Element, boolean>
+  }
+  let drag: Drag | null = null
+  /** A drag ends with a click on whatever is underneath; it must not change the selection. */
+  let skipClick = false
+  /** Pointer travel (screen px) before a press becomes a drag. */
+  const DRAG_SLOP = 4
+  /** This close to a container's edge, the drop goes beside it instead of into it. */
+  const EDGE = 8
+  /** Would the HTML parser keep `el` inside `parentEl`? (Not a div in a paragraph or an image.) */
+  const fitsIn = (parentEl: Element, el: Element) => {
+    const inert = document.implementation.createHTMLDocument('')
+    let node = inert.importNode(el, true)
+    for (let a: Element | null = parentEl; a && a !== root; a = a.parentElement) {
+      const shell = inert.importNode(a, false)
+      shell.appendChild(node)
+      node = shell
+    }
+    const markup = node.outerHTML
+    inert.body.innerHTML = markup
+    return inert.body.innerHTML === markup
+  }
+  const holdsText = (el: Element) =>
+    Array.from(el.childNodes).some((n) => n.nodeType === 3 && !!(n.textContent || '').trim()) ||
+    (!el.children.length && TEXT_TAGS.test(el.tagName))
+  /** Where the dragged element would land for a pointer position; null when it would stay put. */
+  const dropAt = (d: Drag, x: number, y: number): Drop | null => {
+    const hit = document.elementFromPoint(x, y)
+    let box = hit && root.contains(hit) ? hit.closest('[data-dv-id]') : null
+    if (!box || d.el.contains(box)) return null
+    const accepts = (el: Element) => {
+      if (holdsText(el) || !el.hasAttribute('data-dv-id')) return false
+      const r = el.getBoundingClientRect()
+      const nearEdge =
+        x - r.left < EDGE || r.right - x < EDGE || y - r.top < EDGE || r.bottom - y < EDGE
+      if (nearEdge && el.parentElement !== root && !el.contains(d.el)) return false
+      if (!d.fits.has(el)) d.fits.set(el, fitsIn(el, d.el))
+      return d.fits.get(el)!
+    }
+    while (box && box !== root && !accepts(box)) box = box.parentElement
+    if (!box || box === root) return null
+    const inFlow = Array.from(box.children).filter((c) => {
+      const r = c.getBoundingClientRect()
+      const position = getComputedStyle(c).position
+      return (r.width || r.height) && position !== 'absolute' && position !== 'fixed'
+    })
+    const distance = (c: Element) => {
+      const r = c.getBoundingClientRect()
+      return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))
+    }
+    let near: Element | null = null
+    for (const c of inFlow)
+      if (c !== d.el && c.hasAttribute('data-dv-id') && (!near || distance(c) < distance(near)))
+        near = c
+    if (!near) {
+      if (box.contains(d.el)) return null
+      const b = box.getBoundingClientRect()
+      return {
+        targetId: box.getAttribute('data-dv-id')!,
+        place: 'inside',
+        rect: { x: b.left, y: b.top, width: b.width, height: b.height },
+      }
+    }
+    // Side by side with a neighbour: a vertical line between columns; else a horizontal one.
+    const r = near.getBoundingClientRect()
+    const i = inFlow.indexOf(near)
+    const beside = (c: Element | undefined) => {
+      if (!c) return false
+      const o = c.getBoundingClientRect()
+      return (
+        (o.left >= r.right - 1 || o.right <= r.left + 1) && o.top < r.bottom && r.top < o.bottom
+      )
+    }
+    const nextEl = inFlow[i + 1]
+    const prevEl = inFlow[i - 1]
+    const style = getComputedStyle(box)
+    const row =
+      beside(nextEl) ||
+      beside(prevEl) ||
+      (inFlow.length === 1 &&
+        style.display.indexOf('flex') >= 0 &&
+        style.flexDirection.indexOf('row') === 0)
+    const start = row ? x < r.left + r.width / 2 : y < r.top + r.height / 2
+    // Reversed layouts (row-reverse, right-to-left): earlier on screen is later in the page.
+    const other = !row || beside(nextEl) ? nextEl || prevEl : prevEl
+    let reversed = false
+    if (other) {
+      const o = other.getBoundingClientRect()
+      reversed = (other === nextEl) !== (row ? o.left > r.left : o.top > r.top)
+    }
+    const before = start !== reversed
+    if ((before ? near.previousElementSibling : near.nextElementSibling) === d.el) return null
+    return {
+      targetId: near.getAttribute('data-dv-id')!,
+      place: before ? 'before' : 'after',
+      rect: row
+        ? { x: start ? r.left : r.right, y: r.top, width: 0, height: r.height }
+        : { x: r.left, y: start ? r.top : r.bottom, width: r.width, height: 0 },
+    }
+  }
+  const setDrop = (d: Drag, drop: Drop | null) => {
+    if (JSON.stringify(drop) === JSON.stringify(d.drop)) return
+    d.drop = drop
+    post({ type: 'element-drag', drop: drop && drop.rect })
+  }
+  const endDrag = (commit: boolean) => {
+    const d = drag
+    drag = null
+    if (!d || !d.started) return
+    skipClick = true
+    const drop = d.drop
+    setDrop(d, null)
+    if (commit && drop)
+      post({
+        type: 'element-move',
+        elementId: d.el.getAttribute('data-dv-id'),
+        targetId: drop.targetId,
+        place: drop.place,
+      })
+  }
+
   const setHover = (id: string | null, el: Element | null) => {
     if (id === hoverId) return
     hoverId = id
@@ -315,15 +449,58 @@ export function frameRuntime(
   }
 
   const setMode = (value: boolean) => {
-    if (value) finishEdit(true)
+    if (value) {
+      finishEdit(true)
+      endDrag(false)
+    }
     interactive = value
     html.classList.toggle('dv-select', !interactive)
     if (interactive) setHover(null, null)
   }
   setMode(interactive)
 
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      skipClick = false
+      drag = null
+      if (interactive || editing || !movable || !selectedId || e.button !== 0) return
+      const el = byId(selectedId)
+      if (!el || el.parentElement === root || !el.contains(e.target as Node)) return
+      drag = {
+        el,
+        pointerId: e.pointerId,
+        x: e.screenX,
+        y: e.screenY,
+        started: false,
+        drop: null,
+        fits: new Map(),
+      }
+    },
+    true,
+  )
+  document.addEventListener('pointermove', (e) => {
+    const d = drag
+    if (!d) return
+    // Released where we couldn't see it.
+    if (!e.buttons) return endDrag(false)
+    if (!d.started) {
+      if (Math.hypot(e.screenX - d.x, e.screenY - d.y) < DRAG_SLOP) return
+      d.started = true
+      setHover(null, null)
+      // Keep getting moves (and the release) outside the frame.
+      try {
+        html.setPointerCapture(d.pointerId)
+      } catch {
+        // The pointer is already gone; the next move or release ends the drag.
+      }
+    }
+    setDrop(d, dropAt(d, e.clientX, e.clientY))
+  })
+  document.addEventListener('pointerup', () => endDrag(true))
+  document.addEventListener('pointercancel', () => endDrag(false))
   document.addEventListener('mousemove', (e) => {
-    if (interactive) return
+    if (interactive || (drag && drag.started)) return
     const el = targetOf(e)
     setHover(el ? el.getAttribute('data-dv-id') : null, el)
   })
@@ -347,6 +524,7 @@ export function frameRuntime(
       if (interactive || inEdit(e)) return
       e.preventDefault()
       e.stopPropagation()
+      if (skipClick) return void (skipClick = false)
       const el = targetOf(e)
       post({
         type: 'select',
@@ -422,6 +600,10 @@ export function frameRuntime(
         }
         return
       }
+      if (drag && drag.started && e.key === 'Escape') {
+        e.preventDefault()
+        return endDrag(false)
+      }
       // Prototype mode: the page gets its keys, except Escape and app chords.
       if (interactive && e.key !== 'Escape' && !e.metaKey && !e.ctrlKey) return
       // Select mode: space (pan) and arrows must not scroll the frame.
@@ -478,6 +660,7 @@ export function frameRuntime(
     if (m.type === 'set-html') {
       // New html from outside (e.g. the AI) wins over a half-typed edit.
       if (editing) finishEdit(false)
+      endDrag(false)
       const t = document.createElement('template')
       t.innerHTML = String(m.html)
       // Interaction states belong to the runtime: keep them across an html update
@@ -516,6 +699,7 @@ export function frameRuntime(
       setMode(!!m.interactive)
     } else if (m.type === 'highlight') {
       selectedId = m.elementId || null
+      movable = !!m.movable
       sendBoxes(true)
     } else if (m.type === 'track') {
       tracked = Array.isArray(m.elementIds) ? m.elementIds.filter(Boolean) : []

@@ -4,7 +4,13 @@ import { toRenderableHtml } from '@shared/html/partial'
 import type { DesignTokens, ElementId } from '@shared/types'
 import { useProject } from '../../state/project-store'
 import { buildSrcDoc } from './srcdoc'
-import { isFrameMessage, type AppToFrame, type ElementBox, type FrameToApp } from './protocol'
+import {
+  isFrameMessage,
+  type AppToFrame,
+  type ElementBox,
+  type ElementRect,
+  type FrameToApp,
+} from './protocol'
 import { ScreenOverlay } from './ScreenOverlay'
 import { replayContextMenu, toAppPoint } from './frame-events'
 import { toSnapshot } from './snapshot'
@@ -24,6 +30,8 @@ export interface ScreenFrameProps {
   interactive?: boolean
   /** The selected element: drawn with the solid selection outline. */
   highlightId?: ElementId | null
+  /** The selected element can be dragged to another place (`element-move` messages). */
+  movable?: boolean
   /** Hover from outside the frame (e.g. the layers panel). The frame's own hover wins. */
   hoverId?: ElementId | null
   /** Canvas zoom, so outlines stay 1px on screen. Defaults to the project's viewport zoom. */
@@ -70,6 +78,7 @@ export function ScreenFrame({
   height,
   interactive = false,
   highlightId = null,
+  movable = false,
   hoverId = null,
   zoom,
   streaming = false,
@@ -87,6 +96,7 @@ export function ScreenFrame({
   const viewportZoom = useProject((s) => s.project?.viewport.zoom ?? 1)
   const scale = zoom ?? viewportZoom
   const [boxes, setBoxes] = useState<Record<string, ElementBox | null>>({})
+  const [drop, setDrop] = useState<ElementRect | null>(null)
   const [frameHover, setFrameHover] = useState<ElementId | null>(null)
 
   const safeHtml = useMemo(() => toRenderableHtml(html), [html])
@@ -105,6 +115,7 @@ export function ScreenFrame({
     theme,
     interactive,
     highlightId,
+    movable,
     trackIds,
     scrollToSelection,
     viewportHeight,
@@ -119,6 +130,7 @@ export function ScreenFrame({
       theme,
       interactive,
       highlightId,
+      movable,
       trackIds,
       scrollToSelection,
       viewportHeight,
@@ -156,13 +168,19 @@ export function ScreenFrame({
       }
       if (m.type === 'ready') {
         ready.current = true
+        setDrop(null)
         const l = latest.current
         // Anything that changed between building the srcdoc and now.
         send({ target: 'dv-frame', type: 'set-viewport-height', height: l.viewportHeight ?? null })
         send({ target: 'dv-frame', type: 'set-html', html: l.safeHtml })
         send({ target: 'dv-frame', type: 'set-theme', ...l.theme })
         send({ target: 'dv-frame', type: 'set-interactive', interactive: l.interactive })
-        send({ target: 'dv-frame', type: 'highlight', elementId: l.highlightId })
+        send({
+          target: 'dv-frame',
+          type: 'highlight',
+          elementId: l.highlightId,
+          movable: l.movable,
+        })
         send({ target: 'dv-frame', type: 'track', elementIds: l.trackIds })
         if (l.highlightId && l.scrollToSelection)
           send({ target: 'dv-frame', type: 'scroll-to', elementId: l.highlightId, smooth: false })
@@ -183,6 +201,7 @@ export function ScreenFrame({
       }
       if ((m.type === 'ready' || m.type === 'resize') && latest.current.measureKey)
         setContentHeight(latest.current.measureKey, m.contentHeight)
+      if (m.type === 'element-drag') setDrop(m.drop)
       if (m.type === 'hover') setFrameHover(m.elementId)
       if (m.type === 'contextmenu' && ref.current) replayContextMenu(ref.current, m)
       // Keep the latest static copy for when the canvas culls this frame.
@@ -203,10 +222,10 @@ export function ScreenFrame({
   useEffect(() => send({ target: 'dv-frame', type: 'set-theme', ...theme }), [theme])
   useEffect(() => send({ target: 'dv-frame', type: 'set-interactive', interactive }), [interactive])
   useEffect(() => {
-    send({ target: 'dv-frame', type: 'highlight', elementId: highlightId })
+    send({ target: 'dv-frame', type: 'highlight', elementId: highlightId, movable })
     if (highlightId && latest.current.scrollToSelection)
       send({ target: 'dv-frame', type: 'scroll-to', elementId: highlightId })
-  }, [highlightId])
+  }, [highlightId, movable])
   useEffect(() => send({ target: 'dv-frame', type: 'track', elementIds: trackIds }), [trackIds])
   useEffect(
     () => send({ target: 'dv-frame', type: 'set-viewport-height', height: viewportHeight ?? null }),
@@ -245,6 +264,7 @@ export function ScreenFrame({
           hoverId={frameHover ?? hoverId}
           selectedId={highlightId}
           zoom={scale}
+          drop={drop}
         />
       )}
       {streaming && (

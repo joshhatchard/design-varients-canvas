@@ -7,7 +7,13 @@ import { useCanvas } from './canvas-store'
 import { useSettings } from '../../state/settings-store'
 import { resolveShortcutWithOverrides } from '../settings/shortcuts'
 import type { KeyLike, ShortcutAction } from './shortcuts'
-import { deleteSelectedElement, duplicateSelectedElement, selectionScreenId } from './edit-actions'
+import {
+  copySelectedElement,
+  deleteSelectedElement,
+  duplicateSelectedElement,
+  pasteElementAtSelection,
+  selectionScreenId,
+} from './edit-actions'
 
 /**
  * Handles one key press for the editor, from the window or forwarded from a
@@ -67,6 +73,10 @@ export function perform(action: ShortcutAction): boolean {
       ui.selectScreens(ids)
       return true
     }
+    case 'copy':
+      return copySelectedElement()
+    case 'paste':
+      return pasteElementAtSelection()
     case 'delete':
       if (ui.selectedElement) return deleteSelectedElement()
       if (!selected.length) return false

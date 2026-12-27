@@ -53,6 +53,8 @@ export const SHORTCUTS = [
   { id: 'edit.redo', label: 'Redo', group: 'Edit', defaultBinding: 'mod+shift+z' },
   { id: 'edit.selectAll', label: 'Select all screens', group: 'Edit', defaultBinding: 'mod+a' },
   { id: 'edit.duplicate', label: 'Duplicate', group: 'Edit', defaultBinding: 'mod+d' },
+  { id: 'edit.copy', label: 'Copy element', group: 'Edit', defaultBinding: 'mod+c' },
+  { id: 'edit.paste', label: 'Paste element', group: 'Edit', defaultBinding: 'mod+v' },
   { id: 'edit.delete', label: 'Delete', group: 'Edit', defaultBinding: 'backspace' },
   { id: 'edit.deselect', label: 'Deselect', group: 'Edit', defaultBinding: 'escape' },
   { id: 'app.settings', label: 'Settings', group: 'App', defaultBinding: 'mod+,' },
@@ -188,6 +190,10 @@ export function commandIdForAction(action: ShortcutAction): ShortcutId | null {
       return 'edit.selectAll'
     case 'duplicate':
       return 'edit.duplicate'
+    case 'copy':
+      return 'edit.copy'
+    case 'paste':
+      return 'edit.paste'
     case 'delete':
       return 'edit.delete'
     case 'escape':
@@ -227,6 +233,8 @@ const ACTIONS: Record<ShortcutId, ShortcutAction> = {
   'edit.redo': { type: 'redo' },
   'edit.selectAll': { type: 'select-all' },
   'edit.duplicate': { type: 'duplicate' },
+  'edit.copy': { type: 'copy' },
+  'edit.paste': { type: 'paste' },
   'edit.delete': { type: 'delete' },
   'edit.deselect': { type: 'escape' },
   'app.settings': { type: 'settings' },

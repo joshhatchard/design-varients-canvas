@@ -8,6 +8,8 @@ import {
   duplicateElement,
   insertBlock,
   isBlankPage,
+  moveElement,
+  pasteElement,
   removeElement,
   rootElementIds,
   setElementContent,
@@ -89,6 +91,57 @@ describe('duplicateElement', () => {
 
   it('does not duplicate the page root', () => {
     expect(duplicateElement(PAGE, 'el_main01')).toBeNull()
+  })
+})
+
+describe('pasteElement', () => {
+  const copied = { html: PAGE, elementId: 'el_head01' as const }
+
+  it('pastes after the anchor with fresh ids, leaving the original alone', () => {
+    const res = pasteElement(PAGE, copied, 'el_para01')!
+    const all = ids(res.html)
+    expect(new Set(all).size).toBe(6)
+    expect(all.slice(0, 4)).toEqual(ids(PAGE))
+    const last = doc(res.html).querySelector('main')!.lastElementChild!
+    expect(last.getAttribute('data-dv-id')).toBe(res.newId)
+    expect(last.textContent).toBe('Hello world')
+  })
+
+  it('goes at the end of another page, also when the anchor is gone or the root', () => {
+    const other = '<main data-dv-id="el_othr01"><p data-dv-id="el_othr02">Other</p></main>'
+    for (const after of [null, 'el_othr01', 'el_gone01'] as const) {
+      const res = pasteElement(other, copied, after)!
+      expect(doc(res.html).children).toHaveLength(1)
+      const last = doc(res.html).querySelector('main')!.lastElementChild!
+      expect(last.getAttribute('data-dv-id')).toBe(res.newId)
+    }
+  })
+
+  it('refuses a page root', () => {
+    expect(pasteElement(PAGE, { html: PAGE, elementId: 'el_main01' })).toBeNull()
+  })
+})
+
+describe('moveElement', () => {
+  it('moves the element with its ids, content and attributes', () => {
+    const out = moveElement(PAGE, 'el_head01', 'el_para01', 'after')!
+    expect(ids(out)).toEqual(['el_main01', 'el_para01', 'el_head01', 'el_bold01'])
+    const before = doc(PAGE).querySelector('h1')!.outerHTML
+    expect(doc(out).querySelector('h1')!.outerHTML).toBe(before)
+    expect(ids(moveElement(out, 'el_head01', 'el_para01', 'before')!)).toEqual(ids(PAGE))
+  })
+
+  it('moves into an empty container', () => {
+    const page = PAGE.replace('</main>', '<div data-dv-id="el_empt01"></div></main>')
+    const out = moveElement(page, 'el_para01', 'el_empt01', 'inside')!
+    expect(doc(out).querySelector('div > p')!.getAttribute('data-dv-id')).toBe('el_para01')
+  })
+
+  it('refuses the root, itself and missing ids', () => {
+    expect(moveElement(PAGE, 'el_main01', 'el_para01', 'after')).toBeNull()
+    expect(moveElement(PAGE, 'el_para01', 'el_main01', 'after')).toBeNull()
+    expect(moveElement(PAGE, 'el_head01', 'el_bold01', 'after')).toBeNull()
+    expect(moveElement(PAGE, 'el_head01', 'el_nope01', 'after')).toBeNull()
   })
 })
 

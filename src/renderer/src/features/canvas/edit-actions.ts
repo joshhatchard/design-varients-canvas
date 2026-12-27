@@ -11,9 +11,13 @@ import {
   blankPageHtml,
   duplicateElement,
   insertBlock,
+  moveElement,
+  pasteElement,
   removeElement,
+  rootElementIds,
   setElementContent,
   type BlockKind,
+  type MovePlace,
 } from '@shared/html/edit'
 import { emit } from '../../lib/event-bus'
 import { currentVariant, useProject } from '../../state/project-store'
@@ -21,13 +25,13 @@ import { useUI } from '../../state/ui-store'
 import { deviceForSize } from '../screens/device'
 import { sendToFrame } from '../screens/frame-registry'
 import { getMicroflowTemplate } from '@shared/microflows/templates'
-import { normalizeScreenHtml } from '@shared/html/element-ids'
+import { getElementHtml, normalizeScreenHtml } from '@shared/html/element-ids'
 import { useCanvas } from './canvas-store'
 import { nextFrameName, nextMicroflowName } from './frame-tool'
 
 /**
  * Direct manipulation on the canvas: new frames, inline text edits, delete,
- * duplicate and quick insert. Each edit is one new current version of the
+ * duplicate, copy, paste, move and quick insert. Each edit is one new current version of the
  * screen (a 'manual' variant via commitVariant), so it is one undo step and
  * shows in the screen's history like an AI edit. Element ids are kept (see
  * shared/html/edit.ts), so the selection follows the edited element.
@@ -161,6 +165,56 @@ export function duplicateSelectedElement(): boolean {
   const vid = commit(sel.screenId, res.html, 'Duplicated element')
   if (!vid) return false
   selectNew(sel.screenId, vid, res.newId)
+  return true
+}
+
+/** Copy the selected element (not the page root) for pasteElementAtSelection. */
+export function copySelectedElement(): boolean {
+  const sel = useUI.getState().selectedElement
+  const ed = sel && editable(sel.screenId)
+  if (!sel || !ed) return false
+  const html = ed.variant.html
+  if (!getElementHtml(html, sel.elementId) || rootElementIds(html).includes(sel.elementId))
+    return false
+  useCanvas.getState().setCopiedElement({ html, elementId: sel.elementId })
+  return true
+}
+
+/**
+ * Paste the copied element after the selected one (or at the end of the
+ * selected screen's page) and select it.
+ */
+export function pasteElementAtSelection(): boolean {
+  const copied = useCanvas.getState().copiedElement
+  const screenId = selectionScreenId()
+  const ed = screenId && editable(screenId)
+  if (!copied || !screenId || !ed) return false
+  const after = useUI.getState().selectedElement?.elementId ?? null
+  const res = pasteElement(ed.variant.html, copied, after)
+  if (!res) {
+    emit({ type: 'toast', level: 'error', message: 'This element can’t be pasted here' })
+    return false
+  }
+  const vid = commit(screenId, res.html, 'Pasted element')
+  if (!vid) return false
+  selectNew(screenId, vid, res.newId)
+  return true
+}
+
+/** Move an element to another place in its screen (a finished drag), keeping it selected. */
+export function moveElementTo(
+  screenId: ScreenId,
+  elementId: ElementId,
+  targetId: ElementId,
+  place: MovePlace,
+): boolean {
+  const ed = editable(screenId)
+  if (!ed) return false
+  const html = moveElement(ed.variant.html, elementId, targetId, place)
+  if (html === null || html === ed.variant.html) return false
+  const vid = commit(screenId, html, 'Moved element')
+  if (!vid) return false
+  selectNew(screenId, vid, elementId)
   return true
 }
 
