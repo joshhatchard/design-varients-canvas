@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { Blend, Columns2, GripVertical, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
+import {
+  Blend,
+  Columns2,
+  GripVertical,
+  Loader2,
+  RefreshCw,
+  Shuffle,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import { isMicroflow, type Screen, type Variant, type VariantGroup } from '@shared/types'
 import { streamStage } from './differences'
 import { firstNewElementId } from '@shared/html/sections'
@@ -51,6 +60,8 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
   const n = options.length
   const ticked = useVariantUI((s) => s.chosen[group.id])
   const toggleChosen = useVariantUI((s) => s.toggleChosen)
+  const openRemix = useVariantUI((s) => s.openRemix)
+  const canRemix = group.status === 'open' && options.filter((v) => v.status === 'ready').length > 1
   const keep = optionsToKeep(screen, group)
   const letters = keep.map((v) => variantLetter(options.indexOf(v))).join(', ')
   const elementId = group.scope.kind === 'element' ? group.scope.elementId : null
@@ -257,10 +268,25 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
           })}
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line p-3">
-          <Button size="md" variant="ghost" onClick={() => dismissGroup(screen.id, group.id)}>
+        <div className="flex shrink-0 items-center gap-2 border-t border-line p-3">
+          <Button
+            className="mr-auto"
+            size="md"
+            variant="ghost"
+            onClick={() => dismissGroup(screen.id, group.id)}
+          >
             Cancel
           </Button>
+          {canRemix && (
+            <Button
+              size="md"
+              variant="secondary"
+              title="Say what you like in each option and get new ones built from it"
+              onClick={() => openRemix({ screenId: screen.id, groupId: group.id })}
+            >
+              <Shuffle className="h-3.5 w-3.5" /> Remix
+            </Button>
+          )}
           <Button
             size="md"
             variant="primary"

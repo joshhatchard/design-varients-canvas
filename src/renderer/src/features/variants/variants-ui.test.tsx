@@ -415,6 +415,30 @@ describe('mix dialog', () => {
   })
 })
 
+describe('remix dialog', () => {
+  it('needs two options, then asks for new ones from what was liked', () => {
+    const spy = vi.spyOn(generation, 'remixVariants').mockResolvedValue(null)
+    const { screenId, groupId, variantIds } = setup('screen')
+    render(<VariantsLayer />)
+    fireEvent.click(rtl.getByRole('button', { name: 'Remix' }))
+    const create = rtl.getByRole('button', { name: 'Create remixes' }) as HTMLButtonElement
+    fireEvent.click(rtl.getByRole('button', { name: 'Hero from A' }))
+    expect(create.disabled).toBe(true)
+    // Number keys must not pick an option behind the dialog.
+    press('Digit2', '2')
+    expect(scr(screenId).variantGroups[0]!.status).toBe('open')
+    fireEvent.change(rtl.getByRole('textbox', { name: 'What you like about C' }), {
+      target: { value: 'the button' },
+    })
+    fireEvent.click(create)
+    expect(spy).toHaveBeenCalledWith(screenId, groupId, [
+      { variantId: variantIds[0], keep: 'Hero' },
+      { variantId: variantIds[2], keep: 'the button' },
+    ])
+    expect(rtl.queryByTestId('remix-dialog')).toBeNull()
+  })
+})
+
 describe('pages longer than the viewport', () => {
   it('opens tray thumbnails at the new sections of an extended page', () => {
     const { screenId, groupId, variantIds } = setup('screen')

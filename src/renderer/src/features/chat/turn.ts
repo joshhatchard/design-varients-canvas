@@ -104,6 +104,9 @@ export function toIntent(raw: unknown): ChatIntent | null {
   }
 }
 
+/** Where an answer turns into bare JSON (no <action> tag): never shown to the user. */
+const BARE_JSON = /^\s*(?:```(?:json)?\s*)?\{\s*(?:"|$)|(?:```(?:json)?\s*)?\{\s*"kind"\s*:/i
+
 /** The part of a (possibly still streaming) response to show in the bubble. */
 export function visibleReply(text: string): string {
   let t = text
@@ -114,6 +117,8 @@ export function visibleReply(text: string): string {
     const partial = /<a?c?t?i?o?n?$/i.exec(t)
     if (partial && partial[0].length > 0) t = t.slice(0, partial.index)
   }
+  const json = t.search(BARE_JSON)
+  if (json >= 0) t = t.slice(0, json)
   return t.replace(/```(?:json)?\s*$/i, '').trim()
 }
 
@@ -131,14 +136,17 @@ export function parseTurn(text: string): ParsedTurn {
     return { reply: visibleReply(text), action }
   }
   const trimmed = text.trim()
-  if (/^(```(json)?\s*)?\{/.test(trimmed)) {
+  const json = trimmed.search(BARE_JSON)
+  if (json >= 0) {
+    const reply = visibleReply(trimmed)
     try {
-      const intent = toIntent(parseJson(trimmed))
-      if (intent?.kind === 'reply') return { reply: intent.text, action: null }
-      if (intent) return { reply: '', action: intent }
+      const intent = toIntent(parseJson(trimmed.slice(json)))
+      if (intent?.kind === 'reply') return { reply: intent.text || reply, action: null }
+      if (intent) return { reply, action: intent }
     } catch {
-      // not JSON after all: treat as prose
+      // Broken or cut-off JSON: say so below instead of showing it.
     }
+    return { reply: reply || 'That answer didn’t come through properly. Try again.', action: null }
   }
   return { reply: trimmed, action: null }
 }

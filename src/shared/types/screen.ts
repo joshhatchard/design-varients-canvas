@@ -53,6 +53,12 @@ export type VariantSource =
   | { kind: 'manual'; parentVariantId?: VariantId }
   | { kind: 'import' }
 
+/** One option used in a remix, and what the user liked about it ("Hero, calmer colours"). */
+export interface RemixPick {
+  variantId: VariantId
+  keep: string
+}
+
 export type VariantScope = { kind: 'screen' } | { kind: 'element'; elementId: ElementId }
 
 /**
@@ -69,6 +75,8 @@ export interface VariantGroup {
   variantIds: VariantId[]
   status: 'generating' | 'open' | 'resolved' | 'cancelled' | 'error'
   chosenVariantId?: VariantId
+  /** Set when the group is a remix of earlier options, so it can be made again. */
+  remix?: RemixPick[]
   createdAt: IsoDate
 }
 

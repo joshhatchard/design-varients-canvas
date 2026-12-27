@@ -27,6 +27,12 @@ export interface MixState {
   groupId?: VariantGroupId
 }
 
+/** The remix dialog: say what to keep from each option of this group. */
+export interface RemixState {
+  screenId: ScreenId
+  groupId: VariantGroupId
+}
+
 interface VariantUIState {
   /** groupId → flip slot (0 = original, 1..N = option). Missing = default slot. */
   slots: Record<VariantGroupId, number>
@@ -34,6 +40,7 @@ interface VariantUIState {
   chosen: Record<VariantGroupId, VariantId[]>
   compare: CompareState | null
   mix: MixState | null
+  remix: RemixState | null
   setSlot(groupId: VariantGroupId, slot: number): void
   /** Forget the group's flip slot and ticked options. */
   clearSlot(groupId: VariantGroupId): void
@@ -43,6 +50,8 @@ interface VariantUIState {
   closeCompare(): void
   openMix(m: MixState): void
   closeMix(): void
+  openRemix(r: RemixState): void
+  closeRemix(): void
 }
 
 export const useVariantUI = create<VariantUIState>()((set) => ({
@@ -50,6 +59,7 @@ export const useVariantUI = create<VariantUIState>()((set) => ({
   chosen: {},
   compare: null,
   mix: null,
+  remix: null,
   setSlot: (groupId, slot) => set((s) => ({ slots: { ...s.slots, [groupId]: slot } })),
   clearSlot: (groupId) =>
     set((s) => {
@@ -72,4 +82,6 @@ export const useVariantUI = create<VariantUIState>()((set) => ({
   closeCompare: () => set({ compare: null }),
   openMix: (mix) => set({ mix, compare: null }),
   closeMix: () => set({ mix: null }),
+  openRemix: (remix) => set({ remix }),
+  closeRemix: () => set({ remix: null }),
 }))

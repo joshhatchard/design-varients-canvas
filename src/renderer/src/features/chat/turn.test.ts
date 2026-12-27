@@ -43,6 +43,19 @@ describe('chat turn parsing', () => {
     expect(visibleReply('Making it')).toBe('Making it')
   })
 
+  it('never shows bare JSON, whole or cut off by Stop', () => {
+    expect(visibleReply('{"kind":"element-variants","req')).toBe('')
+    expect(visibleReply('```json\n{')).toBe('')
+    expect(visibleReply('On it.\n{"kind":"element-var')).toBe('On it.')
+    expect(parseTurn('On it.\n{"kind":"element-variants","request":"rounder"}')).toEqual({
+      reply: 'On it.',
+      action: { kind: 'element-variants', request: 'rounder' },
+    })
+    const broken = parseTurn('{"variants":[{"name":"Bold"')
+    expect(broken.action).toBeNull()
+    expect(broken.reply).toMatch(/Try again/)
+  })
+
   it('builds a prompt with history, selection and screens', () => {
     const p = createEmptyProject('Demo')
     const prompt = chatTurnPrompt({

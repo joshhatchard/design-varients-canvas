@@ -15,6 +15,7 @@ import { MICROFLOW_PATTERNS } from '@shared/microflows/templates'
 import type {
   AIImageInput,
   ElementId,
+  RemixPick,
   Screen,
   ScreenId,
   TokenSection,
@@ -123,6 +124,7 @@ async function runGroup(args: {
   prompt: string
   count: number
   source: (index: number) => VariantSource
+  remix?: RemixPick[]
   fallbackLabel: (index: number) => string
   run: (
     signal: AbortSignal,
@@ -144,6 +146,7 @@ async function runGroup(args: {
     prompt: args.prompt,
     count: args.count,
     source: args.source,
+    remix: args.remix,
   })
   const ac = new AbortController()
   controllers.set(groupId, ac)
@@ -503,6 +506,36 @@ function closeOtherOpenGroups(screenId: ScreenId): void {
 }
 
 /**
+ * Close the options on show to make new ones from them. The returned step runs
+ * once the new group settles: if it was cancelled or failed, the options it
+ * replaced come back, so stopping never leaves the user with nothing.
+ */
+function replaceOpenGroup(screenId: ScreenId): (made: VariantGroupId) => VariantGroupId {
+  const previous = findScreen(screenId)
+    ?.variantGroups.filter((g) => g.status === 'open')
+    .at(-1)?.id
+  closeOtherOpenGroups(screenId)
+  return (made) => {
+    const screen = useProject.getState().project?.screens.find((s) => s.id === screenId)
+    const status = findGroup(screen, made)?.status
+    if (status === 'error')
+      emit({
+        type: 'toast',
+        level: 'error',
+        message: 'The new variants didn’t come back. Try again in a moment.',
+      })
+    if (
+      previous &&
+      (status === 'cancelled' || status === 'error') &&
+      findGroup(screen, previous)?.status === 'cancelled' &&
+      !screen?.variantGroups.some(isOpen)
+    )
+      reopenGroup(screenId, previous)
+    return made
+  }
+}
+
+/**
  * "More like this": N close siblings of one variant. Element options vary only
  * that element; page variants vary details of the whole page. The new group
  * replaces any open group on the screen (the old one stays in history).
@@ -525,7 +558,7 @@ export async function moreLikeThis(
   const prompt = `${MORE_LIKE_PREFIX} “${v.label}”`
   const flowArgs = microflowArgs(findScreen(screenId), v)
   const nudge = (i: number) => SIMILAR_NUDGES[i % SIMILAR_NUDGES.length]!
-  closeOtherOpenGroups(screenId)
+  const settle = replaceOpenGroup(screenId)
 
   const elementHtml = elementId ? getElementHtml(v.html, elementId) : null
   if (elementId && elementHtml) {
@@ -560,7 +593,7 @@ export async function moreLikeThis(
         ),
       toScreenHtml: (r) => replaceElement(v.html, elementId, r.html),
       toScript: () => v.script,
-    })
+    }).then(settle)
   }
 
   return runGroup({
@@ -588,7 +621,78 @@ export async function moreLikeThis(
     toScreenHtml: (r) => normalizeScreenHtml(r.html, { previous: v.html }),
     // A microflow sibling keeps its prototype unless the model rewrote it.
     toScript: (r) => r.script ?? v.script,
+  }).then(settle)
+}
+
+/**
+ * "Remix": N new options built from what the user liked in two or more options
+ * of a group ("the hero from A, the pricing from B"). Element options remix just
+ * that element. The new group replaces the one it came from, which stays in
+ * history. Returns null when fewer than two of the picks can be used.
+ */
+export async function remixVariants(
+  screenId: ScreenId,
+  groupId: VariantGroupId,
+  remix: RemixPick[],
+): Promise<VariantGroupId | null> {
+  const screen = findScreen(screenId)
+  const g = findGroup(screen, groupId)
+  if (!screen || !g || isMicroflow(screen)) return null
+  const elementId = g.scope.kind === 'element' ? g.scope.elementId : null
+  const parts = remix.flatMap(({ variantId, keep }) => {
+    const v = screen.variants.find((x) => x.id === variantId)
+    if (v?.status !== 'ready') return []
+    const html = elementId ? getElementHtml(v.html, elementId) : v.html
+    return html ? [{ v, keep, html }] : []
   })
+  if (parts.length < 2) return null
+  const base = parts[0]!.v
+  const prompt = `Remix of ${parts.map((p) => `“${p.v.label}”`).join(' + ')}`
+  const request = [
+    'Remix these earlier options into something new. Keep what the user liked about each, blend it into one coherent design, and explore different ways to do the rest.',
+    ...parts.map((p) => `From “${p.v.label}”, keep: ${p.keep}\nIts html:\n${p.html}`),
+  ].join('\n\n')
+  const count = variantCount()
+  const settle = replaceOpenGroup(screenId)
+  const shared = { screenId, scope: g.scope, prompt, count, remix }
+
+  if (elementId)
+    return runGroup({
+      ...shared,
+      source: () => ({ kind: 'element', prompt, parentVariantId: base.id, elementId }),
+      fallbackLabel: (i) => `Option ${i + 1}`,
+      run: (signal) =>
+        engine.generateElementVariants({
+          runner: runAI,
+          project: project(),
+          screenHtml: base.html,
+          elementId,
+          request,
+          count,
+          signal,
+          ...engineExtras({}),
+        }),
+      toScreenHtml: (r) => replaceElement(base.html, elementId, r.html),
+    }).then(settle)
+
+  return runGroup({
+    ...shared,
+    source: () => ({ kind: 'edit', prompt, parentVariantId: base.id }),
+    fallbackLabel: (i) => `Variant ${i + 1}`,
+    run: (signal, onPartial, onPlan) =>
+      engine.generateScreenVariants({
+        runner: runAI,
+        project: project(),
+        screen,
+        request,
+        count,
+        signal,
+        onPlan,
+        onProgress: ({ index, partial }) => onPartial(index, partial),
+        ...engineExtras({}),
+      }),
+    toScreenHtml: (r) => normalizeScreenHtml(r.html),
+  }).then(settle)
 }
 
 /** Run a group's request again as a new group; the old one is dismissed but kept in history. */
@@ -599,6 +703,7 @@ export async function regenerateGroup(
   const screen = findScreen(screenId)
   const g = findGroup(screen, groupId)
   if (!screen || !g) return null
+  if (g.remix) return remixVariants(screenId, groupId, g.remix)
   const first = screen.variants.find((v) => v.id === g.variantIds[0])
   const parent =
     first && (first.source.kind === 'element' || first.source.kind === 'edit')

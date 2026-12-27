@@ -75,6 +75,24 @@ describe('describeAIError', () => {
     expect(describeAIError(once, 'claude-code')).toBe(once)
     expect(describeAIError('weird failure', 'codex')).toBe('weird failure')
   })
+
+  it('shows the message inside a JSON body, never the JSON', () => {
+    const body = JSON.stringify({
+      type: 'error',
+      error: { type: 'invalid_request_error', message: 'Prompt is "too" long' },
+      request_id: 'req_1',
+    })
+    expect(describeAIError(`API Error: 400 ${body}`, 'claude-code')).toBe(
+      'API Error: 400: Prompt is "too" long',
+    )
+    const nested = JSON.stringify({ message: JSON.stringify({ detail: 'Bad input' }) })
+    expect(describeAIError(nested, 'codex')).toBe('Bad input')
+    expect(describeAIError('{"type":"error"}', 'codex')).toBe('Something went wrong with the AI.')
+    // The kind of failure is still read from the JSON.
+    const busy = describeAIError('529 {"error":{"type":"overloaded_error"}}', 'claude-code')
+    expect(busy).toMatch(/busy or down/)
+    expect(busy).not.toContain('{')
+  })
 })
 
 describe('runWithFallback', () => {
