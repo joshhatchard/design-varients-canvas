@@ -13,6 +13,7 @@ import {
   deleteSelectedElement,
   duplicateSelectedElement,
   insertBlockAtSelection,
+  moveElementTo,
   selectionScreenId,
 } from './edit-actions'
 import { frameFromDrag, nextFrameName } from './frame-tool'
@@ -26,7 +27,12 @@ beforeEach(() => {
   useProject.getState().close()
   useProject.getState().newProject('Demo')
   useUI.setState({ selectedScreenIds: [], selectedElement: null, tool: 'move' })
-  useCanvas.setState({ insertMenuOpen: false, framePreset: 'desktop', editingText: null })
+  useCanvas.setState({
+    insertMenuOpen: false,
+    framePreset: 'desktop',
+    editingText: null,
+    copiedElement: null,
+  })
 })
 
 const screens = () => useProject.getState().project!.screens
@@ -145,6 +151,44 @@ describe('editing by hand', () => {
     expect(screens()).toHaveLength(1)
     selectEl(id, 'el_main01')
     expect(duplicateSelectedElement()).toBe(false)
+  })
+
+  it('copies and pastes the selected element, also into another screen', () => {
+    const id = pageScreen()
+    selectEl(id, 'el_head01')
+    expect(perform({ type: 'paste' })).toBe(false)
+    expect(perform({ type: 'copy' })).toBe(true)
+    const before = html(id)
+    expect(perform({ type: 'paste' })).toBe(true)
+    const copy = useUI.getState().selectedElement!.elementId
+    expect(listIds(html(id))).toEqual(['el_main01', 'el_head01', copy, 'el_para01'])
+    const pasted = html(id)
+    useProject.getState().undo()
+    expect(html(id)).toBe(before)
+    useProject.getState().redo()
+    expect(html(id)).toBe(pasted)
+
+    const other = createFrame({ x: 3000, y: 0 })!
+    expect(perform({ type: 'paste' })).toBe(true)
+    expect(html(other)).toContain('>Hello</h1>')
+    expect(html(other)).not.toContain('el_head01')
+    expect(useUI.getState().selectedElement).toMatchObject({ screenId: other })
+
+    selectEl(id, 'el_main01')
+    expect(perform({ type: 'copy' })).toBe(false)
+  })
+
+  it('moves an element in one undo step, keeping its id and the selection', () => {
+    const id = pageScreen()
+    selectEl(id, 'el_head01')
+    const before = html(id)
+    expect(moveElementTo(id, 'el_head01', 'el_para01', 'after')).toBe(true)
+    expect(listIds(html(id))).toEqual(['el_main01', 'el_para01', 'el_head01'])
+    expect(useUI.getState().selectedElement!.elementId).toBe('el_head01')
+    // Dropped where it already is: no new version.
+    expect(moveElementTo(id, 'el_head01', 'el_para01', 'after')).toBe(false)
+    useProject.getState().undo()
+    expect(html(id)).toBe(before)
   })
 
   it('inserts a block after the selected element, or at the end of a selected page', () => {

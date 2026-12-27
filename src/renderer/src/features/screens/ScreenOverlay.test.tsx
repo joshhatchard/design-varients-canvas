@@ -30,6 +30,24 @@ describe('ScreenOverlay', () => {
     expect(screen.getByTestId('dv-selection-box')).toHaveStyle({ borderWidth: '2px' })
   })
 
+  it('draws a line where a dragged element will land', () => {
+    render(
+      <ScreenOverlay
+        boxes={boxes}
+        hoverId={null}
+        selectedId="el_btn001"
+        zoom={0.5}
+        drop={{ x: 10, y: 100, width: 200, height: 0 }}
+      />,
+    )
+    expect(screen.getByTestId('dv-drop-indicator')).toHaveStyle({
+      left: '10px',
+      top: '97px',
+      width: '200px',
+      height: '6px',
+    })
+  })
+
   it('draws nothing for elements that are gone', () => {
     render(
       <ScreenOverlay boxes={{ el_x00001: null }} hoverId="el_x00001" selectedId={null} zoom={1} />,

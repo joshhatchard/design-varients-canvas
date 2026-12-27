@@ -1,4 +1,5 @@
 import type { Screen } from '@shared/types'
+import { rootElementIds } from '@shared/html/edit'
 import { getElementHtml } from '@shared/html/element-ids'
 import { emit } from '../../lib/event-bus'
 import { currentVariant, useProject } from '../../state/project-store'
@@ -7,6 +8,7 @@ import { generateElementVariants, generateScreenVariants } from '../../state/gen
 import { toggleMobilePatch, isMobile } from '../screens/device'
 import { useCanvas, type MenuTarget } from './canvas-store'
 import { runCanvasCommand } from './commands'
+import { copySelectedElement, pasteElementAtSelection } from './edit-actions'
 
 /** One row of a right-click menu. Ids are stable for tests and handlers. */
 export interface MenuItem {
@@ -23,6 +25,8 @@ export type MenuActionId =
   | 'delete'
   | 'vary-screen'
   | 'vary-element'
+  | 'copy'
+  | 'paste'
   | 'copy-html'
   | 'toggle-device'
   | 'zoom-to-screen'
@@ -52,12 +56,23 @@ export function menuItems(target: MenuTarget): MenuItem[][] {
     ]
   }
   const screen = findScreen(target.screenId)
-  const hasHtml = !!currentVariant(screen)?.html
+  const html = currentVariant(screen)?.html
+  const hasHtml = !!html
+  const canPaste = hasHtml && !!useCanvas.getState().copiedElement
   if (target.kind === 'element')
     return [
       [
         { id: 'vary-element', label: 'Vary this element' },
         { id: 'copy-html', label: 'Copy HTML' },
+      ],
+      [
+        {
+          id: 'copy',
+          label: 'Copy',
+          hint: '⌘C',
+          disabled: !html || rootElementIds(html).includes(target.elementId),
+        },
+        { id: 'paste', label: 'Paste', hint: '⌘V', disabled: !canPaste },
       ],
       [
         { id: 'select-screen', label: 'Select screen' },
@@ -80,6 +95,7 @@ export function menuItems(target: MenuTarget): MenuItem[][] {
       { id: 'zoom-to-screen', label: multi ? 'Zoom to selection' : 'Zoom to screen', hint: '⇧2' },
     ],
     [
+      { id: 'paste', label: 'Paste', hint: '⌘V', disabled: !canPaste || multi },
       { id: 'duplicate', label: 'Duplicate', hint: '⌘D' },
       { id: 'delete', label: 'Delete', hint: '⌫', danger: true },
     ],
@@ -152,6 +168,16 @@ export function runMenuAction(id: MenuActionId, target: MenuTarget): void {
         ui.selectElement(target)
         void generateElementVariants(screen.id, target.elementId, 'Alternatives for this element')
       }
+      return
+    case 'copy':
+      if (target.kind !== 'element') return
+      ui.selectElement(target)
+      copySelectedElement()
+      return
+    case 'paste':
+      if (target.kind === 'element') ui.selectElement(target)
+      else if (ui.selectedElement?.screenId !== screen.id) ui.selectScreens([screen.id])
+      pasteElementAtSelection()
       return
     case 'copy-html': {
       const html = currentVariant(screen)?.html ?? ''

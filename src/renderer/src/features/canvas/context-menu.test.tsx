@@ -47,6 +47,7 @@ describe('menuItems', () => {
       'rename',
       'toggle-device',
       'zoom-to-screen',
+      'paste',
       'duplicate',
       'delete',
     ])
@@ -54,7 +55,7 @@ describe('menuItems', () => {
       ids(
         menuItems({ kind: 'element', screenId: a, variantId: v, elementId: 'el_btn001' as never }),
       ),
-    ).toEqual(['vary-element', 'copy-html', 'select-screen', 'zoom-to-screen'])
+    ).toEqual(['vary-element', 'copy-html', 'copy', 'paste', 'select-screen', 'zoom-to-screen'])
   })
 
   it('disables single-screen items for a multi-selection and copy without html', () => {
@@ -105,6 +106,27 @@ describe('runMenuAction', () => {
     await Promise.resolve()
     expect(write).toHaveBeenCalledWith(expect.stringContaining('data-dv-id="el_btn001"'))
     expect(write.mock.calls[0]![0]).not.toContain('el_main01')
+  })
+
+  it('copies an element and pastes it on a page', () => {
+    const { a, v } = setup()
+    const target = {
+      kind: 'element' as const,
+      screenId: a,
+      variantId: v,
+      elementId: 'el_btn001' as never,
+    }
+    useCanvas.setState({ copiedElement: null })
+    const paste = () =>
+      menuItems(target)
+        .flat()
+        .find((i) => i.id === 'paste')!
+    expect(paste().disabled).toBe(true)
+    runMenuAction('copy', target)
+    expect(paste().disabled).toBe(false)
+    runMenuAction('paste', { kind: 'screen', screenId: a })
+    const html = useProject.getState().project!.screens[0]!.variants.at(-1)!.html
+    expect(html.match(/<button/g)).toHaveLength(2)
   })
 
   it('starts page and element variants without real AI', () => {

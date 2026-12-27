@@ -16,7 +16,7 @@ import { useCanvas } from './canvas-store'
 import { forwardFrameKey } from '../variants/forwardKey'
 import { ScreenDeviceToggle } from '../screens/DeviceToggle'
 import { contentKey, useContentHeights, variantDisplayHeight } from '../screens/frame-heights'
-import { askAI, canvasFrameId, commitTextEdit, startTextEdit } from './edit-actions'
+import { askAI, canvasFrameId, commitTextEdit, moveElementTo, startTextEdit } from './edit-actions'
 import { FlowBadge, FlowModeToggle } from '../microflows/FlowChrome'
 import { useFlowEditing } from '../microflows/flow-mode'
 
@@ -30,7 +30,8 @@ import { useFlowEditing } from '../microflows/flow-mode'
  *
  * Direct manipulation: clicking the page background (its root element)
  * selects the screen, like a frame in Figma; double-clicking text edits it in
- * place (committed as a new version on Enter/blur); a blank page shows a
+ * place (committed as a new version on Enter/blur); dragging the selected
+ * element moves it to another place in the page; a blank page shows a
  * "Describe what goes here" prompt that opens the chat.
  *
  * Microflows (screen.kind 'microflow') carry a "Flow" badge and a Play / Edit
@@ -102,6 +103,10 @@ export function ScreenNode({
         selectScreens([screen.id])
     }
     if (m.type === 'select' && variant) {
+      // The frame doesn't take focus on a click, so a field that had it (the chat) would
+      // keep getting the keys: ⌘C, ⌘V and Delete now belong to the selection.
+      const active = document.activeElement
+      if (active instanceof HTMLElement && !(active instanceof HTMLIFrameElement)) active.blur()
       // The page root is the frame's background: it selects the screen, like Figma.
       const id = m.elementId && !roots.includes(m.elementId) ? m.elementId : null
       if (id) selectElement({ screenId: screen.id, variantId: variant.id, elementId: id })
@@ -120,6 +125,7 @@ export function ScreenNode({
       useCanvas.getState().setEditingText(null)
       if (m.html !== null) commitTextEdit(screen.id, m.elementId, m.html)
     }
+    if (m.type === 'element-move') moveElementTo(screen.id, m.elementId, m.targetId, m.place)
     if (m.type === 'boxes') reportSelectionBox(m.boxes)
   }
 
@@ -256,6 +262,7 @@ export function ScreenNode({
             viewportHeight={screen.frame.height}
             measureKey={measureKey}
             highlightId={selectedEl}
+            movable
             hoverId={hoveredEl}
             zoom={zoom}
             interactive={playing}

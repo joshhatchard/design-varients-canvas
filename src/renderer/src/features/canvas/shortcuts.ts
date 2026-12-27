@@ -16,6 +16,8 @@ export type ShortcutAction =
   | { type: 'select-all' }
   | { type: 'delete' }
   | { type: 'duplicate' }
+  | { type: 'copy' }
+  | { type: 'paste' }
   | { type: 'nudge'; dx: number; dy: number }
   | { type: 'escape' }
   | { type: 'settings' }
@@ -46,6 +48,8 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
     if (e.key === '0' || e.code === 'Digit0') return { type: 'zoom-to', zoom: 1 }
     if (key === 'a') return { type: 'select-all' }
     if (key === 'd') return { type: 'duplicate' }
+    if (key === 'c' && !e.shiftKey && !e.altKey) return { type: 'copy' }
+    if (key === 'v' && !e.shiftKey && !e.altKey) return { type: 'paste' }
     if (key === 'k') return { type: 'chat' }
     if (e.key === ',') return { type: 'settings' }
     if (e.key === '\\' || e.code === 'Backslash') return { type: 'toggle-left-panel' }

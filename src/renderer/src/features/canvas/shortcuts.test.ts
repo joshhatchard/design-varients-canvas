@@ -30,6 +30,8 @@ describe('resolveShortcut', () => {
   it('maps editing keys', () => {
     expect(resolveShortcut(k('a', { metaKey: true }))?.type).toBe('select-all')
     expect(resolveShortcut(k('d', { ctrlKey: true }))?.type).toBe('duplicate')
+    expect(resolveShortcut(k('c', { metaKey: true }))?.type).toBe('copy')
+    expect(resolveShortcut(k('v', { ctrlKey: true }))?.type).toBe('paste')
     expect(resolveShortcut(k('Backspace'))?.type).toBe('delete')
     expect(resolveShortcut(k('Delete'))?.type).toBe('delete')
     expect(resolveShortcut(k('ArrowLeft'))).toEqual({ type: 'nudge', dx: -1, dy: 0 })
@@ -53,7 +55,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(k(',', { metaKey: true }))?.type).toBe('settings')
     expect(resolveShortcut(k('k', { metaKey: true }))?.type).toBe('chat')
     expect(resolveShortcut(k('\\', { metaKey: true }))?.type).toBe('toggle-left-panel')
-    expect(resolveShortcut(k('v', { metaKey: true }))).toBeNull()
+    expect(resolveShortcut(k('V', { metaKey: true, shiftKey: true }))).toBeNull()
     expect(resolveShortcut(k('v', { altKey: true }))).toBeNull()
     expect(resolveShortcut(k('q'))).toBeNull()
   })

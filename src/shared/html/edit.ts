@@ -4,7 +4,7 @@ import { DV_ID_ATTR, normalizeScreenHtml } from './element-ids'
 
 /**
  * Pure HTML transforms for direct manipulation on the canvas: blank frames,
- * inline text edits, delete, duplicate and quick-insert blocks.
+ * inline text edits, delete, duplicate, paste, move and quick-insert blocks.
  *
  * Every transform keeps the data-dv-id of every element it doesn't create,
  * so selections, layers and element variants keep pointing at the same
@@ -94,6 +94,79 @@ export function duplicateElement(
     html: normalizeScreenHtml(body.innerHTML),
     newId: copy.getAttribute(DV_ID_ATTR) as ElementId,
   }
+}
+
+/** The tree's shape: every element's tag and depth, in document order. */
+function shape(el: Element, depth = 0): string {
+  return Array.from(el.children)
+    .map((c) => `${depth}${c.tagName};${shape(c, depth + 1)}`)
+    .join('')
+}
+
+/** False when the parser would rearrange this tree (a table row in a div, a link in a link). */
+const survivesParsing = (body: HTMLElement) => shape(parse(body.innerHTML)) === shape(body)
+
+/** An element to paste: the page it was copied from (as it was then) and its id there. */
+export interface CopiedElement {
+  html: string
+  elementId: ElementId
+}
+
+/**
+ * Paste a copied element after `afterId`, or at the end of the page root when
+ * that is the root, null or no longer on the page. Where the element can't
+ * legally go (a block inside a paragraph) it lands after the nearest ancestor
+ * that allows it. The copy and its children get new ids. Returns null if the
+ * element is a page root, is missing, or fits nowhere.
+ */
+export function pasteElement(
+  html: string,
+  copied: CopiedElement,
+  afterId?: ElementId | null,
+): { html: string; newId: ElementId } | null {
+  const source = find(parse(copied.html), copied.elementId)
+  if (!source || isRoot(source)) return null
+  const body = parse(html)
+  if (!body.firstElementChild) body.innerHTML = blankPageHtml()
+  const copy = body.ownerDocument.importNode(source, true)
+  reassignIds(copy)
+  const done = () => ({
+    html: normalizeScreenHtml(body.innerHTML),
+    newId: copy.getAttribute(DV_ID_ATTR) as ElementId,
+  })
+  const anchor = afterId ? find(body, afterId) : null
+  for (let at = anchor; at && !isRoot(at); at = at.parentElement) {
+    at.after(copy)
+    if (survivesParsing(body)) return done()
+    copy.remove()
+  }
+  let root: Element = anchor ?? body.lastElementChild!
+  while (!isRoot(root)) root = root.parentElement!
+  root.appendChild(copy)
+  return survivesParsing(body) ? done() : null
+}
+
+export type MovePlace = 'before' | 'after' | 'inside'
+
+/**
+ * Move an element before, after or inside (at the end of) another one, ids and
+ * all. Returns null when it can't go there: the page root, next to the page
+ * root, into itself, a missing id, or a place HTML doesn't allow.
+ */
+export function moveElement(
+  html: string,
+  id: ElementId,
+  targetId: ElementId,
+  place: MovePlace,
+): string | null {
+  const body = parse(html)
+  const el = find(body, id)
+  const target = find(body, targetId)
+  if (!el || !target || isRoot(el) || el.contains(target)) return null
+  if (place === 'inside') target.appendChild(el)
+  else if (isRoot(target)) return null
+  else target[place](el)
+  return survivesParsing(body) ? body.innerHTML : null
 }
 
 export type BlockKind = 'heading' | 'paragraph' | 'button' | 'image' | 'card' | 'section'
