@@ -1,28 +1,20 @@
 import { screenFromScreenshot } from '@shared/ai/engine'
 import { normalizeScreenHtml } from '@shared/html/element-ids'
-import type { AIImageInput, ScreenId, VariantGroupId } from '@shared/types'
+import type { AIImageInput, ScreenId } from '@shared/types'
 import { emit } from '../../lib/event-bus'
 import { runAI } from '../../state/ai-runner'
-import { getVariantCount } from '../../state/generation'
 import { useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
 import { devicePatch } from '../screens/device'
 
 /**
- * Screenshot → editable screen. A new screen gets a variant group with up to
- * three versions from engine.screenFromScreenshot: a close copy, one restyled
- * in the design system, and one with an improved layout. The frame is sized
- * to the device the model recognised (phone, tablet, desktop).
- *
- * TODO(variants workstream): this mirrors generation.ts runGroup; it could
- * move there as generateFromScreenshot.
+ * Screenshot → editable screen. Imports make one independent frame rather
+ * than automatically making alternatives. The frame is sized to the device
+ * the model recognised (phone, tablet, desktop).
  */
-
-export const SCREENSHOT_LABELS = ['Close copy', 'In your design system', 'Improved layout']
 
 export interface ScreenshotRun {
   screenId: ScreenId
-  groupId: VariantGroupId
   ready: number
 }
 
@@ -37,25 +29,10 @@ export async function importScreenshot(args: {
   if (!args.images.length) throw new Error('Paste or attach a screenshot first')
   const store = useProject.getState()
   const name = args.name?.trim() || 'Imported screen'
-  const count = Math.min(SCREENSHOT_LABELS.length, getVariantCount())
   const screenId = store.addScreen({ name, device: useSettings.getState().settings.defaultDevice })
   args.onScreen?.(screenId)
   emit({ type: 'canvas/focus-screen', screenId })
-  const prompt = args.request?.trim()
-    ? `From a screenshot: ${args.request.trim()}`
-    : 'From a screenshot'
-  const { groupId, variantIds } = store.startVariantGroup({
-    screenId,
-    scope: { kind: 'screen' },
-    prompt,
-    count,
-    source: () => ({ kind: 'import' }),
-  })
-  emit({ type: 'canvas/focus-group', screenId, groupId })
-
   const project = () => useProject.getState().project!
-  const update = (i: number, patch: Parameters<typeof store.updateVariant>[2]) =>
-    useProject.getState().updateVariant(screenId, variantIds[i]!, patch)
   let sized = false
   const size = (device: Parameters<typeof devicePatch>[1] | undefined) => {
     if (sized || !device) return
@@ -67,50 +44,31 @@ export async function importScreenshot(args: {
   }
 
   let ready = 0
-  try {
-    const results = await screenFromScreenshot({
-      runner: runAI,
-      project: project(),
-      images: args.images,
-      name,
-      request: args.request,
-      count,
-      signal: args.signal,
-      onProgress: ({ index, partial }) => {
-        if (args.signal.aborted || !partial) return
-        size(partial.device)
-        if (partial.html)
-          update(index, {
-            status: 'streaming',
-            html: partial.html,
-            label: SCREENSHOT_LABELS[index] ?? partial.name ?? `Version ${index + 1}`,
-          })
-      },
+  const results = await screenFromScreenshot({
+    runner: runAI,
+    project: project(),
+    images: args.images,
+    name,
+    request: args.request,
+    count: 1,
+    signal: args.signal,
+    onProgress: ({ partial }) => {
+      if (args.signal.aborted || !partial) return
+      size(partial.device)
+    },
+  })
+  results.forEach((r) => {
+    if (r instanceof Error) return
+    size(r.device)
+    useProject.getState().commitVariant(screenId, {
+      label: r.name ?? 'Imported screenshot',
+      html: normalizeScreenHtml(r.html),
+      rationale: r.rationale,
+      source: { kind: 'import' },
     })
-    results.forEach((r, i) => {
-      if (r instanceof Error) return update(i, { status: 'error', error: r.message })
-      size(r.device)
-      update(i, {
-        status: 'ready',
-        html: normalizeScreenHtml(r.html),
-        label: SCREENSHOT_LABELS[i] ?? r.name ?? `Version ${i + 1}`,
-        rationale: r.rationale,
-      })
-      ready++
-    })
-    useProject.getState().setGroupStatus(screenId, groupId, ready ? 'open' : 'error')
-  } catch (e) {
-    const aborted = args.signal.aborted
-    const screen = project().screens.find((s) => s.id === screenId)
-    variantIds.forEach((id, i) => {
-      const v = screen?.variants.find((x) => x.id === id)
-      if (v && v.status !== 'ready')
-        update(i, { status: 'error', error: aborted ? 'Cancelled' : String(e) })
-    })
-    useProject.getState().setGroupStatus(screenId, groupId, aborted ? 'cancelled' : 'error')
-    throw e
-  }
-  return { screenId, groupId, ready }
+    ready++
+  })
+  return { screenId, ready }
 }
 
 /** "Turn this into a screen", "recreate this", "/screenshot" with an image attached. */

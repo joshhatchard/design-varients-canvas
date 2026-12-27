@@ -45,7 +45,7 @@ import {
 import { toImageInput } from './attachments'
 import { useChat, type ChatStep } from './chat-store'
 import { detectPageRequest, helpText, parseSlashCommand } from './commands'
-import { SCREENSHOT_LABELS, importScreenshot, isScreenshotRequest } from './screenshot'
+import { importScreenshot, isScreenshotRequest } from './screenshot'
 import { chatTurnPrompt, parseTurn, visibleReply } from './turn'
 
 /**
@@ -262,7 +262,10 @@ async function runCommand(
       return dispatch({ kind: 'edit-screen', screenId, request: cmd.request })
     }
     case 'system':
-      return dispatch({ kind: 'design-system', section: cmd.section, request: cmd.request })
+      return dispatch(
+        { kind: 'design-system', section: cmd.section, request: cmd.request },
+        attachments,
+      )
     case 'microflow':
       return runMicroflowCommand(cmd.request)
   }
@@ -693,17 +696,16 @@ async function generatePage(
   )
 }
 
-/** Screenshot → editable screen with up to three versions. */
+/** Screenshot → one editable screen frame. */
 async function runScreenshot(
   attachments: ChatAttachment[],
   name?: string,
   request?: string,
 ): Promise<void> {
   const images = attachments.map(toImageInput).filter((x) => !!x)
-  const n = Math.min(SCREENSHOT_LABELS.length, variantCount())
   await runGeneration(
     'Rebuilding the screenshot as an editable screen.',
-    [`Building ${n === 1 ? 'a close copy' : `${n} versions`}`],
+    ['Building the screen'],
     undefined,
     async (msgId, signal) => {
       const r = await importScreenshot({
@@ -714,15 +716,11 @@ async function runScreenshot(
         onScreen: (id) => useChat.getState().turn?.screenIds.add(id),
       })
       if (signal.aborted) return
-      const kinds = SCREENSHOT_LABELS.slice(0, n).map((l) => l.toLowerCase())
       update(msgId, {
-        producedGroupId: r.groupId,
         ...(r.ready
           ? {
               content:
-                n === 1
-                  ? 'Here’s an editable **close copy** of the screenshot. Select anything to change it.'
-                  : `Here are ${r.ready} versions: ${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}. Pick one on the canvas.`,
+                'Here’s an editable screen from the screenshot. Select anything to change it.',
             }
           : {
               content:

@@ -8,7 +8,7 @@ import { mockRunner } from '../interview/testing'
 import { useChat } from './chat-store'
 import { parseSlashCommand } from './commands'
 import { screenshotToScreen, sendChatMessage, stopChat } from './controller'
-import { SCREENSHOT_LABELS, isScreenshotRequest } from './screenshot'
+import { isScreenshotRequest } from './screenshot'
 
 const ai = vi.hoisted(() => ({ impl: null as null | AIRunner }))
 vi.mock('../../state/ai-runner', () => ({
@@ -35,7 +35,7 @@ beforeEach(() => {
 })
 
 describe('screenshot to screen', () => {
-  it('rebuilds an attached screenshot as a new screen with three versions', async () => {
+  it('rebuilds an attached screenshot as one independent screen', async () => {
     const seen: unknown[] = []
     const mock = mockRunner()
     ai.impl = (input, options) => {
@@ -48,13 +48,11 @@ describe('screenshot to screen', () => {
     expect(s.device).toBe('mobile')
     expect(s.frame.width).toBe(390)
     const versions = s.variants.filter((v) => v.status === 'ready')
-    expect(versions.map((v) => v.label)).toEqual(SCREENSHOT_LABELS)
+    expect(versions).toHaveLength(1)
     expect(versions.every((v) => v.source.kind === 'import')).toBe(true)
-    expect(s.variantGroups[0]!.status).toBe('open')
-    expect(last().content).toMatch(
-      /Here are 3 versions: close copy, in your design system and improved layout/,
-    )
-    expect(last().producedGroupId).toBe(s.variantGroups[0]!.id)
+    expect(s.variantGroups).toHaveLength(0)
+    expect(last().content).toMatch(/editable screen from the screenshot/)
+    expect(last().producedGroupId).toBeUndefined()
     expect(seen.every((x) => JSON.stringify(x).includes('iVBORw0KGgo='))).toBe(true)
   })
 
@@ -63,16 +61,15 @@ describe('screenshot to screen', () => {
     expect(last().content).toMatch(/Attach or paste a screenshot/)
     await sendChatMessage('/screenshot checkout: skip the cookie banner', [IMG])
     expect(screens()[0]!.name).toBe('Checkout')
-    expect(screens()[0]!.variantGroups[0]!.prompt).toBe('From a screenshot: skip the cookie banner')
   })
 
-  it('makes one close copy when variants are set to 1', async () => {
+  it('imports one screen regardless of the variant setting', async () => {
     useSettings.setState({
       settings: { ...structuredClone(DEFAULT_SETTINGS), interviewDepth: 'off', variantCount: 1 },
     })
     await screenshotToScreen([IMG])
     expect(screens()[0]!.variants).toHaveLength(1)
-    expect(last().content).toMatch(/close copy/)
+    expect(screens()[0]!.variantGroups).toHaveLength(0)
     expect(chat()[0]!.content).toBe('Turn this screenshot into a screen.')
   })
 
@@ -84,10 +81,10 @@ describe('screenshot to screen', () => {
         ),
       )
     const p = screenshotToScreen([IMG])
-    await vi.waitFor(() => expect(screens()[0]?.variantGroups[0]?.status).toBe('generating'))
+    await vi.waitFor(() => expect(screens()).toHaveLength(1))
     stopChat()
     await p
-    expect(screens()[0]!.variantGroups[0]!.status).toBe('cancelled')
+    expect(screens()[0]!.variants).toHaveLength(0)
     expect(last().content).toMatch(/Stopped/)
   })
 
@@ -96,6 +93,18 @@ describe('screenshot to screen', () => {
     await screenshotToScreen([IMG])
     expect(last().status).toBe('error')
     expect(last().content).toMatch(/couldn’t rebuild/)
+  })
+
+  it('uses an attached screenshot as a design-system reference', async () => {
+    const seen: unknown[] = []
+    const mock = mockRunner()
+    ai.impl = (input, options) => {
+      seen.push(input.images)
+      return mock(input, options)
+    }
+    await sendChatMessage('/system match this screenshot', [IMG])
+    expect(useProject.getState().project!.designSystem.variantGroups[0]?.status).toBe('open')
+    expect(seen.every((images) => JSON.stringify(images).includes('iVBORw0KGgo='))).toBe(true)
   })
 })
 
