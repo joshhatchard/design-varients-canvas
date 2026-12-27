@@ -161,6 +161,15 @@ export type FrameToApp =
       targetId: ElementId
       place: MovePlace
     }
+  | {
+      source: 'dv-frame'
+      frameId: string
+      /** A selected element with a fixed spot (a drawn shape or text) was dragged to `x`, `y`. */
+      type: 'element-place'
+      elementId: ElementId
+      x: number
+      y: number
+    }
 
 /** app → iframe */
 export type AppToFrame =

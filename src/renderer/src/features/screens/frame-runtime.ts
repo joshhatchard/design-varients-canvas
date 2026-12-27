@@ -20,7 +20,8 @@
  *   stay in the frame instead of being forwarded as shortcuts.
  * - drags the selected element (when the app says it is movable): reports where
  *   it would land (`element-drag`) and, on release, the move (`element-move`).
- *   The app makes the change; Escape cancels.
+ *   The app makes the change; Escape cancels. An element with a fixed spot (a
+ *   drawn shape or text) follows the pointer instead (`element-place`).
  * - runs microflow interactions (shared/microflows/vocabulary.ts) in
  *   prototype mode: a click on `[data-dv-action]` toggles, shows, hides or
  *   steps the named targets by rewriting their `data-dv-state`, which Tailwind
@@ -321,6 +322,8 @@ export function frameRuntime(
     started: boolean
     drop: Drop | null
     fits: Map<Element, boolean>
+    /** For an element with a fixed spot: where it and the pointer (frame px) started. */
+    free: { left: number; top: number; x: number; y: number } | null
   }
   let drag: Drag | null = null
   /** A drag ends with a click on whatever is underneath; it must not change the selection. */
@@ -430,6 +433,18 @@ export function frameRuntime(
     drag = null
     if (!d || !d.started) return
     skipClick = true
+    if (d.free) {
+      const style = (d.el as HTMLElement).style
+      const x = parseFloat(style.left)
+      const y = parseFloat(style.top)
+      if (!commit) {
+        style.left = d.free.left + 'px'
+        style.top = d.free.top + 'px'
+        scheduleBoxes()
+      } else if (x !== d.free.left || y !== d.free.top)
+        post({ type: 'element-place', elementId: d.el.getAttribute('data-dv-id'), x, y })
+      return
+    }
     const drop = d.drop
     setDrop(d, null)
     if (commit && drop)
@@ -467,6 +482,8 @@ export function frameRuntime(
       if (interactive || editing || !movable || !selectedId || e.button !== 0) return
       const el = byId(selectedId)
       if (!el || el.parentElement === root || !el.contains(e.target as Node)) return
+      const style = (el as HTMLElement).style
+      const fixed = style.position === 'absolute' && /px$/.test(style.left) && /px$/.test(style.top)
       drag = {
         el,
         pointerId: e.pointerId,
@@ -475,6 +492,14 @@ export function frameRuntime(
         started: false,
         drop: null,
         fits: new Map(),
+        free: fixed
+          ? {
+              left: parseFloat(style.left),
+              top: parseFloat(style.top),
+              x: e.clientX,
+              y: e.clientY,
+            }
+          : null,
       }
     },
     true,
@@ -494,6 +519,12 @@ export function frameRuntime(
       } catch {
         // The pointer is already gone; the next move or release ends the drag.
       }
+    }
+    if (d.free) {
+      const style = (d.el as HTMLElement).style
+      style.left = Math.round(d.free.left + e.clientX - d.free.x) + 'px'
+      style.top = Math.round(d.free.top + e.clientY - d.free.y) + 'px'
+      return scheduleBoxes()
     }
     setDrop(d, dropAt(d, e.clientX, e.clientY))
   })

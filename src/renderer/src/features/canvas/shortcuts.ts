@@ -3,7 +3,7 @@
  * `app/useShortcuts.ts` listens on window and performs the action.
  */
 export type ShortcutAction =
-  | { type: 'tool'; tool: 'move' | 'hand' | 'sticky' | 'comment' }
+  | { type: 'tool'; tool: 'move' | 'hand' | 'rect' | 'ellipse' | 'text' | 'sticky' | 'comment' }
   /** F: draw a frame (separate from `tool` so Settings' move/hand bindings are unaffected). */
   | { type: 'frame-tool' }
   /** /: quick-insert a block by the selection. */
@@ -89,6 +89,9 @@ export function resolveShortcut(e: KeyLike): ShortcutAction | null {
   if (key === 'f') return { type: 'frame-tool' }
   if (key === 'v') return { type: 'tool', tool: 'move' }
   if (key === 'h') return { type: 'tool', tool: 'hand' }
+  if (key === 'r') return { type: 'tool', tool: 'rect' }
+  if (key === 'o') return { type: 'tool', tool: 'ellipse' }
+  if (key === 't') return { type: 'tool', tool: 'text' }
   if (key === 's') return { type: 'tool', tool: 'sticky' }
   if (key === 'c') return { type: 'tool', tool: 'comment' }
   return null

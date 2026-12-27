@@ -1,8 +1,10 @@
 import {
   DEVICE_SIZES,
   MICROFLOW_SIZE,
+  isMicroflow,
   type DevicePreset,
   type ElementId,
+  type FrameRect,
   type ScreenId,
   type VariantId,
 } from '@shared/types'
@@ -11,18 +13,22 @@ import {
   blankPageHtml,
   duplicateElement,
   insertBlock,
+  insertDrawn,
   moveElement,
   pasteElement,
+  placeElement,
   removeElement,
   rootElementIds,
   setElementContent,
   type BlockKind,
+  type DrawnKind,
   type MovePlace,
 } from '@shared/html/edit'
 import { emit } from '../../lib/event-bus'
 import { currentVariant, useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { deviceForSize } from '../screens/device'
+import { screenDisplayHeight } from '../screens/frame-heights'
 import { sendToFrame } from '../screens/frame-registry'
 import { getMicroflowTemplate } from '@shared/microflows/templates'
 import { getElementHtml, normalizeScreenHtml } from '@shared/html/element-ids'
@@ -30,8 +36,8 @@ import { useCanvas } from './canvas-store'
 import { nextFrameName, nextMicroflowName } from './frame-tool'
 
 /**
- * Direct manipulation on the canvas: new frames, inline text edits, delete,
- * duplicate, copy, paste, move and quick insert. Each edit is one new current version of the
+ * Direct manipulation on the canvas: new frames, drawn shapes and text, inline
+ * text edits, delete, duplicate, copy, paste, move and quick insert. Each edit is one new current version of the
  * screen (a 'manual' variant via commitVariant), so it is one undo step and
  * shows in the screen's history like an AI edit. Element ids are kept (see
  * shared/html/edit.ts), so the selection follows the edited element.
@@ -73,6 +79,7 @@ export function selectionScreenId(): ScreenId | null {
 export function createFrame(
   at?: { x: number; y: number },
   size?: { width: number; height: number },
+  html = blankPageHtml(),
 ): ScreenId | null {
   const store = useProject.getState()
   if (!store.project) return null
@@ -82,7 +89,7 @@ export function createFrame(
     device: deviceForSize(sz.width, sz.height),
     at,
     size: { width: sz.width, height: sz.height },
-    html: blankPageHtml(),
+    html,
   })
   const ui = useUI.getState()
   ui.selectScreens([id])
@@ -126,6 +133,84 @@ export function createMicroflow(
   useCanvas.getState().setFlowEditing(id, false)
   emit({ type: 'canvas/focus-screen', screenId: id })
   return id
+}
+
+/** Side of the shape a click (no drag) makes. */
+const CLICK_SHAPE = 100
+/** Room for text placed by a click outside every frame, in the frame made for it. */
+const CLICK_TEXT = { width: 240, height: 24 }
+/** Space around a shape or text drawn outside every frame, in the frame made for it. */
+const LOOSE_PAD = 40
+
+/**
+ * Add a shape or text where it was drawn (canvas space; `drawn` is null for a
+ * click) and select it. It goes on the page of the frame under `at`; outside
+ * every frame it gets a small new frame of its own. Text opens for typing.
+ */
+export function drawElement(
+  kind: DrawnKind,
+  at: { x: number; y: number },
+  drawn: FrameRect | null,
+): boolean {
+  const screens = useProject.getState().project?.screens
+  if (!screens) return false
+  useUI.getState().setTool('move')
+  const x = drawn?.x ?? Math.round(at.x)
+  const y = drawn?.y ?? Math.round(at.y)
+  const clickSide = kind === 'text' ? undefined : CLICK_SHAPE
+  const width = drawn?.width ?? clickSide
+  const height = drawn?.height ?? clickSide
+  const done = (screenId: ScreenId, variantId: VariantId, elementId: ElementId) => {
+    selectNew(screenId, variantId, elementId)
+    if (kind === 'text') useCanvas.getState().setPendingText({ screenId, elementId })
+    return true
+  }
+
+  // Later screens are on top.
+  const screen = [...screens].reverse().find((s) => {
+    const dx = at.x - s.frame.x
+    const dy = at.y - s.frame.y
+    return dx >= 0 && dx < s.frame.width && dy >= 0 && dy < screenDisplayHeight(s)
+  })
+  if (!screen) {
+    const res = insertDrawn(blankPageHtml(), kind, { x: LOOSE_PAD, y: LOOSE_PAD, width, height })
+    const id = createFrame(
+      { x: x - LOOSE_PAD, y: y - LOOSE_PAD },
+      {
+        width: (width ?? CLICK_TEXT.width) + LOOSE_PAD * 2,
+        height: (height ?? CLICK_TEXT.height) + LOOSE_PAD * 2,
+      },
+      res.html,
+    )
+    const made = id && editable(id)
+    return made ? done(id, made.variant.id, res.newId) : false
+  }
+
+  const ed = editable(screen.id)
+  if (!ed) {
+    emit({ type: 'toast', level: 'error', message: 'This screen can’t be edited right now' })
+    return false
+  }
+  const res = insertDrawn(ed.variant.html, kind, {
+    x: Math.round(x - screen.frame.x),
+    y: Math.round(y - screen.frame.y),
+    width,
+    height,
+  })
+  const vid = commit(screen.id, res.html, kind === 'text' ? 'Added text' : 'Added shape')
+  if (!vid) return false
+  // A playing microflow takes clicks itself; what was just drawn needs edit mode.
+  if (isMicroflow(screen)) useCanvas.getState().setFlowEditing(screen.id, true)
+  return done(screen.id, vid, res.newId)
+}
+
+/** Open freshly drawn text for typing, once its frame is ready and shows it. */
+export function startPendingTextEdit(screenId: ScreenId): void {
+  const pending = useCanvas.getState().pendingText
+  if (pending?.screenId !== screenId) return
+  const selected = useUI.getState().selectedElement?.elementId === pending.elementId
+  if (!selected || startTextEdit(screenId, pending.elementId))
+    useCanvas.getState().setPendingText(null)
 }
 
 /** Insert a block after the selected element (or at the end of the selected screen's page). */
@@ -212,6 +297,22 @@ export function moveElementTo(
   if (!ed) return false
   const html = moveElement(ed.variant.html, elementId, targetId, place)
   if (html === null || html === ed.variant.html) return false
+  const vid = commit(screenId, html, 'Moved element')
+  if (!vid) return false
+  selectNew(screenId, vid, elementId)
+  return true
+}
+
+/** Put a drawn shape or text at a new spot on its page (a finished drag), keeping it selected. */
+export function placeElementAt(
+  screenId: ScreenId,
+  elementId: ElementId,
+  x: number,
+  y: number,
+): boolean {
+  const ed = editable(screenId)
+  const html = ed && placeElement(ed.variant.html, elementId, x, y)
+  if (!html || html === ed.variant.html) return false
   const vid = commit(screenId, html, 'Moved element')
   if (!vid) return false
   selectNew(screenId, vid, elementId)

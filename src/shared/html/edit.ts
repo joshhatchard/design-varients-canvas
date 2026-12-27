@@ -169,6 +169,54 @@ export function moveElement(
   return survivesParsing(body) ? body.innerHTML : null
 }
 
+/** What the shape and text tools draw. */
+export type DrawnKind = 'rect' | 'ellipse' | 'text'
+
+const DRAWN_HTML: Record<DrawnKind, string> = {
+  rect: '<div class="bg-border"></div>',
+  // Not rounded-full: that makes a pill when the sides differ.
+  ellipse: '<div class="rounded-[50%] bg-border"></div>',
+  text: '<p class="text-base text-foreground">Text</p>',
+}
+
+/**
+ * Add a drawn shape or text at a fixed spot on the page (px from its top-left
+ * corner), on top of what's there. The box is an inline style, so it applies at
+ * once instead of after Tailwind compiles a new class. Text takes its height
+ * from its content, and its width too when none is given.
+ */
+export function insertDrawn(
+  html: string,
+  kind: DrawnKind,
+  box: { x: number; y: number; width?: number; height?: number },
+): { html: string; newId: ElementId } {
+  const body = parse(html)
+  if (!body.firstElementChild) body.innerHTML = blankPageHtml()
+  const el = parse(DRAWN_HTML[kind]).firstElementChild!
+  reassignIds(el)
+  const width = box.width === undefined ? 'max-content' : `${box.width}px`
+  const height = kind === 'text' || box.height === undefined ? '' : `;height:${box.height}px`
+  el.setAttribute(
+    'style',
+    `position:absolute;left:${box.x}px;top:${box.y}px;width:${width}${height}`,
+  )
+  body.lastElementChild!.appendChild(el)
+  return {
+    html: normalizeScreenHtml(body.innerHTML),
+    newId: el.getAttribute(DV_ID_ATTR) as ElementId,
+  }
+}
+
+/** Move an element that has a fixed spot (see insertDrawn). Returns null for any other element. */
+export function placeElement(html: string, id: ElementId, x: number, y: number): string | null {
+  const body = parse(html)
+  const el = find(body, id)
+  if (!el || el.style.position !== 'absolute') return null
+  el.style.left = `${x}px`
+  el.style.top = `${y}px`
+  return body.innerHTML
+}
+
 export type BlockKind = 'heading' | 'paragraph' | 'button' | 'image' | 'card' | 'section'
 
 export interface BlockDef {

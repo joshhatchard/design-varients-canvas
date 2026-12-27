@@ -24,6 +24,9 @@ export interface ShortcutDef {
 export const SHORTCUTS = [
   { id: 'tool.move', label: 'Move tool', group: 'Tools', defaultBinding: 'v' },
   { id: 'tool.hand', label: 'Hand tool', group: 'Tools', defaultBinding: 'h' },
+  { id: 'tool.rect', label: 'Rectangle', group: 'Tools', defaultBinding: 'r' },
+  { id: 'tool.ellipse', label: 'Ellipse', group: 'Tools', defaultBinding: 'o' },
+  { id: 'tool.text', label: 'Text', group: 'Tools', defaultBinding: 't' },
   { id: 'tool.sticky', label: 'Sticky note', group: 'Tools', defaultBinding: 's' },
   { id: 'tool.comment', label: 'Comment', group: 'Tools', defaultBinding: 'c' },
   { id: 'canvas.zoomToFit', label: 'Zoom to fit', group: 'Canvas', defaultBinding: 'shift+1' },
@@ -219,6 +222,9 @@ export function commandIdForAction(action: ShortcutAction): ShortcutId | null {
 const ACTIONS: Record<ShortcutId, ShortcutAction> = {
   'tool.move': { type: 'tool', tool: 'move' },
   'tool.hand': { type: 'tool', tool: 'hand' },
+  'tool.rect': { type: 'tool', tool: 'rect' },
+  'tool.ellipse': { type: 'tool', tool: 'ellipse' },
+  'tool.text': { type: 'tool', tool: 'text' },
   'tool.sticky': { type: 'tool', tool: 'sticky' },
   'tool.comment': { type: 'tool', tool: 'comment' },
   'canvas.zoomToFit': { type: 'zoom-fit' },

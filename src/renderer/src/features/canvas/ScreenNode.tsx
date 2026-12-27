@@ -16,7 +16,15 @@ import { useCanvas } from './canvas-store'
 import { forwardFrameKey } from '../variants/forwardKey'
 import { ScreenDeviceToggle } from '../screens/DeviceToggle'
 import { contentKey, useContentHeights, variantDisplayHeight } from '../screens/frame-heights'
-import { askAI, canvasFrameId, commitTextEdit, moveElementTo, startTextEdit } from './edit-actions'
+import {
+  askAI,
+  canvasFrameId,
+  commitTextEdit,
+  moveElementTo,
+  placeElementAt,
+  startPendingTextEdit,
+  startTextEdit,
+} from './edit-actions'
 import { FlowBadge, FlowModeToggle } from '../microflows/FlowChrome'
 import { useFlowEditing } from '../microflows/flow-mode'
 
@@ -31,8 +39,8 @@ import { useFlowEditing } from '../microflows/flow-mode'
  * Direct manipulation: clicking the page background (its root element)
  * selects the screen, like a frame in Figma; double-clicking text edits it in
  * place (committed as a new version on Enter/blur); dragging the selected
- * element moves it to another place in the page; a blank page shows a
- * "Describe what goes here" prompt that opens the chat.
+ * element moves it to another place in the page (a drawn shape or text stays
+ * exactly where it's dropped); a blank page shows a "Describe what goes here" prompt that opens the chat.
  *
  * Microflows (screen.kind 'microflow') carry a "Flow" badge and a Play / Edit
  * toggle in place of the device toggle. In play mode (the default) the frame
@@ -95,7 +103,12 @@ export function ScreenNode({
   // With a prototype script it plays in its own sandboxed frame; without, the vocabulary runs.
   const prototype = playing && variant?.status === 'ready' && variant.script ? variant.script : null
 
+  // Runs after ScreenFrame's own effects, so the frame already has the new html.
+  const pendingText = useCanvas((s) => s.pendingText)
+  useEffect(() => startPendingTextEdit(screen.id), [pendingText, html, screen.id])
+
   const onFrameMessage = (m: FrameToApp) => {
+    if (m.type === 'ready') startPendingTextEdit(screen.id)
     // Playing a microflow: a press selects the frame (the click still runs the interaction).
     if (m.type === 'activate') {
       const ui = useUI.getState()
@@ -126,6 +139,7 @@ export function ScreenNode({
       if (m.html !== null) commitTextEdit(screen.id, m.elementId, m.html)
     }
     if (m.type === 'element-move') moveElementTo(screen.id, m.elementId, m.targetId, m.place)
+    if (m.type === 'element-place') placeElementAt(screen.id, m.elementId, m.x, m.y)
     if (m.type === 'boxes') reportSelectionBox(m.boxes)
   }
 
