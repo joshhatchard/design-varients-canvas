@@ -1,4 +1,5 @@
 import {
+  Circle,
   Frame,
   Hand,
   Maximize,
@@ -8,8 +9,10 @@ import {
   MousePointerClick,
   Smartphone,
   Sparkles,
+  Square,
   StickyNote,
   Tablet,
+  Type,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { DEVICE_SIZES } from '@shared/types'
@@ -34,6 +37,9 @@ export function ToolPill() {
     { id: 'move', icon: MousePointer2, label: 'Move (V)' },
     { id: 'hand', icon: Hand, label: 'Hand (H)' },
     { id: 'frame', icon: Frame, label: 'Frame (F)' },
+    { id: 'rect', icon: Square, label: 'Rectangle (R)' },
+    { id: 'ellipse', icon: Circle, label: 'Ellipse (O)' },
+    { id: 'text', icon: Type, label: 'Text (T)' },
     { id: 'sticky', icon: StickyNote, label: 'Sticky note (S)' },
     { id: 'comment', icon: MessageSquare, label: 'Comment (C)' },
   ]

@@ -102,6 +102,25 @@ describe('frame runtime element drag', () => {
     expect(ofType('keydown')).toHaveLength(0)
   })
 
+  it('moves an element with a fixed spot freely; Escape puts it back', () => {
+    el('el_empt01').setAttribute('style', 'position:absolute;left:20px;top:200px')
+    fromApp({ type: 'highlight', elementId: 'el_empt01', movable: true })
+    pointer('pointerdown', el('el_empt01'), 50, 250)
+    over('el_empt01', 80, 240)
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(el('el_empt01').style.left).toBe('20px')
+    expect(ofType('element-place')).toHaveLength(0)
+
+    pointer('pointerdown', el('el_empt01'), 50, 250)
+    over('el_empt01', 80, 240)
+    pointer('pointerup', el('el_empt01'), 80, 240)
+    expect(ofType('element-place')).toEqual([
+      expect.objectContaining({ elementId: 'el_empt01', x: 50, y: 190 }),
+    ])
+    expect(ofType('element-drag')).toHaveLength(0)
+    expect(ofType('element-move')).toHaveLength(0)
+  })
+
   it('leaves presses alone: a click, an unselected element, the page root, a fixed frame', () => {
     pointer('pointerdown', el('el_head01'), 50, 40)
     pointer('pointermove', el('el_head01'), 52, 41)

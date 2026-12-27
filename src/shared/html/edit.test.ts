@@ -7,9 +7,11 @@ import {
   blankPageHtml,
   duplicateElement,
   insertBlock,
+  insertDrawn,
   isBlankPage,
   moveElement,
   pasteElement,
+  placeElement,
   removeElement,
   rootElementIds,
   setElementContent,
@@ -142,6 +144,33 @@ describe('moveElement', () => {
     expect(moveElement(PAGE, 'el_para01', 'el_main01', 'after')).toBeNull()
     expect(moveElement(PAGE, 'el_head01', 'el_bold01', 'after')).toBeNull()
     expect(moveElement(PAGE, 'el_head01', 'el_nope01', 'after')).toBeNull()
+  })
+})
+
+describe('insertDrawn and placeElement', () => {
+  it('adds a shape at its spot and size, on top, and moves it', () => {
+    const res = insertDrawn(PAGE, 'ellipse', { x: 10, y: 20, width: 80, height: 40 })
+    expect(ids(res.html)).toEqual([...ids(PAGE), res.newId])
+    const shape = doc(res.html).querySelector('main')!.lastElementChild as HTMLElement
+    expect(shape.style).toMatchObject({
+      position: 'absolute',
+      left: '10px',
+      top: '20px',
+      width: '80px',
+      height: '40px',
+    })
+    const moved = doc(placeElement(res.html, res.newId, -5, 7)!).querySelector('main')!
+      .lastElementChild as HTMLElement
+    expect(moved.style).toMatchObject({ left: '-5px', top: '7px', width: '80px' })
+    expect(placeElement(PAGE, 'el_para01', 1, 1)).toBeNull()
+  })
+
+  it('sizes text by its content and uses only token classes', () => {
+    const { html } = insertDrawn(blankPageHtml(), 'text', { x: 1, y: 2 })
+    expect(doc(html).querySelector('p')!.style.width).toBe('max-content')
+    const tokens = createDesignSystem('x').tokens
+    for (const kind of ['rect', 'ellipse', 'text'] as const)
+      expect(findTokenViolations(insertDrawn('', kind, { x: 0, y: 0 }).html, tokens)).toEqual([])
   })
 })
 

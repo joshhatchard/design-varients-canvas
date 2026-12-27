@@ -64,6 +64,43 @@ describe('free canvas', () => {
     })
   })
 
+  it('draws a shape on the frame under the pointer, or in a new frame outside one', () => {
+    useProject.getState().addScreen({
+      name: 'Page',
+      at: { x: 100, y: 100 },
+      size: { width: 300, height: 300 },
+      html: '<main data-dv-id="el_main01"></main>',
+    })
+    render(<Canvas />)
+    const canvas = screen.getByTestId('canvas')
+    const draw = (x1: number, y1: number, x2: number, y2: number) => {
+      act(() => useUI.getState().setTool('rect'))
+      fireEvent.pointerDown(canvas, { button: 0, clientX: x1, clientY: y1, pointerId: 1 })
+      fireEvent.pointerMove(canvas, { clientX: x2, clientY: y2, pointerId: 1 })
+      fireEvent.pointerUp(canvas, { pointerId: 1 })
+    }
+    const shape = (i: number) =>
+      new DOMParser()
+        .parseFromString(currentVariant(screens()[i])!.html, 'text/html')
+        .querySelector<HTMLElement>('main > div')!
+    draw(150, 160, 250, 200)
+    expect(screens()).toHaveLength(1)
+    expect(shape(0).style).toMatchObject({
+      left: '50px',
+      top: '60px',
+      width: '100px',
+      height: '40px',
+    })
+    expect(useUI.getState().tool).toBe('move')
+    expect(useUI.getState().selectedElement?.elementId).toBe(shape(0).getAttribute('data-dv-id'))
+
+    draw(500, 100, 600, 150)
+    expect(screens()).toHaveLength(2)
+    const { frame } = screens()[1]!
+    expect(frame.x + parseFloat(shape(1).style.left)).toBe(500)
+    expect(frame.y + parseFloat(shape(1).style.top)).toBe(100)
+  })
+
   it('a blank frame invites you to describe it, and offers the selection toolbar', () => {
     const focus = vi.fn()
     const off = on('chat/focus-input', focus)

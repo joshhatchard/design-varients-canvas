@@ -193,7 +193,11 @@ export function ScreenFrame({
             smooth: false,
           })
         unregister?.()
-        unregister = registerFrame(frameId, send)
+        unregister = registerFrame(frameId, (msg) => {
+          // Keys only reach the text when the app's focus is on this frame.
+          if (msg.type === 'edit-text') ref.current?.focus()
+          send(msg)
+        })
       }
       if (m.type === 'boxes') {
         setBoxes(m.boxes)

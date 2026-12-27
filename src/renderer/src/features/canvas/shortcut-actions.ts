@@ -6,6 +6,7 @@ import { runCanvasCommand } from './commands'
 import { useCanvas } from './canvas-store'
 import { useSettings } from '../../state/settings-store'
 import { resolveShortcutWithOverrides } from '../settings/shortcuts'
+import { isDrawTool } from './frame-tool'
 import type { KeyLike, ShortcutAction } from './shortcuts'
 import {
   copySelectedElement,
@@ -94,7 +95,7 @@ export function perform(action: ShortcutAction): boolean {
     }
     case 'escape':
       if (useCanvas.getState().insertMenuOpen) useCanvas.getState().setInsertMenu(false)
-      else if (ui.tool === 'frame') ui.setTool('move')
+      else if (isDrawTool(ui.tool)) ui.setTool('move')
       else if (ui.selectedElement) ui.selectElement(null)
       else ui.selectScreens([])
       return true

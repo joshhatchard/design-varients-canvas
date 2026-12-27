@@ -15,6 +15,8 @@ describe('resolveShortcut', () => {
   it('maps tools', () => {
     expect(resolveShortcut(k('v'))).toEqual({ type: 'tool', tool: 'move' })
     expect(resolveShortcut(k('H'))).toEqual({ type: 'tool', tool: 'hand' })
+    expect(resolveShortcut(k('o'))).toEqual({ type: 'tool', tool: 'ellipse' })
+    expect(resolveShortcut(k('t'))).toEqual({ type: 'tool', tool: 'text' })
   })
   it('maps zoom keys', () => {
     expect(resolveShortcut(k('!', { shiftKey: true, code: 'Digit1' }))?.type).toBe('zoom-fit')
@@ -44,7 +46,7 @@ describe('resolveShortcut', () => {
   })
   it('maps the rulers toggle', () => {
     expect(resolveShortcut(k('R', { shiftKey: true, code: 'KeyR' }))?.type).toBe('toggle-rulers')
-    expect(resolveShortcut(k('r'))).toBeNull()
+    expect(resolveShortcut(k('r'))).toEqual({ type: 'tool', tool: 'rect' })
   })
   it('maps undo and redo', () => {
     expect(resolveShortcut(k('z', { metaKey: true }))?.type).toBe('undo')

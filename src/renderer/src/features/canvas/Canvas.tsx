@@ -30,8 +30,8 @@ import { ZoomMenu } from './ZoomMenu'
 import { ContextMenu } from './ContextMenu'
 import { VariantGroupNodes } from '../variants/VariantGroupNodes'
 import { SelectionToolbar } from './SelectionToolbar'
-import { frameFromDrag } from './frame-tool'
-import { createFrame } from './edit-actions'
+import { frameFromDrag, isDrawTool, type DrawTool } from './frame-tool'
+import { createFrame, drawElement } from './edit-actions'
 import { screenDisplayHeight, useContentHeights } from '../screens/frame-heights'
 
 /**
@@ -47,8 +47,9 @@ import { screenDisplayHeight, useContentHeights } from '../screens/frame-heights
  * far outside the view render a light placeholder instead of an iframe.
  *
  * Frame tool (F): drag anywhere to draw a new frame (a blank screen), or
- * click for one of the preset size. A floating toolbar by the selection
- * inserts blocks and asks the AI about it.
+ * click for one of the preset size. Rectangle (R), ellipse (O) and text (T)
+ * draw an element the same way, on the frame under the pointer. A floating
+ * toolbar by the selection inserts blocks and asks the AI about it.
  *
  * TODO(canvas workstream): cached snapshots for culled/low-zoom frames.
  */
@@ -81,7 +82,11 @@ export function Canvas() {
     additive: boolean
     moved: boolean
   } | null>(null)
-  const drawing = useRef<{ start: { x: number; y: number }; rect: FrameRect | null } | null>(null)
+  const drawing = useRef<{
+    tool: DrawTool
+    start: { x: number; y: number }
+    rect: FrameRect | null
+  } | null>(null)
 
   const update = useCallback((v: CanvasViewport) => setViewport(v), [setViewport])
 
@@ -190,7 +195,7 @@ export function Canvas() {
   })
 
   const handMode = tool === 'hand' || spaceDown
-  const frameMode = tool === 'frame' && !handMode
+  const drawMode = isDrawTool(tool) && !handMode
   const noteMode = (tool === 'sticky' || tool === 'comment') && !handMode
   // Off-screen frames drop their iframe (selected ones stay live). With no
   // measured size yet (first paint, tests) everything is live.
@@ -224,7 +229,7 @@ export function Canvas() {
           ? isPanning
             ? 'grabbing'
             : 'grab'
-          : frameMode || noteMode
+          : drawMode || noteMode
             ? 'crosshair'
             : 'default',
       }}
@@ -248,9 +253,9 @@ export function Canvas() {
           })
           useUI.getState().setTool('move')
           if (id) useCanvas.getState().setEditingNote(id)
-        } else if (frameMode && e.button === 0) {
+        } else if (isDrawTool(tool) && e.button === 0) {
           const p = localPoint(e.clientX, e.clientY)
-          drawing.current = { start: screenToCanvas(getVp(), p.x, p.y), rect: null }
+          drawing.current = { tool, start: screenToCanvas(getVp(), p.x, p.y), rect: null }
           ref.current?.setPointerCapture?.(e.pointerId)
         } else if (e.button === 0 && e.target === ref.current) {
           const p = localPoint(e.clientX, e.clientY)
@@ -275,6 +280,8 @@ export function Canvas() {
           const p = localPoint(e.clientX, e.clientY)
           d.rect = frameFromDrag(d.start, screenToCanvas(getVp(), p.x, p.y), {
             square: e.shiftKey,
+            // Shapes can be tiny when zoomed in: 3 screen px is a drag.
+            min: d.tool === 'frame' ? undefined : 3 / getVp().zoom,
           })
           setFrameDraft(d.rect)
           return
@@ -299,7 +306,8 @@ export function Canvas() {
         if (d) {
           drawing.current = null
           setFrameDraft(null)
-          if (d.rect) createFrame(d.rect, d.rect)
+          if (d.tool !== 'frame') drawElement(d.tool, d.start, d.rect)
+          else if (d.rect) createFrame(d.rect, d.rect)
           else createFrame({ x: Math.round(d.start.x), y: Math.round(d.start.y) })
         }
         const m = marquee.current
@@ -328,8 +336,8 @@ export function Canvas() {
         className="absolute left-0 top-0 origin-top-left"
         style={{
           transform: `scale(${viewport.zoom}) translate(${-viewport.x}px, ${-viewport.y}px)`,
-          // Hand and frame tools work over frames too, so frames don't take the pointer.
-          pointerEvents: handMode || frameMode || noteMode ? 'none' : undefined,
+          // Hand and drawing tools work over frames too, so frames don't take the pointer.
+          pointerEvents: handMode || drawMode || noteMode ? 'none' : undefined,
         }}
       >
         {screens.map((s) => (
@@ -356,8 +364,8 @@ export function Canvas() {
         <CanvasNotes zoom={viewport.zoom} />
       </div>
       <CanvasOverlay viewport={viewport} />
-      {!handMode && !frameMode && !noteMode && <SelectionHandles viewport={viewport} />}
-      {!handMode && !frameMode && !noteMode && <SelectionToolbar viewport={viewport} />}
+      {!handMode && !drawMode && !noteMode && <SelectionHandles viewport={viewport} />}
+      {!handMode && !drawMode && !noteMode && <SelectionToolbar viewport={viewport} />}
       {showRulers && size.width > 0 && (
         <Rulers viewport={viewport} size={size} selection={selectionBounds} />
       )}

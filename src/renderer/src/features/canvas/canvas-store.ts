@@ -33,7 +33,7 @@ interface CanvasState {
   contextMenu: ContextMenuState | null
   /** Screen whose name is being edited on the canvas. */
   renamingScreenId: ScreenId | null
-  /** The frame being drawn with the frame tool, in canvas space. */
+  /** The frame, shape or text box being drawn, in canvas space. */
   frameDraft: FrameRect | null
   /** Size a click with the frame tool makes (Desktop by default). */
   framePreset: Exclude<DevicePreset, 'laptop'>
@@ -42,6 +42,8 @@ interface CanvasState {
   selectionBox: SelectionBox | null
   /** An element whose text is being edited inline (hides floating UI). */
   editingText: { screenId: ScreenId; elementId: ElementId } | null
+  /** New text to open for typing as soon as its frame shows it. */
+  pendingText: { screenId: ScreenId; elementId: ElementId } | null
   /**
    * Microflows switched to edit (select elements) instead of play (clicks run
    * the interaction, the default). Per session, never saved.
@@ -65,6 +67,7 @@ interface CanvasState {
   setInsertMenu(open: boolean): void
   setSelectionBox(b: SelectionBox | null): void
   setEditingText(e: CanvasState['editingText']): void
+  setPendingText(p: CanvasState['pendingText']): void
   setFlowEditing(id: ScreenId, editing: boolean): void
   setFlowPicker(open: boolean): void
   setEditingNote(id: NoteId | null): void
@@ -84,6 +87,7 @@ export const useCanvas = create<CanvasState>()((set) => ({
   insertMenuOpen: false,
   selectionBox: null,
   editingText: null,
+  pendingText: null,
   flowEditIds: [],
   flowPickerOpen: false,
   editingNoteId: null,
@@ -100,6 +104,7 @@ export const useCanvas = create<CanvasState>()((set) => ({
   setInsertMenu: (insertMenuOpen) => set({ insertMenuOpen }),
   setSelectionBox: (selectionBox) => set({ selectionBox }),
   setEditingText: (editingText) => set({ editingText }),
+  setPendingText: (pendingText) => set({ pendingText }),
   setFlowEditing: (id, editing) =>
     set((s) => ({
       flowEditIds: editing

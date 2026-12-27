@@ -1,5 +1,12 @@
 import type { FrameRect } from '@shared/types'
+import type { Tool } from '../../state/ui-store'
 import { rectFromPoints } from './geometry'
+
+/** Tools that draw a box: a frame, a shape or text. */
+export type DrawTool = Extract<Tool, 'frame' | 'rect' | 'ellipse' | 'text'>
+
+export const isDrawTool = (tool: Tool): tool is DrawTool =>
+  tool === 'frame' || tool === 'rect' || tool === 'ellipse' || tool === 'text'
 
 /** Drags shorter than this (canvas px, either side) count as a click: a preset-sized frame. */
 export const MIN_FRAME_DRAG = 8
@@ -7,12 +14,12 @@ export const MIN_FRAME_DRAG = 8
 /**
  * The frame a frame-tool drag draws, in canvas space, rounded to whole pixels.
  * Shift makes it square (the longer side wins, growing away from the start
- * point). Returns null for a drag too small to mean a size (treat as a click).
+ * point). Returns null for a drag under `min` on both sides (treat as a click).
  */
 export function frameFromDrag(
   start: { x: number; y: number },
   end: { x: number; y: number },
-  opts: { square?: boolean } = {},
+  opts: { square?: boolean; min?: number } = {},
 ): FrameRect | null {
   let ex = end.x
   let ey = end.y
@@ -22,7 +29,8 @@ export function frameFromDrag(
     ey = start.y + Math.sign(end.y - start.y || 1) * side
   }
   const r = rectFromPoints(start, { x: ex, y: ey })
-  if (r.width < MIN_FRAME_DRAG && r.height < MIN_FRAME_DRAG) return null
+  const min = opts.min ?? MIN_FRAME_DRAG
+  if (r.width < min && r.height < min) return null
   const x = Math.round(r.x)
   const y = Math.round(r.y)
   return {
