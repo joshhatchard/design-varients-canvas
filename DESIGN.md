@@ -53,6 +53,9 @@ AI one click away. Code: `src/renderer/src/features/canvas/`, frames in
 
 - Quiet by default: rulers and the minimap are off and live in the zoom menu
   (rulers also ⇧R). Resize handles are 8px squares with an 18px hit area.
+- A selected drawn shape has the same handles on its sides and corners. Drawn text has
+  them left and right only: it wraps to that width and its height follows the content.
+  Shift keeps a shape's proportions, Alt resizes from the centre, Escape cancels.
 - The empty canvas says how to start: ask in the chat, or press F to draw a frame.
 
 **How it's built**

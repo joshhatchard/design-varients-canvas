@@ -9,7 +9,7 @@ import { useSettings } from '../../state/settings-store'
 import { ScreenFrame } from '../screens/ScreenFrame'
 import { PrototypeFrame } from '../screens/PrototypeFrame'
 import { ScreenSnapshot } from '../screens/ScreenSnapshot'
-import type { FrameToApp } from '../screens/protocol'
+import type { ElementBox, FrameToApp } from '../screens/protocol'
 import { useScreenDrag } from './useScreenDrag'
 import { toggleId } from './geometry'
 import { useCanvas } from './canvas-store'
@@ -107,6 +107,7 @@ export function ScreenNode({
   const pendingText = useCanvas((s) => s.pendingText)
   useEffect(() => startPendingTextEdit(screen.id), [pendingText, html, screen.id])
 
+  const frameBoxes = useRef<Record<string, ElementBox | null>>({})
   const onFrameMessage = (m: FrameToApp) => {
     if (m.type === 'ready') startPendingTextEdit(screen.id)
     // Playing a microflow: a press selects the frame (the click still runs the interaction).
@@ -140,13 +141,14 @@ export function ScreenNode({
     }
     if (m.type === 'element-move') moveElementTo(screen.id, m.elementId, m.targetId, m.place)
     if (m.type === 'element-place') placeElementAt(screen.id, m.elementId, m.x, m.y)
-    if (m.type === 'boxes') reportSelectionBox(m.boxes)
+    if (m.type === 'boxes') {
+      frameBoxes.current = m.boxes
+      reportSelectionBox(m.boxes)
+    }
   }
 
   /** Keep the selected element's canvas-space box for the floating toolbar. */
-  const reportSelectionBox = (
-    boxes: Record<string, { x: number; y: number; width: number; height: number } | null>,
-  ) => {
+  const reportSelectionBox = (boxes: Record<string, ElementBox | null>) => {
     const sel = useUI.getState().selectedElement
     if (!sel || sel.screenId !== screen.id) return
     const b = boxes[sel.elementId]
@@ -170,6 +172,8 @@ export function ScreenNode({
       return
     useCanvas.getState().setSelectionBox({ screenId: screen.id, elementId: sel.elementId, rect })
   }
+  // The frame reports nothing when the screen itself moves, but the box moves with it.
+  useEffect(() => reportSelectionBox(frameBoxes.current))
 
   return (
     <div

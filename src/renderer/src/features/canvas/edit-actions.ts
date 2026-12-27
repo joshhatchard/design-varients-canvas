@@ -18,11 +18,13 @@ import {
   pasteElement,
   placeElement,
   removeElement,
+  resizeElement,
   rootElementIds,
   setElementContent,
   type BlockKind,
   type DrawnKind,
   type MovePlace,
+  type ResizedBox,
 } from '@shared/html/edit'
 import { emit } from '../../lib/event-bus'
 import { currentVariant, useProject } from '../../state/project-store'
@@ -314,6 +316,21 @@ export function placeElementAt(
   const html = ed && placeElement(ed.variant.html, elementId, x, y)
   if (!html || html === ed.variant.html) return false
   const vid = commit(screenId, html, 'Moved element')
+  if (!vid) return false
+  selectNew(screenId, vid, elementId)
+  return true
+}
+
+/** Give a drawn shape or text a new size (a finished resize), keeping it selected. */
+export function resizeElementTo(
+  screenId: ScreenId,
+  elementId: ElementId,
+  box: ResizedBox,
+): boolean {
+  const ed = editable(screenId)
+  const html = ed && resizeElement(ed.variant.html, elementId, box)
+  if (!html || html === ed.variant.html) return false
+  const vid = commit(screenId, html, 'Resized element')
   if (!vid) return false
   selectNew(screenId, vid, elementId)
   return true

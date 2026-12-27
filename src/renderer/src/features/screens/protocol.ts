@@ -183,6 +183,8 @@ export type AppToFrame =
   | { target: 'dv-frame'; type: 'request-rect'; elementId: ElementId }
   /** Elements whose boxes the frame should keep reporting (e.g. hovered in the layers panel). */
   | { target: 'dv-frame'; type: 'track'; elementIds: ElementId[] }
+  /** Show an element with this inline style while it is being resized; the app commits it after. */
+  | { target: 'dv-frame'; type: 'preview-style'; elementId: ElementId; style: string }
   /** Ask for a `snapshot` now. */
   | { target: 'dv-frame'; type: 'request-snapshot' }
   /** Scroll the frame so the element is visible. `block` defaults to 'nearest' (no move if already visible), `smooth` to true. */

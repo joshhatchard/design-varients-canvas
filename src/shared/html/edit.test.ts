@@ -13,6 +13,8 @@ import {
   pasteElement,
   placeElement,
   removeElement,
+  resizableElement,
+  resizeElement,
   rootElementIds,
   setElementContent,
 } from './edit'
@@ -171,6 +173,36 @@ describe('insertDrawn and placeElement', () => {
     const tokens = createDesignSystem('x').tokens
     for (const kind of ['rect', 'ellipse', 'text'] as const)
       expect(findTokenViolations(insertDrawn('', kind, { x: 0, y: 0 }).html, tokens)).toEqual([])
+  })
+})
+
+describe('resizeElement', () => {
+  it('gives a shape a new box, keeping ids', () => {
+    const { html, newId } = insertDrawn(PAGE, 'rect', { x: 10, y: 20, width: 80, height: 40 })
+    expect(resizableElement(html, newId)).toMatchObject({ x: 10, y: 20, fixedHeight: true })
+    const out = resizeElement(html, newId, { x: 5, y: 6, width: 200, height: 90 })!
+    expect(ids(out)).toEqual(ids(html))
+    const shape = doc(out).querySelector('main')!.lastElementChild as HTMLElement
+    expect(shape.style).toMatchObject({
+      position: 'absolute',
+      left: '5px',
+      top: '6px',
+      width: '200px',
+      height: '90px',
+    })
+  })
+
+  it('gives text a width to wrap to and leaves its height to the content', () => {
+    const { html, newId } = insertDrawn(blankPageHtml(), 'text', { x: 1, y: 2 })
+    expect(resizableElement(html, newId)?.fixedHeight).toBe(false)
+    const p = doc(resizeElement(html, newId, { x: 1, y: 2, width: 60 })!).querySelector('p')!
+    expect(p.style.width).toBe('60px')
+    expect(p.style.height).toBe('')
+  })
+
+  it('refuses elements without a fixed spot', () => {
+    expect(resizableElement(PAGE, 'el_para01')).toBeNull()
+    expect(resizeElement(PAGE, 'el_para01', { x: 0, y: 0, width: 10 })).toBeNull()
   })
 })
 
