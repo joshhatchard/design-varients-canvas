@@ -723,8 +723,7 @@ async function runScreenshot(
                 'Here’s an editable screen from the screenshot. Select anything to change it.',
             }
           : {
-              content:
-                'I couldn’t rebuild that screenshot. Try a sharper image, or check the AI settings.',
+              content: `I couldn’t rebuild that screenshot. ${r.error ?? 'Try a sharper image, or check the AI settings.'}`,
               status: 'error' as const,
             }),
       })

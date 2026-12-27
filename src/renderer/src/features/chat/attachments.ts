@@ -66,6 +66,30 @@ export function imageFiles(dt: DataTransfer | null): File[] {
     .filter((f): f is File => !!f)
 }
 
+/** The longest side, in pixels, a vision model accepts. Full-page captures often exceed it. */
+export const MAX_IMAGE_SIDE = 8000
+
+/** Scale an image down to `MAX_IMAGE_SIDE`; smaller ones are returned untouched. */
+export async function fitImage(image: AIImageInput): Promise<AIImageInput> {
+  if (typeof createImageBitmap !== 'function') return image
+  const bytes = Uint8Array.from(atob(image.data), (c) => c.charCodeAt(0))
+  // An unreadable image goes through as is, so the provider can say what's wrong.
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: image.mediaType })).catch(
+    () => null,
+  )
+  if (!bitmap) return image
+  const scale = MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height)
+  if (scale >= 1) return image
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.floor(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.floor(bitmap.height * scale))
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const url = canvas.toDataURL(image.mediaType)
+  // The browser falls back to PNG for types it can't encode.
+  const mediaType = url.startsWith(`data:${image.mediaType}`) ? image.mediaType : 'image/png'
+  return { mediaType, data: url.slice(url.indexOf(',') + 1) }
+}
+
 /** What the AI runner takes. */
 export function toImageInput(a: ChatAttachment): AIImageInput | null {
   const m = DATA_URL.exec(a.dataUrl)
