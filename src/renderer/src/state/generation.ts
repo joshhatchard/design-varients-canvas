@@ -27,7 +27,7 @@ import type {
 } from '@shared/types'
 import { listSections, mixSections } from '../features/variants/mix'
 import { runAI } from './ai-runner'
-import { currentVariant, useProject } from './project-store'
+import { SCREEN_GAP, currentVariant, useProject } from './project-store'
 import { useSettings } from './settings-store'
 import { useUI } from './ui-store'
 import { emit } from '../lib/event-bus'
@@ -408,6 +408,28 @@ export async function generateElementVariants(
 }
 
 /**
+ * An element option's subtree dropped into the page as it is now, when the
+ * screen changed since the options were made. Null when the option's own HTML
+ * is already right.
+ */
+function mergeIntoCurrent(screen: Screen, group: VariantGroup, v: Variant): string | null {
+  const current = screen.variants.find((x) => x.id === screen.currentVariantId)
+  if (
+    group.scope.kind !== 'element' ||
+    v.source.kind !== 'element' ||
+    !current ||
+    current.id === v.source.parentVariantId ||
+    current.id === v.id
+  )
+    return null
+  const { elementId } = group.scope
+  const subtree = getElementHtml(v.html, elementId)
+  return subtree && getElementHtml(current.html, elementId)
+    ? replaceElement(current.html, elementId, subtree)
+    : null
+}
+
+/**
  * Pick an option from a group and make it the screen. For element options the
  * chosen subtree drops back into the page as it is now: if the screen changed
  * since the options were made (another pick, an edit), the subtree is merged
@@ -423,26 +445,21 @@ export function applyVariant(
   const group = findGroup(screen, groupId)
   const v = screen?.variants.find((x) => x.id === variantId)
   if (!screen || !group || !v || v.status !== 'ready') return null
-  const current = screen.variants.find((x) => x.id === screen.currentVariantId)
   const store = useProject.getState()
   store.pickVariant(screenId, groupId, variantId)
-  if (
-    group.scope.kind === 'element' &&
-    v.source.kind === 'element' &&
-    current &&
-    current.id !== v.source.parentVariantId &&
-    current.id !== v.id
-  ) {
-    const elementId = group.scope.elementId
-    const subtree = getElementHtml(v.html, elementId)
-    if (subtree && getElementHtml(current.html, elementId))
-      return store.commitVariant(screenId, {
-        label: v.label,
-        html: replaceElement(current.html, elementId, subtree),
-        rationale: v.rationale,
-        source: { kind: 'element', prompt: group.prompt, parentVariantId: current.id, elementId },
-      })
-  }
+  const merged = mergeIntoCurrent(screen, group, v)
+  if (merged !== null && group.scope.kind === 'element')
+    return store.commitVariant(screenId, {
+      label: v.label,
+      html: merged,
+      rationale: v.rationale,
+      source: {
+        kind: 'element',
+        prompt: group.prompt,
+        parentVariantId: screen.currentVariantId!,
+        elementId: group.scope.elementId,
+      },
+    })
   return variantId
 }
 
@@ -715,32 +732,72 @@ export async function retryVariant(
 }
 
 /**
- * "Keep all as pages": every ready option of a page group becomes its own
- * screen ("Pricing A", "Pricing B"…). The group is closed as resolved.
+ * Each ready option in `variantIds` becomes its own screen ("Pricing A",
+ * "Pricing C"…), in a row to the right of everything on the canvas. For an
+ * element option that is the whole page with the option applied. The group is
+ * closed as resolved.
  */
-export function keepAllAsPages(screenId: ScreenId, groupId: VariantGroupId): ScreenId[] {
-  const screen = findScreen(screenId)
-  const g = findGroup(screen, groupId)
-  if (!screen || !g || g.scope.kind !== 'screen') return []
+function keepAsScreens(
+  screen: Screen,
+  group: VariantGroup,
+  variantIds: readonly VariantId[],
+): ScreenId[] {
   const store = useProject.getState()
+  const { width, height, y } = screen.frame
+  let x = Math.max(...project().screens.map((s) => s.frame.x + s.frame.width)) + SCREEN_GAP
   const ids: ScreenId[] = []
-  g.variantIds.forEach((id, i) => {
-    const v = screen.variants.find((x) => x.id === id)
-    if (v?.status !== 'ready') return
+  group.variantIds.forEach((id, i) => {
+    const v = screen.variants.find((o) => o.id === id)
+    if (v?.status !== 'ready' || !variantIds.includes(id)) return
     const newId = store.addScreen({
       name: `${screen.name} ${'ABCDEFGH'[i] ?? i + 1}`,
-      device: screen.device === 'custom' ? undefined : screen.device,
+      device: screen.device,
+      size: { width, height },
+      at: { x, y },
     })
     store.commitVariant(newId, {
       label: v.label,
-      html: v.html,
+      html: mergeIntoCurrent(screen, group, v) ?? v.html,
       rationale: v.rationale,
       source: { kind: 'manual', parentVariantId: v.id },
     })
     ids.push(newId)
+    x += width + SCREEN_GAP
   })
-  if (ids.length) store.setGroupStatus(screenId, groupId, 'resolved')
+  if (ids.length) store.setGroupStatus(screen.id, group.id, 'resolved')
   return ids
+}
+
+/** "Keep all as pages": every ready option of a page group becomes its own screen. */
+export function keepAllAsPages(screenId: ScreenId, groupId: VariantGroupId): ScreenId[] {
+  const screen = findScreen(screenId)
+  const g = findGroup(screen, groupId)
+  if (!screen || !g || g.scope.kind !== 'screen') return []
+  return keepAsScreens(screen, g, g.variantIds)
+}
+
+/**
+ * Save the chosen options of a page or element group as separate frames. The
+ * original screen stays as it is, unless it has no version of its own yet: then
+ * it takes the first chosen option, so no frame is left showing an option that
+ * wasn't chosen. Returns the screens that now show the chosen options.
+ */
+export function keepVariantsAsFrames(
+  screenId: ScreenId,
+  groupId: VariantGroupId,
+  variantIds: readonly VariantId[],
+): ScreenId[] {
+  const screen = findScreen(screenId)
+  const g = findGroup(screen, groupId)
+  if (!screen || !g) return []
+  if (screen.currentVariantId) return keepAsScreens(screen, g, variantIds)
+  const first = g.variantIds.find(
+    (id) => variantIds.includes(id) && screen.variants.find((v) => v.id === id)?.status === 'ready',
+  )
+  if (!first) return []
+  applyVariant(screenId, groupId, first)
+  const others = variantIds.filter((id) => id !== first)
+  return [screenId, ...keepAsScreens(screen, g, others)]
 }
 
 /** One section picked for a mix: section `index` of variant `variantId`. */

@@ -154,7 +154,7 @@ export function createEmptyProject(name = 'Untitled'): Project {
   }
 }
 
-const SCREEN_GAP = 160
+export const SCREEN_GAP = 160
 const HISTORY_LIMIT = 100
 /** Successive changes with the same key inside this window become one undo step (drags, typing). */
 const COALESCE_MS = 600

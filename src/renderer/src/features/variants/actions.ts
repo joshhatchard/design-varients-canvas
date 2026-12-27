@@ -1,8 +1,21 @@
-import type { Screen, ScreenId, VariantGroup, VariantGroupId, VariantId } from '@shared/types'
+import type {
+  Screen,
+  ScreenId,
+  Variant,
+  VariantGroup,
+  VariantGroupId,
+  VariantId,
+} from '@shared/types'
 import { useProject } from '../../state/project-store'
-import { applyVariant, reopenGroup, restoreVariant } from '../../state/generation'
+import {
+  applyVariant,
+  keepVariantsAsFrames,
+  reopenGroup,
+  restoreVariant,
+} from '../../state/generation'
 import { useUI } from '../../state/ui-store'
 import { emit } from '../../lib/event-bus'
+import { runCanvasCommand } from '../canvas/commands'
 import { defaultSlot, groupTitle, groupVariants, openGroupOf } from './model'
 import { useVariantUI } from './variant-ui'
 
@@ -16,6 +29,32 @@ export function pickOption(screenId: ScreenId, groupId: VariantGroupId, variantI
   const id = applyVariant(screenId, groupId, variantId)
   if (id) useVariantUI.getState().clearSlot(groupId)
   return id
+}
+
+/**
+ * What confirming the panel keeps: the ticked options (two or more are saved as
+ * frames), or the option on show when none is ticked.
+ */
+export function optionsToKeep(screen: Screen, group: VariantGroup): Variant[] {
+  const options = groupVariants(screen, group)
+  const ticked = useVariantUI.getState().chosen[group.id] ?? []
+  const chosen = options.filter((v) => v.status === 'ready' && ticked.includes(v.id))
+  if (chosen.length) return chosen
+  const shown = options[slotFor(screen, group) - 1]
+  return shown?.status === 'ready' ? [shown] : []
+}
+
+/** Confirm the panel: one option goes onto the screen, several become separate frames. */
+export function confirmOptions(screen: Screen, group: VariantGroup) {
+  const ids = optionsToKeep(screen, group).map((v) => v.id)
+  if (ids.length < 2) {
+    if (ids[0]) pickOption(screen.id, group.id, ids[0])
+    return
+  }
+  const frames = keepVariantsAsFrames(screen.id, group.id, ids)
+  useVariantUI.getState().clearSlot(group.id)
+  useUI.getState().selectScreens(frames)
+  runCanvasCommand('zoomToSelection')
 }
 
 /**
@@ -38,8 +77,8 @@ export function showGroup(screenId: ScreenId, groupId: VariantGroupId) {
         message: 'New variants are still being made. Open the earlier ones when they finish.',
       })
     } else if (reopenGroup(screenId, groupId)) {
+      useVariantUI.getState().clearSlot(groupId)
       if (screen.currentVariantId) useVariantUI.getState().setSlot(groupId, 0)
-      else useVariantUI.getState().clearSlot(groupId)
       return
     }
   }

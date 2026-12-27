@@ -4,16 +4,18 @@ import { isMicroflow, type Screen, type Variant, type VariantGroup } from '@shar
 import { streamStage } from './differences'
 import { firstNewElementId } from '@shared/html/sections'
 import { Button } from '../../components/ui/button'
+import { Checkbox } from '../../components/ui/checkbox'
 import { cn } from '../../lib/utils'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { dismissGroup, moreLikeThis, regenerateGroup } from '../../state/generation'
-import { compareGroup, mixGroup, pickOption } from './actions'
+import { compareGroup, confirmOptions, mixGroup, optionsToKeep, pickOption } from './actions'
 import { activeGroupFor, elementName, groupVariants, variantLetter } from './model'
 import { useCanvas } from '../canvas/canvas-store'
 import { ScaledFrame } from './ScaledFrame'
 import { useDifferences } from './useDifferences'
 import { useFlipSlot } from './useVariantKeys'
+import { useVariantUI } from './variant-ui'
 
 const THUMB_W = 136
 const THUMB_H = 84
@@ -26,9 +28,10 @@ const ANCHOR_Y = 26
  * The variants panel (Josh's "Like this one" microflow): a floating card beside
  * what the variants are for, joined to it by a curved line. Options are listed
  * top to bottom as a thumbnail and a name; click one to try it on the screen,
- * then Confirm variant to keep it or Cancel to go back to the original. Drag
- * the header to move the panel. Not shown for a microflow's ways: those are
- * live prototypes picked on their own cards.
+ * then Confirm variant to keep it or Cancel to go back to the original. Tick two
+ * or more to save each as its own frame instead. Drag the header to move the
+ * panel. Not shown for a microflow's ways: those are live prototypes picked on
+ * their own cards.
  */
 export function VariantTray() {
   const project = useProject((s) => s.project)
@@ -46,8 +49,10 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const options = groupVariants(screen, group)
   const n = options.length
-  const shown = slot > 0 ? options[slot - 1] : undefined
-  const letter = slot > 0 ? variantLetter(slot - 1) : null
+  const ticked = useVariantUI((s) => s.chosen[group.id])
+  const toggleChosen = useVariantUI((s) => s.toggleChosen)
+  const keep = optionsToKeep(screen, group)
+  const letters = keep.map((v) => variantLetter(options.indexOf(v))).join(', ')
   const elementId = group.scope.kind === 'element' ? group.scope.elementId : null
   const diffs = useDifferences(options, elementId)
   const baseHtml = elementId
@@ -79,7 +84,6 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
   const py = Math.max(12, top.y) + offset.y
   const b = { x: px, y: py + ANCHOR_Y }
   const bend = Math.max(24, Math.abs(b.x - a.x) / 2)
-  const canConfirm = shown?.status === 'ready'
 
   const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return
@@ -181,6 +185,16 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
                   on ? 'bg-brand-subtle' : 'hover:bg-panel-hover',
                 )}
               >
+                {n > 1 && (
+                  <Checkbox
+                    className="-mr-2 shrink-0"
+                    aria-label={`Choose ${variantLetter(i)}`}
+                    title="Tick two or more to save each as its own frame"
+                    disabled={v.status !== 'ready'}
+                    checked={v.status === 'ready' && !!ticked?.includes(v.id)}
+                    onCheckedChange={() => toggleChosen(group.id, v.id)}
+                  />
+                )}
                 <button
                   data-testid="tray-thumb"
                   className="flex min-w-0 flex-1 items-center gap-4 text-left"
@@ -250,11 +264,11 @@ function Tray({ screen, group }: { screen: Screen; group: VariantGroup }) {
           <Button
             size="md"
             variant="primary"
-            disabled={!canConfirm}
-            title={canConfirm ? `Keep ${letter}` : 'Pick an option first'}
-            onClick={() => shown && pickOption(screen.id, group.id, shown.id)}
+            disabled={!keep.length}
+            title={keep.length ? `Keep ${letters}` : 'Pick an option first'}
+            onClick={() => confirmOptions(screen, group)}
           >
-            Confirm variant
+            {keep.length > 1 ? `Save ${keep.length} as frames` : 'Confirm variant'}
           </Button>
         </div>
       </div>
