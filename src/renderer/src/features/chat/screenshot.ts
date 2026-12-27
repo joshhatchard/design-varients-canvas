@@ -6,6 +6,7 @@ import { runAI } from '../../state/ai-runner'
 import { useProject } from '../../state/project-store'
 import { useSettings } from '../../state/settings-store'
 import { devicePatch } from '../screens/device'
+import { fitImage } from './attachments'
 
 /**
  * Screenshot → editable screen. Imports make one independent frame rather
@@ -16,6 +17,8 @@ import { devicePatch } from '../screens/device'
 export interface ScreenshotRun {
   screenId: ScreenId
   ready: number
+  /** Why nothing was built, when the run failed. */
+  error?: string
 }
 
 export async function importScreenshot(args: {
@@ -27,6 +30,9 @@ export async function importScreenshot(args: {
   onScreen?: (id: ScreenId) => void
 }): Promise<ScreenshotRun> {
   if (!args.images.length) throw new Error('Paste or attach a screenshot first')
+  // Before the frame exists, so Stop can't slip in between it and the run.
+  const images = await Promise.all(args.images.map(fitImage))
+  args.signal.throwIfAborted()
   const store = useProject.getState()
   const name = args.name?.trim() || 'Imported screen'
   const screenId = store.addScreen({ name, device: useSettings.getState().settings.defaultDevice })
@@ -44,10 +50,11 @@ export async function importScreenshot(args: {
   }
 
   let ready = 0
+  let error: string | undefined
   const results = await screenFromScreenshot({
     runner: runAI,
     project: project(),
-    images: args.images,
+    images,
     name,
     request: args.request,
     count: 1,
@@ -58,7 +65,10 @@ export async function importScreenshot(args: {
     },
   })
   results.forEach((r) => {
-    if (r instanceof Error) return
+    if (r instanceof Error) {
+      error = r.message
+      return
+    }
     size(r.device)
     useProject.getState().commitVariant(screenId, {
       label: r.name ?? 'Imported screenshot',
@@ -68,7 +78,7 @@ export async function importScreenshot(args: {
     })
     ready++
   })
-  return { screenId, ready }
+  return { screenId, ready, error }
 }
 
 /** "Turn this into a screen", "recreate this", "/screenshot" with an image attached. */
