@@ -1,5 +1,6 @@
 import { CompareView } from './CompareView'
 import { MixDialog } from './MixDialog'
+import { RemixDialog } from './RemixDialog'
 import { useVariantKeys } from './useVariantKeys'
 import { VariantTray } from './VariantTray'
 
@@ -15,6 +16,7 @@ export function VariantsLayer() {
       <VariantTray />
       <CompareView />
       <MixDialog />
+      <RemixDialog />
     </>
   )
 }

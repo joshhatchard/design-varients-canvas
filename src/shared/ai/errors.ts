@@ -96,11 +96,33 @@ export function friendlyAIError(kind: AIErrorKind, provider: ProviderId): string
 }
 
 /**
+ * CLIs and APIs often report a failure as a JSON body ("API Error: 400
+ * {"type":"error",...}"). Keep the words before it and the message inside it.
+ */
+function withoutJson(raw: string): string {
+  const at = raw.search(/\{\s*"|\[\s*\{\s*"/)
+  if (at < 0) return raw
+  const before = raw
+    .slice(0, at)
+    .trim()
+    .replace(/[\s:]+$/, '')
+  const found = /"(?:message|detail)"\s*:\s*("(?:[^"\\]|\\.)+")/.exec(raw.slice(at))?.[1]
+  let message = ''
+  try {
+    // The message can itself be a JSON body, written as a string.
+    if (found) message = withoutJson(JSON.parse(found) as string)
+  } catch {
+    // Badly escaped: the words before the JSON will have to do.
+  }
+  return [before, message].filter(Boolean).join(': ')
+}
+
+/**
  * Error message for the UI: the plain sentence, with the original text kept
- * underneath for troubleshooting.
+ * underneath for troubleshooting. Raw JSON is never shown.
  */
 export function describeAIError(error: unknown, provider: ProviderId): string {
-  const raw = (error instanceof Error ? error.message : String(error)).trim()
+  const raw = withoutJson((error instanceof Error ? error.message : String(error)).trim())
   const friendly = friendlyAIError(classifyAIError(error), provider)
   if (!friendly) return raw || 'Something went wrong with the AI.'
   if (!raw || friendly.includes(raw)) return friendly

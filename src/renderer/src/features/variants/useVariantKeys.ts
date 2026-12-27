@@ -56,8 +56,8 @@ export function useVariantKeys(): void {
     }
     const h = (e: KeyboardEvent) => {
       if (isTyping(e.target) || inMenu(e.target)) return
-      // The mix dialog handles its own keys (and keeps them from the app).
-      if (useVariantUI.getState().mix) return
+      // The mix and remix dialogs handle their own keys (and keep them from the app).
+      if (useVariantUI.getState().mix || useVariantUI.getState().remix) return
       const project = useProject.getState().project
       const compare = useVariantUI.getState().compare
 

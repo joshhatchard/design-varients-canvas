@@ -230,6 +230,75 @@ describe('more like this', () => {
   })
 })
 
+describe('stopping variants of a variant', () => {
+  it('brings back the options they were made from, and lets those be dismissed', async () => {
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const first = await gen.generateScreenVariants(id, 'landing')
+    ai.hang = true
+    const p = gen.moreLikeThis(id, screenOf(id).variantGroups[0]!.variantIds[0]!)
+    const second = screenOf(id).variantGroups[1]!.id
+    gen.dismissGroup(id, second)
+    await p
+    const status = (g: string) => screenOf(id).variantGroups.find((x) => x.id === g)!.status
+    expect(status(second)).toBe('cancelled')
+    expect(status(first)).toBe('open')
+    gen.dismissGroup(id, first)
+    expect(status(first)).toBe('cancelled')
+  })
+
+  it('brings them back when the new ones fail too', async () => {
+    const id = useProject.getState().addScreen({ name: 'A' })
+    await gen.generateScreenVariants(id, 'landing')
+    ai.failWhen = () => true
+    await gen.moreLikeThis(id, screenOf(id).variantGroups[0]!.variantIds[0]!)
+    expect(screenOf(id).variantGroups.map((g) => g.status)).toEqual(['open', 'error'])
+  })
+})
+
+describe('remix', () => {
+  it('makes new page options from the liked parts, and can be regenerated', async () => {
+    const id = useProject.getState().addScreen({ name: 'A' })
+    const first = await gen.generateScreenVariants(id, 'landing')
+    const [a, b] = screenOf(id).variantGroups[0]!.variantIds
+    ai.prompts = []
+    const g = (await gen.remixVariants(id, first, [
+      { variantId: a!, keep: 'the hero' },
+      { variantId: b!, keep: 'the calm colours' },
+    ]))!
+    const groups = screenOf(id).variantGroups
+    expect(groups.map((x) => x.status)).toEqual(['cancelled', 'open'])
+    expect(groups[1]!.prompt).toMatch(/^Remix of/)
+    // The planner and all three runs know what to keep.
+    expect(ai.prompts).toHaveLength(4)
+    expect(
+      ai.prompts.every((p) => p.includes('keep: the hero') && p.includes('keep: the calm colours')),
+    ).toBe(true)
+
+    ai.prompts = []
+    await gen.regenerateGroup(id, g)
+    expect(ai.prompts).toHaveLength(4)
+    expect(ai.prompts.every((p) => p.includes('keep: the hero'))).toBe(true)
+  })
+
+  it('remixes only the element for element options, and needs two of them', async () => {
+    const { screenId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const first = (await gen.generateElementVariants(screenId, btn, ''))!
+    const [a, b] = screenOf(screenId).variantGroups[0]!.variantIds
+    expect(await gen.remixVariants(screenId, first, [{ variantId: a!, keep: 'x' }])).toBeNull()
+    const g = await gen.remixVariants(screenId, first, [
+      { variantId: a!, keep: 'shape' },
+      { variantId: b!, keep: 'colour' },
+    ])
+    const group = screenOf(screenId).variantGroups.find((x) => x.id === g)!
+    expect(group.scope).toEqual({ kind: 'element', elementId: btn })
+    const made = screenOf(screenId).variants.find((v) => v.id === group.variantIds[0])!
+    expect(made.status).toBe('ready')
+    expect(made.html).toContain('Hero')
+    expect(getElementHtml(made.html, btn)).toContain('Mock button')
+  })
+})
+
 describe('regenerate, dismiss, reopen, restore', () => {
   it('regenerates with the same request and keeps the old group in history', async () => {
     const id = useProject.getState().addScreen({ name: 'A' })

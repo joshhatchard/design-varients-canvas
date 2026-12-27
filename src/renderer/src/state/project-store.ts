@@ -23,6 +23,7 @@ import type {
   PageBrief,
   Project,
   ProjectId,
+  RemixPick,
   Screen,
   ScreenId,
   ScreenKind,
@@ -107,6 +108,7 @@ export interface ProjectState {
     prompt: string
     count: number
     source: (index: number) => VariantSource
+    remix?: RemixPick[]
   }): { groupId: VariantGroupId; variantIds: VariantId[] }
   updateVariant(
     screenId: ScreenId,
@@ -346,7 +348,7 @@ export const useProject = create<ProjectState>()(
         return newId
       },
 
-      startVariantGroup({ screenId, scope, prompt, count, source }) {
+      startVariantGroup({ screenId, scope, prompt, count, source, remix }) {
         const groupId = newVariantGroupId()
         const variantIds = Array.from({ length: count }, () => newVariantId())
         mutate((p) => {
@@ -372,6 +374,7 @@ export const useProject = create<ProjectState>()(
             baseVariantId: s.currentVariantId,
             variantIds,
             status: 'generating',
+            ...(remix ? { remix } : {}),
             createdAt: now,
           })
         })
