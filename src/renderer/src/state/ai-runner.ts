@@ -21,13 +21,28 @@ export class GenerationTimeoutError extends Error {
 let active = 0
 const queue: (() => void)[] = []
 
-async function acquire(): Promise<void> {
+const cancelled = () => new DOMException('Cancelled', 'AbortError')
+
+/** Wait for a free slot. Aborting while queued leaves the queue and rejects. */
+async function acquire(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw cancelled()
   const max = Math.max(1, useSettings.getState().settings.maxConcurrency)
   if (active < max) {
     active++
     return
   }
-  await new Promise<void>((r) => queue.push(r))
+  await new Promise<void>((resolve, reject) => {
+    const start = () => {
+      signal?.removeEventListener('abort', leave)
+      resolve()
+    }
+    const leave = () => {
+      queue.splice(queue.indexOf(start), 1)
+      reject(cancelled())
+    }
+    queue.push(start)
+    signal?.addEventListener('abort', leave, { once: true })
+  })
   active++
 }
 
@@ -38,7 +53,7 @@ function release(): void {
 
 export const runAI: AIRunner = async (input, options) => {
   const queuedAt = performance.now()
-  await acquire()
+  await acquire(options?.signal)
   const startedAt = performance.now()
   let firstTextAt: number | null = null
   let ok = false
@@ -72,19 +87,27 @@ export const runAI: AIRunner = async (input, options) => {
       options?.onDelta?.(text)
     }
   })
-  const onAbort = () => void bridge.ai.cancel(runId)
+  // Stop takes effect at once: don't wait for the provider's process to exit.
+  let onAbort = () => {}
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      void bridge.ai.cancel(runId)
+      reject(cancelled())
+    }
+  })
   options?.signal?.addEventListener('abort', onAbort, { once: true })
   try {
-    if (options?.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
+    if (options?.signal?.aborted) throw cancelled()
     // Faster drafts: low reasoning effort unless the engine asked for a specific one.
     const effort = input.effort ?? (settings.generationSpeed === 'fast' ? 'low' : undefined)
-    const res = await bridge.ai.run({
+    const run = bridge.ai.run({
       runId,
       provider,
       model,
       ...input,
       ...(effort ? { effort } : {}),
     })
+    const res = await Promise.race([run, aborted])
     if (timedOut) throw new GenerationTimeoutError(timeoutSec)
     ok = true
     text = res.text

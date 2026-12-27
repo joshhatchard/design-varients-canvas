@@ -42,6 +42,41 @@ describe('runAI', () => {
     expect(cancel).toHaveBeenCalled()
   })
 
+  it('stops at once when aborted, even if the provider never settles', async () => {
+    const run = vi.fn(() => new Promise<never>(() => {}))
+    const { cancel } = fakeBridge(run)
+    const ac = new AbortController()
+    const p = runAI({ system: 's', prompt: 'p' }, { signal: ac.signal })
+    await vi.waitFor(() => expect(run).toHaveBeenCalled())
+    ac.abort()
+    await expect(p).rejects.toThrow('Cancelled')
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('never starts a queued run that was aborted, and keeps the queue moving', async () => {
+    const before = useSettings.getState().settings
+    useSettings.setState({ settings: { ...before, maxConcurrency: 1, generationTimeoutSec: 0 } })
+    const started: ((text: string) => void)[] = []
+    fakeBridge(
+      (req) =>
+        new Promise((resolve) => started.push((text) => resolve({ runId: req.runId, text }))),
+    )
+    const ac = new AbortController()
+    const first = runAI({ system: 's', prompt: '1' })
+    const queued = runAI({ system: 's', prompt: '2' }, { signal: ac.signal })
+    const third = runAI({ system: 's', prompt: '3' })
+    await vi.waitFor(() => expect(started).toHaveLength(1))
+    ac.abort()
+    await expect(queued).rejects.toThrow('Cancelled')
+    expect(started).toHaveLength(1)
+    started[0]!('one')
+    await expect(first).resolves.toBe('one')
+    await vi.waitFor(() => expect(started).toHaveLength(2))
+    started[1]!('three')
+    await expect(third).resolves.toBe('three')
+    useSettings.setState({ settings: before })
+  })
+
   it('times each run and records it for Settings', async () => {
     useSettings.setState((s) => ({
       settings: { ...s.settings, provider: 'mock', generationTimeoutSec: 0 },
