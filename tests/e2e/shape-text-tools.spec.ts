@@ -18,6 +18,11 @@ test('draw a rectangle, an ellipse and text, move and delete, and reopen', async
     await page.mouse.up()
   }
   const pill = page.getByTestId('tool-pill')
+  // A key pressed inside a frame reaches the app a little later, so wait for the tool.
+  const pickTool = async (key: string, name: string) => {
+    await page.keyboard.press(key)
+    await expect(pill.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
+  }
   await page.mouse.click(cx, cy)
   await page.keyboard.press('f')
   await drag(cx - 200, cy - 160, cx + 100, cy + 140)
@@ -57,7 +62,7 @@ test('draw a rectangle, an ellipse and text, move and delete, and reopen', async
   await near(cx - 150, cy - 100, 100, 60)
 
   // Text takes the keys straight away, then can be edited again.
-  await page.keyboard.press('t')
+  await pickTool('t', 'Text (T)')
   await page.mouse.click(cx - 150, cy + 40)
   const text = frame.locator('p')
   await expect(text).toHaveAttribute('contenteditable', 'plaintext-only')
@@ -71,14 +76,14 @@ test('draw a rectangle, an ellipse and text, move and delete, and reopen', async
   await expect(text).toHaveText('Hi again')
 
   // An ellipse, deleted again.
-  await page.keyboard.press('o')
+  await pickTool('o', 'Ellipse (O)')
   await drag(cx, cy, cx + 60, cy + 40)
   await expect(frame.locator('main > div')).toHaveCount(2)
   await page.keyboard.press('Backspace')
   await expect(frame.locator('main > div')).toHaveCount(1)
 
   // Text outside every frame gets a frame of its own, and typing works there too.
-  await page.keyboard.press('t')
+  await pickTool('t', 'Text (T)')
   await page.mouse.click(cx - 200, cy + 220)
   await expect(page.locator('iframe[title$=":canvas"]')).toHaveCount(2)
   const loose = page.frameLocator('iframe[title$=":canvas"]').nth(1).locator('p')

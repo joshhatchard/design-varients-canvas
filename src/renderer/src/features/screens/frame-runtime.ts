@@ -735,6 +735,10 @@ export function frameRuntime(
     } else if (m.type === 'track') {
       tracked = Array.isArray(m.elementIds) ? m.elementIds.filter(Boolean) : []
       sendBoxes(true)
+    } else if (m.type === 'preview-style') {
+      const el = byId(m.elementId)
+      if (el) el.setAttribute('style', String(m.style))
+      scheduleBoxes()
     } else if (m.type === 'scroll-to') {
       const el = byId(m.elementId)
       if (el)

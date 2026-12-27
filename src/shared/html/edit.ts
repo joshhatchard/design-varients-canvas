@@ -217,6 +217,57 @@ export function placeElement(html: string, id: ElementId, x: number, y: number):
   return body.innerHTML
 }
 
+/** A resizable element's box: its spot, and its size (no height: it follows the content). */
+export interface ResizedBox {
+  x: number
+  y: number
+  width: number
+  height?: number
+}
+
+/**
+ * What resizing needs to know about an element that has a fixed spot (see
+ * insertDrawn): its inline style, its spot, and whether its height is fixed
+ * (a shape) or follows its content (text). Null for any other element.
+ */
+export function resizableElement(
+  html: string,
+  id: ElementId,
+): { style: string; x: number; y: number; fixedHeight: boolean } | null {
+  const el = find(parse(html), id)
+  if (!el || el.style.position !== 'absolute') return null
+  const { left, top, height } = el.style
+  if (!left.endsWith('px') || !top.endsWith('px')) return null
+  return {
+    style: el.getAttribute('style') ?? '',
+    x: parseFloat(left),
+    y: parseFloat(top),
+    fixedHeight: height.endsWith('px'),
+  }
+}
+
+/** The inline style of a resizable element after giving it a new box. */
+export function resizedStyle(style: string, box: ResizedBox): string {
+  const el = parse('<div></div>').firstElementChild as HTMLElement
+  el.setAttribute('style', style)
+  el.style.left = `${box.x}px`
+  el.style.top = `${box.y}px`
+  el.style.width = `${box.width}px`
+  if (box.height !== undefined) el.style.height = `${box.height}px`
+  // Text wraps between words; a word wider than the box breaks instead of sticking out.
+  else el.style.setProperty('overflow-wrap', 'break-word')
+  return el.getAttribute('style') ?? ''
+}
+
+/** Resize an element that has a fixed spot. Returns null for any other element. */
+export function resizeElement(html: string, id: ElementId, box: ResizedBox): string | null {
+  const current = resizableElement(html, id)
+  if (!current) return null
+  const body = parse(html)
+  find(body, id)!.setAttribute('style', resizedStyle(current.style, box))
+  return body.innerHTML
+}
+
 export type BlockKind = 'heading' | 'paragraph' | 'button' | 'image' | 'card' | 'section'
 
 export interface BlockDef {

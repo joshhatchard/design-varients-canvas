@@ -23,6 +23,7 @@ import { ScreenNode } from './ScreenNode'
 import { CanvasNotes } from './CanvasNotes'
 import { CanvasOverlay } from './CanvasOverlay'
 import { Minimap } from './Minimap'
+import { ElementHandles } from './ElementHandles'
 import { SelectionHandles } from './ResizeHandles'
 import { Rulers } from './Rulers'
 import { isNearViewport } from './culling'
@@ -365,6 +366,7 @@ export function Canvas() {
       </div>
       <CanvasOverlay viewport={viewport} />
       {!handMode && !drawMode && !noteMode && <SelectionHandles viewport={viewport} />}
+      {!handMode && !drawMode && !noteMode && <ElementHandles viewport={viewport} />}
       {!handMode && !drawMode && !noteMode && <SelectionToolbar viewport={viewport} />}
       {showRulers && size.width > 0 && (
         <Rulers viewport={viewport} size={size} selection={selectionBounds} />
