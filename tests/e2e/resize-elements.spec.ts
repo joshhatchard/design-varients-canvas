@@ -33,6 +33,13 @@ test('resize a rectangle and wrap text with the mouse', async ({ page }) => {
   // The handles sit on the outline, so this also says where they are.
   const outlined = (s: { width: number; height: number }) =>
     expect(page.getByTestId('dv-selection-box')).toContainText(`${s.width} × ${s.height}`)
+  // The frame catches up with the mouse a little later: wait for the whole drag, not its first step.
+  const settled = async (l: Locator, width: number) => {
+    await expect
+      .poll(async () => Math.abs((await size(l)).width - width), { timeout: 10_000 })
+      .toBeLessThanOrEqual(1)
+    return size(l)
+  }
 
   await page.mouse.click(cx, cy)
   await page.keyboard.press('f')
@@ -43,19 +50,22 @@ test('resize a rectangle and wrap text with the mouse', async ({ page }) => {
   const frame = page.frameLocator('iframe[title$=":canvas"]').first()
   const rect = frame.locator('main > div').first()
   const before = await size(rect)
+  const zoom = (await rect.boundingBox())!.width / before.width
+  await outlined(before)
 
   // The outline and label follow while dragging; Escape puts the size back.
   await dragHandle('se', 40, 30, false)
-  await expect.poll(async () => (await size(rect)).width).toBeGreaterThan(before.width)
-  const during = await size(rect)
+  const during = await settled(rect, before.width + 40 / zoom)
   expect(during.height).toBeGreaterThan(before.height)
   await outlined(during)
   await page.keyboard.press('Escape')
+  await expect(page.getByTestId('element-resize-se')).toHaveCount(0)
   await page.mouse.up()
   await expect.poll(() => size(rect)).toEqual(before)
 
   // One undo step.
   await page.mouse.click(cx - 100, cy - 70)
+  await outlined(before)
   await dragHandle('se', 40, 30)
   await expect.poll(() => size(rect)).toEqual(during)
   await page.keyboard.press('ControlOrMeta+z')
@@ -66,6 +76,11 @@ test('resize a rectangle and wrap text with the mouse', async ({ page }) => {
 
   // Narrower text wraps and grows taller.
   await page.keyboard.press('t')
+  // A key pressed inside the frame reaches the app a little later.
+  await expect(page.getByRole('button', { name: 'Text (T)' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await page.mouse.click(cx - 150, cy + 40)
   const text = frame.locator('p')
   await expect(text).toHaveAttribute('contenteditable', 'plaintext-only')
@@ -73,11 +88,11 @@ test('resize a rectangle and wrap text with the mouse', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(text).toHaveText('Hello there everyone')
   const line = await size(text)
+  await outlined(line)
   const half = (await text.boundingBox())!.width / 2
   await dragHandle('e', -half, 0)
-  await expect.poll(async () => (await size(text)).height).toBeGreaterThan(line.height)
-  const wrapped = await size(text)
-  expect(wrapped.width).toBeLessThan(line.width)
+  const wrapped = await settled(text, line.width / 2)
+  expect(wrapped.height).toBeGreaterThan(line.height)
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => size(text)).toEqual(line)
   await outlined(line)
