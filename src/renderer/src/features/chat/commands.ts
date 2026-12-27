@@ -53,7 +53,7 @@ export const COMMANDS: CommandInfo[] = [
   {
     name: 'system',
     args: '[colors|typography|radius|spacing|shadows|components] [idea]',
-    description: 'Design system options',
+    description: 'Design system options (attach a screenshot to match its style)',
     example: '/system colors warmer',
   },
   {

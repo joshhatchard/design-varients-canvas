@@ -78,14 +78,16 @@ describe('ChatPanel', () => {
     expect(screen.queryByAltText('ref.png')).toBeNull()
   })
 
-  it('turns a pasted screenshot into a screen from the screenshot button', async () => {
+  it('turns a pasted screenshot into a standalone screen from the screenshot button', async () => {
     render(<ChatPanel />)
     const file = new File([new Uint8Array([137, 80, 78, 71])], 'app.png', { type: 'image/png' })
     fireEvent.paste(input(), { clipboardData: { files: [file], items: [] } })
     await waitFor(() => expect(screen.getByAltText('app.png')).toBeTruthy())
     fireEvent.click(screen.getByTestId('chat-screenshot'))
-    expect(await screen.findByRole('button', { name: 'Show variants' })).toBeTruthy()
-    expect(useProject.getState().project!.screens[0]!.name).toBe('Imported screen')
+    expect(await screen.findByText(/editable screen from the screenshot/)).toBeTruthy()
+    const imported = useProject.getState().project!.screens[0]!
+    expect(imported.name).toBe('Imported screen')
+    expect(imported.variantGroups).toHaveLength(0)
   })
 
   it('starts from a suggestion chip', async () => {
