@@ -30,10 +30,14 @@ export interface MixState {
 interface VariantUIState {
   /** groupId → flip slot (0 = original, 1..N = option). Missing = default slot. */
   slots: Record<VariantGroupId, number>
+  /** groupId → options ticked in the panel, to save several as frames. */
+  chosen: Record<VariantGroupId, VariantId[]>
   compare: CompareState | null
   mix: MixState | null
   setSlot(groupId: VariantGroupId, slot: number): void
+  /** Forget the group's flip slot and ticked options. */
   clearSlot(groupId: VariantGroupId): void
+  toggleChosen(groupId: VariantGroupId, variantId: VariantId): void
   openCompare(c: CompareState): void
   updateCompare(patch: Partial<CompareState>): void
   closeCompare(): void
@@ -43,14 +47,25 @@ interface VariantUIState {
 
 export const useVariantUI = create<VariantUIState>()((set) => ({
   slots: {},
+  chosen: {},
   compare: null,
   mix: null,
   setSlot: (groupId, slot) => set((s) => ({ slots: { ...s.slots, [groupId]: slot } })),
   clearSlot: (groupId) =>
     set((s) => {
       const { [groupId]: _drop, ...rest } = s.slots
+      const { [groupId]: _ticks, ...chosen } = s.chosen
       void _drop
-      return { slots: rest }
+      void _ticks
+      return { slots: rest, chosen }
+    }),
+  toggleChosen: (groupId, variantId) =>
+    set((s) => {
+      const ids = s.chosen[groupId] ?? []
+      const next = ids.includes(variantId)
+        ? ids.filter((id) => id !== variantId)
+        : [...ids, variantId]
+      return { chosen: { ...s.chosen, [groupId]: next } }
     }),
   openCompare: (compare) => set({ compare }),
   updateCompare: (patch) => set((s) => (s.compare ? { compare: { ...s.compare, ...patch } } : s)),

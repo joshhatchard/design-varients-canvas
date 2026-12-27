@@ -3,7 +3,14 @@ import type { Screen, VariantGroup } from '@shared/types'
 import { emit } from '../../lib/event-bus'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
-import { pickableColumns, pickFromCompare, pickOption, slotFor } from './actions'
+import {
+  confirmOptions,
+  optionsToKeep,
+  pickableColumns,
+  pickFromCompare,
+  pickOption,
+  slotFor,
+} from './actions'
 import { activeGroupFor, cycleSlot, defaultSlot, groupVariants } from './model'
 import { useVariantUI } from './variant-ui'
 
@@ -31,7 +38,7 @@ function inMenu(t: EventTarget | null): boolean {
  * else the newest open group):
  *   1..9   pick option A, B, C…
  *   ← / →  flip options in place on the screen (original included)
- *   Enter  pick the option currently flipped in
+ *   Enter  confirm the ticked options, else the one currently flipped in
  *   G      bring the group into view
  * In compare mode 1..9 pick a column (the current version doesn't count),
  * ← → move the focus between columns, Enter picks the focused one and Esc
@@ -97,11 +104,9 @@ export function useVariantKeys(): void {
         )
         useVariantUI.getState().setSlot(group.id, next)
       } else if (e.key === 'Enter') {
-        const slot = slotFor(screen, group)
-        const v = slot > 0 ? options[slot - 1] : undefined
-        if (v?.status !== 'ready') return
+        if (!optionsToKeep(screen, group).length) return
         take(e)
-        pickOption(screen.id, group.id, v.id)
+        confirmOptions(screen, group)
       } else if (e.key === 'g' || e.key === 'G') {
         take(e)
         emit({ type: 'canvas/focus-group', screenId: screen.id, groupId: group.id })

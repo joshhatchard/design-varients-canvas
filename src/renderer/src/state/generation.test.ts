@@ -361,6 +361,57 @@ describe('one option again, and keeping every option', () => {
     expect(currentVariant(screenOf(ids[0]!))!.html.length).toBeGreaterThan(0)
     expect(screenOf(id).variantGroups[0]!.status).toBe('resolved')
   })
+
+  it('saves chosen options as frames that overlap nothing, at the original size', async () => {
+    const { screenId } = await normalisedBase()
+    const st = useProject.getState()
+    st.addScreen({ name: 'Right', at: { x: 1600, y: 0 } })
+    st.addScreen({ name: 'Last, but on the left', at: { x: -1600, y: 0 } })
+    st.updateScreen(screenId, { device: 'custom', frame: { x: 0, y: 0, width: 700, height: 500 } })
+    const g = await gen.generateScreenVariants(screenId, 'x')
+    const [a, , c] = screenOf(screenId).variantGroups[0]!.variantIds
+    const ids = gen.keepVariantsAsFrames(screenId, g, [c!, a!])
+    expect(ids.map((id) => screenOf(id).name)).toEqual(['Landing A', 'Landing C'])
+    expect(screenOf(ids[0]!).frame).toMatchObject({ width: 700, height: 500 })
+    const frames = useProject.getState().project!.screens.map((s) => s.frame)
+    const sorted = [...frames].sort((p, q) => p.x - q.x)
+    sorted.slice(1).forEach((f, i) => {
+      expect(f.x).toBeGreaterThan(sorted[i]!.x + sorted[i]!.width)
+    })
+  })
+
+  it('gives the first chosen option to a screen with no version yet', async () => {
+    const id = useProject.getState().addScreen({ name: 'Pricing' })
+    const g = await gen.generateScreenVariants(id, 'pricing')
+    const [a, b] = screenOf(id).variantGroups[0]!.variantIds
+    const ids = gen.keepVariantsAsFrames(id, g, [a!, b!])
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toBe(id)
+    expect(screenOf(id).currentVariantId).toBe(a)
+    const names = useProject.getState().project!.screens.map((s) => s.name)
+    expect(names).toEqual(['Pricing', 'Pricing B'])
+  })
+
+  it('keeps later page changes when saving element options as frames', async () => {
+    const { screenId, html } = await normalisedBase()
+    const btn = elementIdByTag(html, 'button')
+    const g = (await gen.generateElementVariants(screenId, btn, 'rounder'))!
+    useProject.getState().commitVariant(screenId, {
+      label: 'Edited',
+      html: html.replace('Hero', 'New hero'),
+      source: { kind: 'manual' },
+    })
+    const s = screenOf(screenId)
+    const chosen = s.variantGroups[0]!.variantIds.slice(0, 2)
+    const ids = gen.keepVariantsAsFrames(screenId, g, chosen)
+    expect(ids).toHaveLength(2)
+    ids.forEach((id, i) => {
+      const saved = currentVariant(screenOf(id))!.html
+      const option = s.variants.find((v) => v.id === chosen[i])!.html
+      expect(saved).toContain('New hero')
+      expect(getElementHtml(saved, btn)).toBe(getElementHtml(option, btn))
+    })
+  })
 })
 
 describe('element edits', () => {

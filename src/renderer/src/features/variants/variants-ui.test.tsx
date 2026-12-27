@@ -214,6 +214,46 @@ describe('tray and compare', () => {
   })
 })
 
+describe('saving several options as frames', () => {
+  const tick = (letter: string) =>
+    fireEvent.click(rtl.getByRole('checkbox', { name: `Choose ${letter}` }))
+  const htmlOf = (id: ScreenId) =>
+    scr(id).variants.find((v) => v.id === scr(id).currentVariantId)!.html
+
+  it.each(['screen', 'element'] as const)('saves only the ticked %s options', (scope) => {
+    const { screenId, baseId, groupId } = setup(scope)
+    render(<VariantsLayer />)
+    tick('A')
+    tick('C')
+    fireEvent.click(rtl.getByRole('button', { name: 'Save 2 as frames' }))
+    const screens = useProject.getState().project!.screens
+    expect(screens.map((s) => s.name)).toEqual(['Landing', 'Landing A', 'Landing C'])
+    expect(scr(screenId).currentVariantId).toBe(baseId)
+    expect(htmlOf(screens[1]!.id)).toContain('Start 1')
+    expect(htmlOf(screens[2]!.id)).toContain('Start 3')
+    expect(scr(screenId).variantGroups.find((g) => g.id === groupId)!.status).toBe('resolved')
+    expect(rtl.queryByTestId('variant-tray')).toBeNull()
+  })
+
+  it('Enter saves the ticked options too', () => {
+    setup()
+    render(<VariantsLayer />)
+    tick('B')
+    tick('C')
+    press('Enter')
+    expect(useProject.getState().project!.screens).toHaveLength(3)
+  })
+
+  it('applies a single ticked option to the original screen', () => {
+    const { screenId, variantIds } = setup('screen')
+    render(<VariantsLayer />)
+    tick('B')
+    fireEvent.click(rtl.getByRole('button', { name: 'Confirm variant' }))
+    expect(scr(screenId).currentVariantId).toBe(variantIds[1])
+    expect(useProject.getState().project!.screens).toHaveLength(1)
+  })
+})
+
 describe('going back to a set of variants', () => {
   const reopen = (name: RegExp) => {
     fireEvent.click(rtl.getByTestId('earlier-variants'), { detail: 0 })
