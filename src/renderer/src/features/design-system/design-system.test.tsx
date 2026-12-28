@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockProvider } from '@shared/ai/providers/mock'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
+import { diffTokens } from '@shared/design-system/diff'
 import type { DvBridge } from '@shared/bridge'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '../../platform'
@@ -19,6 +20,7 @@ import {
   presetProposal,
   proposeChange,
   restoreVersion,
+  savedSystemProposal,
 } from './actions'
 import { ProposedChange } from './ProposedChange'
 import { DesignSystemPanel } from './DesignSystemPanel'
@@ -64,6 +66,24 @@ describe('design-system actions', () => {
     applyPreset('brutalist')
     expect(tokens().radius.md).toBe('0px')
     expect(tokens().components?.buttonPrimary).toContain('uppercase')
+  })
+
+  it('switches to a saved system, taking its tokens, name and guidelines', () => {
+    const other = structuredClone(useProject.getState().project!.designSystem)
+    other.name = 'Other system'
+    other.tokens.radius.md = '0px'
+    other.guidelines = [{ id: 'g_other', text: 'Keep it flat' }]
+    applyPreset('brutalist') // something to switch away from, including component classes
+    const p = savedSystemProposal(other)
+    applyProposal(
+      p,
+      diffTokens(p.before, p.after).map((c) => c.path),
+    )
+    expect(tokens()).toEqual(other.tokens)
+    expect(useProject.getState().project!.designSystem).toMatchObject({
+      name: 'Other system',
+      guidelines: other.guidelines,
+    })
   })
 
   it('changes one section by prompt and leaves the rest alone', async () => {

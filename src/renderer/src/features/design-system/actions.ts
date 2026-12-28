@@ -6,7 +6,13 @@ import { getPreset } from '@shared/design-system/presets'
 import { designSystemChangePrompt, parseDesignSystemChange } from '@shared/design-system/prompt'
 import { tokensToThemeCss } from '@shared/design-system/css'
 import { importFromSite, type SiteImportResult } from '@shared/design-system/site-import'
-import type { DesignSystemVersion, DesignTokens, TokenSection, VariantGroupId } from '@shared/types'
+import type {
+  DesignSystem,
+  DesignSystemVersion,
+  DesignTokens,
+  TokenSection,
+  VariantGroupId,
+} from '@shared/types'
 import { emit } from '../../lib/event-bus'
 import { getBridge } from '../../platform'
 import { runAI } from '../../state/ai-runner'
@@ -204,6 +210,23 @@ export function presetProposal(id: string): Proposal | null {
     before: structuredClone(ds().tokens),
     after: normalizeTokens(preset.tokens, ds().tokens),
     meta: { label: `${preset.name} preset`, source: 'preset' },
+  }
+}
+
+/**
+ * Another project's design system as a proposal. Applying it also takes on its
+ * name and guidelines; the product brief stays with this project.
+ */
+export function savedSystemProposal(system: DesignSystem): Proposal {
+  const { name, guidelines } = system
+  return {
+    title: name,
+    source: 'Saved design system',
+    before: structuredClone(ds().tokens),
+    after: normalizeTokens(system.tokens, system.tokens),
+    meta: { label: `Switched to ${name}`, source: 'preset' },
+    onApplied: () =>
+      useProject.getState().updateDesignSystem({ name, guidelines: structuredClone(guidelines) }),
   }
 }
 

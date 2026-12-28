@@ -194,7 +194,7 @@ function Sidebar({ ds, onClose }: { ds: DesignSystem; onClose: () => void }) {
         {item('overview', 'Overview')}
         {ALL_SECTIONS.map((s) => item(s, SECTION_NAV[s]))}
         <div className="px-2 pb-1 pt-4 text-ui text-ink-3">Library</div>
-        {item('presets', 'Presets')}
+        {item('presets', 'Presets & saved')}
         {item('import', 'Import')}
         {item('export', 'DESIGN.md')}
         {item('guidelines', 'Guidelines')}
@@ -387,8 +387,8 @@ function LibraryPage({ ds, tab }: { ds: DesignSystem; tab: EditorTab }) {
       return (
         <>
           <PageHeader
-            title="Presets"
-            subtitle={`${PRESETS.length} starting points, each with its own personality`}
+            title="Presets & saved"
+            subtitle={`Switch to one of your design systems or ${PRESETS.length} presets`}
           />
           <PresetsPanel />
         </>
