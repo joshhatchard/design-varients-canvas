@@ -10,7 +10,7 @@ import { Input, Textarea } from '../../../components/ui/input'
 import { emit } from '../../../lib/event-bus'
 import { cn } from '../../../lib/utils'
 import { useProject } from '../../../state/project-store'
-import { systemSummary } from '../../home/design-systems'
+import { systemLabel, systemSummary } from '../../home/design-systems'
 import {
   importFromPastedSource,
   importProposal,
@@ -60,7 +60,9 @@ function SavedSystems() {
             className="rounded-xl border border-line bg-panel-2/40 p-2.5 text-left hover:border-brand/60 hover:bg-panel-hover"
           >
             <Swatches tokens={system.tokens} />
-            <div className="mt-2 truncate text-ui-lg font-medium text-ink">{system.name}</div>
+            <div className="mt-2 truncate text-ui-lg font-medium text-ink">
+              {systemLabel(system)}
+            </div>
             <div className="truncate text-ui text-ink-3">{systemSummary(system)}</div>
           </button>
         ))}

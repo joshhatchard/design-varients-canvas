@@ -3,10 +3,13 @@ import { createMockProvider } from '@shared/ai/providers/mock'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { diffTokens } from '@shared/design-system/diff'
 import type { DvBridge } from '@shared/bridge'
+import type { ProjectSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useProjectsList } from '../../app/projects-list'
 import { setBridge } from '../../platform'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
+import { useHomeDetails } from '../home/home-store'
 import {
   applyCandidate,
   applyDesignFile,
@@ -26,6 +29,7 @@ import { ProposedChange } from './ProposedChange'
 import { DesignSystemPanel } from './DesignSystemPanel'
 import { useDsEditor } from './editor-store'
 import { ColorEditor } from './editors/ColorEditor'
+import { PresetsPanel } from './editors/LibraryPanels'
 import { ComponentEditor } from './editors/ShapeEditors'
 
 // Offline AI: the mock provider answers the design-system prompt contracts.
@@ -68,21 +72,78 @@ describe('design-system actions', () => {
     expect(tokens().components?.buttonPrimary).toContain('uppercase')
   })
 
-  it('switches to a saved system, taking its tokens, name and guidelines', () => {
-    const other = structuredClone(useProject.getState().project!.designSystem)
-    other.name = 'Other system'
-    other.tokens.radius.md = '0px'
-    other.guidelines = [{ id: 'g_other', text: 'Keep it flat' }]
-    applyPreset('brutalist') // something to switch away from, including component classes
-    const p = savedSystemProposal(other)
-    applyProposal(
-      p,
-      diffTokens(p.before, p.after).map((c) => c.path),
-    )
-    expect(tokens()).toEqual(other.tokens)
-    expect(useProject.getState().project!.designSystem).toMatchObject({
-      name: 'Other system',
-      guidelines: other.guidelines,
+  describe('switching to a saved system', () => {
+    const system = () => useProject.getState().project!.designSystem
+    const switchTo = (only?: string) => {
+      const other = structuredClone(system())
+      other.tokens.radius.md = '0px'
+      other.tokens.colors.primary = '#ff0000'
+      // A custom colour only the current system has.
+      useProject
+        .getState()
+        .setTokens({ ...tokens(), colors: { ...tokens().colors, mine: '#00ff00' } })
+      // Keep that edit in its own undo step (quick token writes are merged).
+      useProject.getState().updateDesignSystem({})
+      const before = structuredClone(system())
+      const p = savedSystemProposal({ ...other, name: 'Other system' })
+      const paths = diffTokens(p.before, p.after).map((c) => c.path)
+      applyProposal(p, only ? [only] : paths)
+      return { other, before }
+    }
+
+    it('takes exactly its tokens and keeps the name and guidelines', () => {
+      const { other, before } = switchTo()
+      expect(JSON.stringify(tokens())).toBe(JSON.stringify(other.tokens))
+      expect(system().name).toBe(before.name)
+      expect(system().guidelines).toEqual(before.guidelines)
+    })
+
+    it('applies only the ticked changes', () => {
+      const { before } = switchTo('radius.md')
+      expect(tokens()).toEqual({
+        ...before.tokens,
+        radius: { ...before.tokens.radius, md: '0px' },
+      })
+    })
+
+    it('can be undone', () => {
+      const { before } = switchTo()
+      useProject.getState().undo() // the history entry
+      useProject.getState().undo() // the tokens
+      expect(system().tokens).toEqual(before.tokens)
+      expect(system().history).toEqual(before.history)
+    })
+
+    it('can be rolled back from the history', () => {
+      const { before } = switchTo()
+      restoreVersion(system().history![0]!.id)
+      expect(tokens()).toEqual(before.tokens)
+    })
+
+    it('lists other systems and opens one for review', () => {
+      const current = useProject.getState().project!
+      const other = structuredClone(current)
+      other.id = 'prj_other'
+      other.designSystem.name = 'Other system'
+      other.designSystem.tokens.radius.md = '0px'
+      const rows = [current, other].map(({ id, updatedAt }) => ({ id, updatedAt }))
+      useProjectsList.setState({ projects: rows as ProjectSummary[] })
+      useHomeDetails.setState({
+        details: {
+          [current.id]: { updatedAt: current.updatedAt, project: current },
+          [other.id]: { updatedAt: other.updatedAt, project: other },
+        },
+      })
+      render(<PresetsPanel />)
+      expect(screen.getByText('Your design systems')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: /^Other/ }))
+      expect(useDsEditor.getState().proposal?.title).toBe('Other')
+    })
+
+    it('hides the list when there is nothing to switch to', () => {
+      useProjectsList.setState({ projects: [] })
+      render(<PresetsPanel />)
+      expect(screen.queryByText('Your design systems')).toBeNull()
     })
   })
 

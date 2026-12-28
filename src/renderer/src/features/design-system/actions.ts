@@ -1,4 +1,4 @@
-import { applyChanges } from '@shared/design-system/diff'
+import { applyChanges, diffTokens } from '@shared/design-system/diff'
 import { exportDesignMd, importDesignMd } from '@shared/design-system/designmd'
 import { currentVersionId, recordVersion } from '@shared/design-system/history'
 import { normalizeTokens } from '@shared/design-system/normalize'
@@ -18,6 +18,7 @@ import { getBridge } from '../../platform'
 import { runAI } from '../../state/ai-runner'
 import { generateDesignSystemVariants } from '../../state/generation'
 import { useProject } from '../../state/project-store'
+import { systemLabel } from '../home/design-systems'
 import { useDsEditor, type Proposal } from './editor-store'
 import { fetchSite } from './fetch-site'
 
@@ -44,9 +45,13 @@ export function applyTokens(tokens: DesignTokens): void {
 
 type VersionMeta = { label: string; source: DesignSystemVersion['source'] }
 
-/** Applies tokens and records a version in the history. */
-export function commitTokens(tokens: DesignTokens, meta: VersionMeta): void {
-  const next = normalizeTokens(tokens, ds().tokens)
+/**
+ * Applies tokens and records a version in the history.
+ * Anything missing is filled from `base`; pass the tokens themselves when they
+ * are a complete set, so colours they don't have are removed.
+ */
+export function commitTokens(tokens: DesignTokens, meta: VersionMeta, base = ds().tokens): void {
+  const next = normalizeTokens(tokens, base)
   const history = recordVersion(ds(), next, meta)
   useProject.getState().setTokens(next)
   useProject.getState().updateDesignSystem({ history })
@@ -78,7 +83,8 @@ export function restoreVersion(id: string): void {
   if (!v) return
   if ((ds().history ?? []).length && currentVersionId(ds()) === null)
     saveVersion('Edits before restore')
-  commitTokens(structuredClone(v.tokens), { label: `Restored "${v.label}"`, source: 'restore' })
+  const restored = structuredClone(v.tokens)
+  commitTokens(restored, { label: `Restored "${v.label}"`, source: 'restore' }, restored)
   emit({ type: 'toast', level: 'info', message: `Restored "${v.label}"` })
 }
 
@@ -149,7 +155,10 @@ export function showProposal(p: Proposal): void {
 /** Applies the ticked changes of a proposal and saves a version. */
 export function applyProposal(p: Proposal, selectedPaths: Iterable<string>): void {
   const paths = [...selectedPaths]
-  commitTokens(applyChanges(p.before, p.after, paths), p.meta)
+  // With everything ticked, take `after` as is so it matches its source exactly.
+  const all = diffTokens(p.before, p.after).every((c) => paths.includes(c.path))
+  const next = all ? structuredClone(p.after) : applyChanges(p.before, p.after, paths)
+  commitTokens(next, p.meta, next)
   p.onApplied?.()
   useDsEditor.getState().setProposal(null)
 }
@@ -213,20 +222,15 @@ export function presetProposal(id: string): Proposal | null {
   }
 }
 
-/**
- * Another project's design system as a proposal. Applying it also takes on its
- * name and guidelines; the product brief stays with this project.
- */
+/** Another project's design system as a proposal (its tokens only). */
 export function savedSystemProposal(system: DesignSystem): Proposal {
-  const { name, guidelines } = system
+  const label = systemLabel(system)
   return {
-    title: name,
+    title: label,
     source: 'Saved design system',
     before: structuredClone(ds().tokens),
     after: normalizeTokens(system.tokens, system.tokens),
-    meta: { label: `Switched to ${name}`, source: 'preset' },
-    onApplied: () =>
-      useProject.getState().updateDesignSystem({ name, guidelines: structuredClone(guidelines) }),
+    meta: { label: `Switched to ${label}`, source: 'preset' },
   }
 }
 
