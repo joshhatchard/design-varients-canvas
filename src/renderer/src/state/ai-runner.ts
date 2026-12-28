@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid'
+import { maskDataUrls } from '@shared/ai/data-urls'
 import type { AIRunner } from '@shared/ai/runner'
 import { getBridge } from '../platform'
 import { useSettings } from './settings-store'
@@ -78,13 +79,15 @@ export const runAI: AIRunner = async (input, options) => {
         }, timeoutSec * 1000)
       : undefined
   let text = ''
+  // Images embedded in screen html stay out of the prompt.
+  const { restore, ...masked } = maskDataUrls(input)
   const off = bridge.ai.onEvent((e) => {
     if (e.runId !== runId) return
     if (e.type === 'done' && e.limits?.length) usePlanLimits.getState().set(provider, e.limits)
     if (e.type === 'delta') {
       if (firstTextAt === null) firstTextAt = performance.now()
       text += e.text
-      options?.onDelta?.(text)
+      options?.onDelta?.(restore(text))
     }
   })
   // Stop takes effect at once: don't wait for the provider's process to exit.
@@ -105,13 +108,14 @@ export const runAI: AIRunner = async (input, options) => {
       provider,
       model,
       ...input,
+      ...masked,
       ...(effort ? { effort } : {}),
     })
     const res = await Promise.race([run, aborted])
     if (timedOut) throw new GenerationTimeoutError(timeoutSec)
     ok = true
     text = res.text
-    return res.text
+    return restore(res.text)
   } catch (e) {
     if (timedOut) throw new GenerationTimeoutError(timeoutSec)
     throw e
@@ -124,7 +128,7 @@ export const runAI: AIRunner = async (input, options) => {
       queuedMs: Math.round(startedAt - queuedAt),
       firstTextMs: firstTextAt === null ? null : Math.round(firstTextAt - startedAt),
       totalMs: Math.round(end - startedAt),
-      promptChars: (input.system?.length ?? 0) + (input.prompt?.length ?? 0),
+      promptChars: masked.system.length + masked.prompt.length,
       outputChars: text.length,
       ok,
     })

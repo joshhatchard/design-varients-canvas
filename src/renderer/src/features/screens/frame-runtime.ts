@@ -617,6 +617,18 @@ export function frameRuntime(
     true,
   )
   document.addEventListener('input', () => editing && scheduleBoxes(), true)
+  // The app's own paste listener can't see a paste that happens in here.
+  document.addEventListener(
+    'paste',
+    (e) => {
+      const t = e.target as HTMLElement
+      if (editing || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)
+        return
+      const files = Array.from(e.clipboardData?.files ?? [])
+      post({ type: 'paste', image: files.find((f) => f.type.startsWith('image/')) ?? null })
+    },
+    true,
+  )
   document.addEventListener(
     'keydown',
     (e) => {

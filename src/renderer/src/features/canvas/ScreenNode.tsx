@@ -14,6 +14,7 @@ import { useScreenDrag } from './useScreenDrag'
 import { toggleId } from './geometry'
 import { useCanvas } from './canvas-store'
 import { forwardFrameKey } from '../variants/forwardKey'
+import { pasteFromClipboard } from './paste-image'
 import { ScreenDeviceToggle } from '../screens/DeviceToggle'
 import { contentKey, useContentHeights, variantDisplayHeight } from '../screens/frame-heights'
 import {
@@ -129,6 +130,7 @@ export function ScreenNode({
     }
     // Space is held back: the frame sends no keyup, so hand mode would stick.
     if (m.type === 'keydown' && m.code !== 'Space' && m.key !== ' ') forwardFrameKey(m)
+    if (m.type === 'paste') pasteFromClipboard(m.image)
     if (m.type === 'wheel')
       onWheel(m.deltaX, m.deltaY, m.ctrlKey || m.metaKey, m.clientX, m.clientY)
     if (m.type === 'dblclick' && useUI.getState().tool === 'move')

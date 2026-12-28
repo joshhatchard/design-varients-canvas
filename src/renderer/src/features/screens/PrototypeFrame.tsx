@@ -89,6 +89,8 @@ export function PrototypeFrame({
         setError({ doc: latest.current.doc, message: m.message })
         return
       }
+      // A script can post this at any time; a real paste only happens in the focused frame.
+      if (m.type === 'paste' && document.activeElement !== ref.current) return
       if (m.type === 'ready') loads.current.ready = latest.current.srcDoc
       if ((m.type === 'ready' || m.type === 'resize') && latest.current.measureKey)
         setContentHeight(latest.current.measureKey, m.contentHeight)

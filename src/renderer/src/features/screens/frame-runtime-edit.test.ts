@@ -54,6 +54,20 @@ describe('frame runtime inline text editing', () => {
     expect(ofType('keydown').at(-1)).toMatchObject({ key: 'Delete' })
   })
 
+  it('forwards a pasted image to the app, except while editing text', () => {
+    const image = new File(['x'], 'a.png', { type: 'image/png' })
+    const paste = () => {
+      const ev = new Event('paste', { bubbles: true })
+      Object.defineProperty(ev, 'clipboardData', { value: { files: [image] } })
+      document.body.dispatchEvent(ev)
+    }
+    paste()
+    expect(ofType('paste').at(-1)).toMatchObject({ image })
+    fromApp({ type: 'edit-text', elementId: 'el_head01' })
+    paste()
+    expect(ofType('paste')).toHaveLength(1)
+  })
+
   it('Escape cancels and restores the text', () => {
     fromApp({ type: 'edit-text', elementId: 'el_head01' })
     heading().textContent = 'oops'

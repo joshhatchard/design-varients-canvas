@@ -14,13 +14,14 @@ import type { FrameToApp } from './protocol'
  * - `wheel`: wheel or pinch to pan and zoom the canvas;
  * - `keydown`: Escape and Cmd/Ctrl chords for canvas shortcuts (never plain
  *   keys, Backspace or Delete, so a prototype can't delete or type for you);
+ * - `paste`: a clipboard image for the canvas, only taken while the frame has focus;
  * - `error`: a short message for the "Prototype error" note.
  *
  * Everything else (select, text-edit, snapshot, boxes...) is dropped, so a
  * prototype can never edit the html, change the selection or inject markup.
  */
 export type PrototypeMessage =
-  | Extract<FrameToApp, { type: 'ready' | 'resize' | 'activate' | 'wheel' | 'keydown' }>
+  | Extract<FrameToApp, { type: 'ready' | 'resize' | 'activate' | 'wheel' | 'keydown' | 'paste' }>
   | { source: 'dv-frame'; frameId: string; type: 'error'; message: string }
 
 export const PROTOTYPE_SOURCE = 'dv-proto'
@@ -56,6 +57,8 @@ export function readPrototypeMessage(data: unknown, frameId: string): PrototypeM
     }
     case 'activate':
       return { ...base, type: 'activate' }
+    case 'paste':
+      return { ...base, type: 'paste', image: d.image instanceof Blob ? d.image : null }
     case 'wheel': {
       const deltaX = num(d.deltaX, MAX_DELTA)
       const deltaY = num(d.deltaY, MAX_DELTA)
