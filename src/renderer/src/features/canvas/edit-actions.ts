@@ -264,6 +264,8 @@ export function copySelectedElement(): boolean {
   if (!getElementHtml(html, sel.elementId) || rootElementIds(html).includes(sel.elementId))
     return false
   useCanvas.getState().setCopiedElement({ html, elementId: sel.elementId })
+  // Replaces any image on the system clipboard, which ⌘V would otherwise paste instead.
+  void navigator.clipboard?.writeText(getElementHtml(html, sel.elementId)!)?.catch(() => {})
   return true
 }
 

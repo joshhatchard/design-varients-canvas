@@ -69,8 +69,11 @@ export function imageFiles(dt: DataTransfer | null): File[] {
 /** The longest side, in pixels, a vision model accepts. Full-page captures often exceed it. */
 export const MAX_IMAGE_SIDE = 8000
 
-/** Scale an image down to `MAX_IMAGE_SIDE`; smaller ones are returned untouched. */
-export async function fitImage(image: AIImageInput): Promise<AIImageInput> {
+/** Scale an image down to `maxSide`; smaller ones are returned untouched. */
+export async function fitImage(
+  image: AIImageInput,
+  maxSide = MAX_IMAGE_SIDE,
+): Promise<AIImageInput> {
   if (typeof createImageBitmap !== 'function') return image
   const bytes = Uint8Array.from(atob(image.data), (c) => c.charCodeAt(0))
   // An unreadable image goes through as is, so the provider can say what's wrong.
@@ -78,7 +81,7 @@ export async function fitImage(image: AIImageInput): Promise<AIImageInput> {
     () => null,
   )
   if (!bitmap) return image
-  const scale = MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height)
+  const scale = maxSide / Math.max(bitmap.width, bitmap.height)
   if (scale >= 1) return image
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.floor(bitmap.width * scale))
