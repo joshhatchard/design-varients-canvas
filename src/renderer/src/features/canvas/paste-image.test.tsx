@@ -122,33 +122,83 @@ describe('paste routing', () => {
     expect(buttons()).toBe(1)
   })
 
-  it.each([
-    ['an unsupported', new Blob(['x'], { type: 'image/gif' })],
-    ['an oversized', new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: 'image/png' })],
-  ])('refuses %s image', async (_, image) => {
+  const small = 'data:image/webp;base64,c21hbGw='
+  const huge = `data:image/webp;base64,${'A'.repeat(7 * 1024 * 1024)}`
+  const png = () => new Blob(['x'], { type: 'image/png' })
+
+  /** A 4000x2000 image and a canvas that encodes to `urls` in turn; returns the sizes drawn. */
+  function largeImage(...urls: string[]) {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 4000, height: 2000 }))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: () => {},
+    } as unknown as CanvasRenderingContext2D)
+    const sizes: number[][] = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (
+      this: HTMLCanvasElement,
+      type?: string,
+    ) {
+      expect(type).toBe('image/webp')
+      sizes.push([this.width, this.height])
+      return urls[Math.min(sizes.length, urls.length) - 1]!
+    })
+    return sizes
+  }
+
+  async function refusal(image: Blob) {
     const errors: string[] = []
     const off = on('toast', (e) => errors.push(e.message))
     pasteFromClipboard(image)
     await waitFor(() => expect(errors).toHaveLength(1))
     off()
     expect(screens()).toHaveLength(0)
+    return errors[0]
+  }
+
+  it('refuses an unsupported image', async () => {
+    expect(await refusal(new Blob(['x'], { type: 'image/gif' }))).toContain('PNG, JPEG or WebP')
   })
 
-  it('scales a large image down to twice its frame before saving it', async () => {
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 4000, height: 2000 }))
-    const size: number[] = []
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage: () => {},
-    } as unknown as CanvasRenderingContext2D)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (
-      this: HTMLCanvasElement,
-    ) {
-      size.push(this.width, this.height)
-      return 'data:image/png;base64,c21hbGw='
-    })
-    pasteFromClipboard(new Blob(['x'], { type: 'image/png' }))
+  it('scales a large image to twice its frame and saves it compressed', async () => {
+    const sizes = largeImage(small)
+    pasteFromClipboard(png())
     await waitFor(() => expect(screens()).toHaveLength(1))
-    expect(size).toEqual([1600, 800])
-    expect(currentVariant(screens()[0])!.html).toContain('c21hbGw=')
+    expect(sizes).toEqual([[1600, 800]])
+    expect(currentVariant(screens()[0])!.html).toContain(small)
+  })
+
+  it('shrinks further while the result is still over the limit', async () => {
+    const sizes = largeImage(huge, small)
+    pasteFromClipboard(png())
+    await waitFor(() => expect(screens()).toHaveLength(1))
+    expect(sizes).toEqual([
+      [1600, 800],
+      [1200, 600],
+    ])
+  })
+
+  it('gives up with a message when no size fits', async () => {
+    largeImage(huge)
+    expect(await refusal(png())).toContain('too large')
+  })
+
+  it('shows a message when encoding fails', async () => {
+    largeImage(small)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    expect(await refusal(png())).toContain('Couldn’t paste')
+  })
+
+  it('drops the image if another project was opened meanwhile', async () => {
+    let decoded: (bitmap: unknown) => void = () => {}
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(() => new Promise((resolve) => (decoded = resolve))),
+    )
+    const read = vi.spyOn(FileReader.prototype, 'readAsDataURL')
+    pasteFromClipboard(png())
+    useProject.getState().newProject('Other')
+    decoded({ width: 100, height: 100 })
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screens()).toHaveLength(0)
   })
 })

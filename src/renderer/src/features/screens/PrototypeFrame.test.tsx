@@ -10,7 +10,7 @@ import { Canvas } from '../canvas/Canvas'
 import { useCanvas } from '../canvas/canvas-store'
 import { createMicroflow } from '../canvas/edit-actions'
 import { PrototypeFrame } from './PrototypeFrame'
-import { buildPrototypeSrcDoc } from './prototype-srcdoc'
+import { buildPrototypeSrcDoc, prototypeBridge } from './prototype-srcdoc'
 import { MAX_PROTOTYPE_HEIGHT, readPrototypeMessage } from './prototype-protocol'
 import { clearContentHeights, getContentHeight } from './frame-heights'
 
@@ -198,6 +198,59 @@ describe('PrototypeFrame', () => {
     post(iframe, { source: 'dv-proto', frameId: 'f', type: 'resize', contentHeight: 400 })
     expect(onMessage.mock.calls.map((c) => c[0].type)).toEqual(['activate', 'resize'])
     expect(getContentHeight('var_a@480')).toBe(400)
+  })
+
+  it('takes a paste only while the frame has focus', () => {
+    const onMessage = vi.fn()
+    const { container } = render(
+      <PrototypeFrame
+        frameId="f"
+        html={html}
+        script={script}
+        tokens={DEFAULT_TOKENS}
+        width={480}
+        height={360}
+        onMessage={onMessage}
+      />,
+    )
+    const iframe = container.querySelector('iframe')!
+    const message = { source: 'dv-proto', frameId: 'f', type: 'paste', image: null }
+    post(iframe, message)
+    expect(onMessage).not.toHaveBeenCalled()
+    vi.spyOn(document, 'activeElement', 'get').mockReturnValue(iframe)
+    post(iframe, message)
+    expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'paste' }))
+    vi.restoreAllMocks()
+  })
+
+  it('passes on a pasted image as a Blob and nothing else', () => {
+    const read = (image: unknown) =>
+      readPrototypeMessage({ source: 'dv-proto', frameId: 'f', type: 'paste', image }, 'f')
+    const image = new Blob(['x'], { type: 'image/png' })
+    expect(read(image)).toMatchObject({ type: 'paste', image })
+    expect(read('data:image/png;base64,AAAA')).toMatchObject({ image: null })
+  })
+
+  it('forwards a paste from inside the prototype, except into its fields', () => {
+    document.body.innerHTML = '<div id="dv-root"><input></div>'
+    const posted: Record<string, unknown>[] = []
+    vi.spyOn(window, 'postMessage').mockImplementation((m: unknown) => {
+      posted.push(m as Record<string, unknown>)
+    })
+    prototypeBridge({ frameId: 'f', viewportHeight: null })
+    const image = new File(['x'], 'a.png', { type: 'image/png' })
+    const paste = (target: Element) => {
+      const event = new Event('paste', { bubbles: true })
+      Object.defineProperty(event, 'clipboardData', { value: { files: [image] } })
+      target.dispatchEvent(event)
+    }
+    paste(document.querySelector('input')!)
+    paste(document.body)
+    expect(posted.filter((m) => m.type === 'paste')).toEqual([
+      { source: 'dv-proto', frameId: 'f', type: 'paste', image },
+    ])
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
   })
 
   it('shows a small note when the script fails', () => {
