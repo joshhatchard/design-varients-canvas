@@ -8,7 +8,13 @@ import {
   readFileAsDataUrl,
   toImageInput,
 } from '../chat/attachments'
+import { detectShortcutOS } from '../../components/ui/shortcut-format'
+import { resolveShortcutWithOverrides } from '../settings/shortcuts'
+import { useSettings } from '../../state/settings-store'
+import { useUI } from '../../state/ui-store'
 import { createFrame } from './edit-actions'
+import { perform } from './shortcut-actions'
+import type { ShortcutAction } from './shortcuts'
 
 /** Frame width limits for a pasted image, in canvas px. */
 const MIN_WIDTH = 200
@@ -16,8 +22,34 @@ const MAX_WIDTH = 800
 
 const fail = (message: string) => emit({ type: 'toast', level: 'error', message })
 
+/** What ⌘V / Ctrl+V is bound to now: Paste, another command, or nothing (Paste was moved). */
+export function pasteChordAction(): ShortcutAction | null {
+  const mac = detectShortcutOS() === 'mac'
+  const chord = { key: 'v', code: 'KeyV', metaKey: mac, ctrlKey: !mac }
+  return resolveShortcutWithOverrides(
+    { ...chord, shiftKey: false, altKey: false },
+    useSettings.getState().settings.shortcuts,
+  )
+}
+
+/**
+ * A paste on the canvas or in a screen frame: an image becomes a new frame,
+ * otherwise the copied element is pasted. Returns true when it was used.
+ */
+export function pasteFromClipboard(image: Blob | null | undefined): boolean {
+  if (useUI.getState().route.name !== 'project') return false
+  const bound = pasteChordAction()
+  if (bound && bound.type !== 'paste') return false
+  if (image) {
+    void pasteImage(image)
+    return true
+  }
+  // With Paste moved to other keys, this chord no longer pastes elements.
+  return !!bound && perform(bound)
+}
+
 /** A pasted image: a new frame in its shape, holding it, selected and in view. */
-export async function pasteImage(file: File): Promise<void> {
+async function pasteImage(file: Blob): Promise<void> {
   const bitmap = isSupportedImageType(file.type)
     ? await createImageBitmap(file).catch(() => null)
     : null

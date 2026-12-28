@@ -57,7 +57,12 @@ export const SHORTCUTS = [
   { id: 'edit.selectAll', label: 'Select all screens', group: 'Edit', defaultBinding: 'mod+a' },
   { id: 'edit.duplicate', label: 'Duplicate', group: 'Edit', defaultBinding: 'mod+d' },
   { id: 'edit.copy', label: 'Copy element', group: 'Edit', defaultBinding: 'mod+c' },
-  { id: 'edit.paste', label: 'Paste element', group: 'Edit', defaultBinding: 'mod+v' },
+  {
+    id: 'edit.paste',
+    label: 'Paste element (images paste with ⌘V / Ctrl+V)',
+    group: 'Edit',
+    defaultBinding: 'mod+v',
+  },
   { id: 'edit.delete', label: 'Delete', group: 'Edit', defaultBinding: 'backspace' },
   { id: 'edit.deselect', label: 'Deselect', group: 'Edit', defaultBinding: 'escape' },
   { id: 'app.settings', label: 'Settings', group: 'App', defaultBinding: 'mod+,' },

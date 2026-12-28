@@ -34,6 +34,7 @@ import {
 } from '../screens/frame-heights'
 import { compareGroup, mixGroup, pickOption } from './actions'
 import { forwardFrameKey } from './forwardKey'
+import { pasteFromClipboard } from '../canvas/paste-image'
 import { elementCardPositions, pageCardPositions } from './layout'
 import { labelUnit } from '../canvas/layout'
 import { cycleSlot, elementName, groupVariants, variantLetter } from './model'
@@ -93,6 +94,7 @@ export function VariantGroupNodes({
     if (m.type === 'wheel')
       onWheel(m.deltaX, m.deltaY, m.ctrlKey || m.metaKey, m.clientX, m.clientY)
     else if (m.type === 'keydown') forwardFrameKey(m)
+    else if (m.type === 'paste') pasteFromClipboard(m.image)
   }
 
   const shared: SharedProps = {

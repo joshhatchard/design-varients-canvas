@@ -129,6 +129,17 @@ export function prototypeBridge(config: PrototypeBridgeConfig): void {
     true,
   )
   document.addEventListener('submit', (e) => e.preventDefault(), true)
+  // A paste outside the prototype's fields goes to the canvas.
+  document.addEventListener(
+    'paste',
+    (e) => {
+      const t = e.target as HTMLElement
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return
+      const files = Array.from(e.clipboardData?.files ?? [])
+      post({ type: 'paste', image: files.find((f) => f.type.startsWith('image/')) ?? null })
+    },
+    true,
+  )
   // Escape and Cmd/Ctrl chords also reach the app's shortcuts.
   document.addEventListener(
     'keydown',

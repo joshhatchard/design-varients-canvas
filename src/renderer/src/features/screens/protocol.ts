@@ -94,6 +94,11 @@ export type FrameToApp =
       altKey: boolean
       repeat: boolean
     }
+  /**
+   * A paste while focus is inside the frame (not into a field), with the
+   * clipboard's image if it holds one. Additive.
+   */
+  | { source: 'dv-frame'; frameId: string; type: 'paste'; image: Blob | null }
   | {
       source: 'dv-frame'
       frameId: string

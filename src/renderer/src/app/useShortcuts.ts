@@ -1,20 +1,15 @@
 import { useEffect } from 'react'
-import { handleShortcutKey, perform } from '../features/canvas/shortcut-actions'
-import { pasteImage } from '../features/canvas/paste-image'
+import { handleShortcutKey } from '../features/canvas/shortcut-actions'
+import { pasteChordAction, pasteFromClipboard } from '../features/canvas/paste-image'
 import { imageFiles } from '../features/chat/attachments'
-import { resolveShortcutWithOverrides } from '../features/settings/shortcuts'
-import { useSettings } from '../state/settings-store'
-import { useUI } from '../state/ui-store'
 
 const isField = (t: HTMLElement | null) =>
   !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)
 
-/** ⌘V pressed in the app itself: the browser follows it with a `paste` event. */
-function isNativePaste(e: KeyboardEvent): boolean {
-  if (!(e.target instanceof Element) || !(e.metaKey || e.ctrlKey)) return false
-  if (e.key.toLowerCase() !== 'v' || e.shiftKey || e.altKey) return false
-  const overrides = useSettings.getState().settings.shortcuts
-  return resolveShortcutWithOverrides(e, overrides)?.type === 'paste'
+/** ⌘V still bound to Paste: a `paste` event follows it, here or in the frame that forwarded it. */
+function isPasteChord(e: KeyboardEvent): boolean {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return false
+  return e.key.toLowerCase() === 'v' && pasteChordAction()?.type === 'paste'
 }
 
 /**
@@ -34,7 +29,7 @@ export function useShortcuts(): void {
       const t = e.target as HTMLElement | null
       if (isField(t)) return
       // Left to the `paste` event, which is the only way to see a pasted image.
-      if (isNativePaste(e)) return
+      if (isPasteChord(e)) return
       // Text selected outside a field (a chat reply): ⌘C copies that text. Keys
       // forwarded from a frame are dispatched on window, so they don't count.
       if (
@@ -49,11 +44,7 @@ export function useShortcuts(): void {
     const paste = (e: ClipboardEvent) => {
       const t = e.target as HTMLElement | null
       if (isField(t) || t?.closest?.('[role="dialog"]')) return
-      if (useUI.getState().route.name !== 'project') return
-      const [image] = imageFiles(e.clipboardData)
-      if (image) void pasteImage(image)
-      else if (!perform({ type: 'paste' })) return
-      e.preventDefault()
+      if (pasteFromClipboard(imageFiles(e.clipboardData)[0])) e.preventDefault()
     }
     window.addEventListener('keydown', h)
     window.addEventListener('paste', paste)

@@ -25,6 +25,19 @@ describe('runAI', () => {
     await expect(runAI({ system: 's', prompt: 'p' })).resolves.toBe('hello')
   })
 
+  it('keeps embedded images out of the prompt and restores them in the answer', async () => {
+    const url = `data:image/png;base64,${'A'.repeat(400)}`
+    let sent = ''
+    fakeBridge(async (req) => {
+      sent = (req as unknown as { prompt: string }).prompt
+      return { runId: req.runId, text: sent }
+    })
+    await expect(runAI({ system: 's', prompt: `<img src="${url}">` })).resolves.toBe(
+      `<img src="${url}">`,
+    )
+    expect(sent).not.toContain('AAAA')
+  })
+
   it('stops a run that passes the generation timeout', async () => {
     vi.useFakeTimers()
     useSettings.setState((s) => ({
