@@ -21,6 +21,8 @@ import { registerCanvasCommands } from './commands'
 import { useCanvas } from './canvas-store'
 import { ScreenNode } from './ScreenNode'
 import { CanvasNotes } from './CanvasNotes'
+import { DesignSystemCards } from './DesignSystemCards'
+import { designSystemRects } from './design-system-cards'
 import { CanvasOverlay } from './CanvasOverlay'
 import { Minimap } from './Minimap'
 import { ElementHandles } from './ElementHandles'
@@ -56,6 +58,11 @@ import { screenDisplayHeight, useContentHeights } from '../screens/frame-heights
  */
 const DEFAULT_VIEWPORT: CanvasViewport = { x: 0, y: 0, zoom: 1 }
 const NO_SCREENS: Screen[] = []
+/** Everything "zoom to fit" shows: screens (with open variants) and design systems. */
+const allRects = () => {
+  const p = useProject.getState().project
+  return p ? [...p.screens.flatMap(screenRects), ...designSystemRects(p)] : []
+}
 /** Latest viewport for event handlers (read from the store, not during render). */
 const getVp = () => useProject.getState().project?.viewport ?? DEFAULT_VIEWPORT
 
@@ -159,7 +166,6 @@ export function Canvas() {
   )
 
   useEffect(() => {
-    const allRects = () => (useProject.getState().project?.screens ?? []).flatMap(screenRects)
     const atCenter = (z: number) => {
       const el = ref.current
       if (el) update(zoomAtCenter(getVp(), z, el.clientWidth, el.clientHeight))
@@ -169,6 +175,7 @@ export function Canvas() {
       zoomOut: () => atCenter(nextZoomStep(getVp().zoom, -1)),
       zoomTo: (z) => atCenter(z),
       zoomToFit: () => fit(allRects()),
+      zoomToRect: (rect) => fit([rect]),
       zoomToSelection: () => {
         const ids = useUI.getState().selectedScreenIds
         const sel = (useProject.getState().project?.screens ?? []).filter((s) => ids.includes(s.id))
@@ -182,9 +189,7 @@ export function Canvas() {
     })
   }, [fit, update])
 
-  useAppEvent('canvas/zoom-to-fit', () =>
-    fit((useProject.getState().project?.screens ?? []).flatMap(screenRects)),
-  )
+  useAppEvent('canvas/zoom-to-fit', () => fit(allRects()))
   useAppEvent('canvas/focus-screen', (e) => {
     const s = useProject.getState().project?.screens.find((x) => x.id === e.screenId)
     if (s) fit([s.frame])
@@ -341,6 +346,7 @@ export function Canvas() {
           pointerEvents: handMode || drawMode || noteMode ? 'none' : undefined,
         }}
       >
+        <DesignSystemCards />
         {screens.map((s) => (
           <ScreenNode
             key={s.id}

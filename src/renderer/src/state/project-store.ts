@@ -133,6 +133,9 @@ export interface ProjectState {
     patch: Partial<Pick<DesignSystem, 'name' | 'brief' | 'guidelines' | 'history'>>,
   ): void
   setTokens(tokens: DesignTokens): void
+  /** Adds an alternative design system; the current one stays as it is. */
+  addDesignSystem(system: DesignSystem): void
+  removeDesignSystem(id: DesignSystem['id']): void
   addDesignSystemGroup(group: Omit<DesignSystemVariantGroup, 'id' | 'createdAt'>): VariantGroupId
   updateDesignSystemGroup(id: VariantGroupId, patch: Partial<DesignSystemVariantGroup>): void
 
@@ -446,6 +449,11 @@ export const useProject = create<ProjectState>()(
           },
           { coalesce: 'tokens' },
         ),
+      addDesignSystem: (system) => mutate((p) => void (p.designSystems ??= []).push(system)),
+      removeDesignSystem: (id) =>
+        mutate((p) => {
+          if (p.designSystems) p.designSystems = p.designSystems.filter((d) => d.id !== id)
+        }),
       addDesignSystemGroup(group) {
         const id = newVariantGroupId()
         mutate(

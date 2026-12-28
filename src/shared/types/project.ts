@@ -41,6 +41,8 @@ export interface Project {
   /** Has the design-system interview been completed? Drives onboarding. */
   onboarded: boolean
   designSystem: DesignSystem
+  /** Alternative looks shown on the canvas beside the current system (absent in older files). */
+  designSystems?: DesignSystem[]
   screens: Screen[]
   /** Sticky notes and comments on the canvas (absent in older files). */
   notes?: CanvasNote[]
