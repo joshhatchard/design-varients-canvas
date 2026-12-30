@@ -168,6 +168,55 @@ describe('home helpers', () => {
   })
 })
 
+describe('switched design systems', () => {
+  it('keeps the source name when a newer project switched to it', () => {
+    const source = createEmptyProject('B')
+    const switched = createEmptyProject('A')
+    source.updatedAt = '2026-01-01T00:00:00Z'
+    switched.updatedAt = '2026-02-01T00:00:00Z'
+    switched.designSystem.history = [
+      {
+        id: 'dsv_1',
+        label: 'Switched to B',
+        source: 'preset',
+        sections: [],
+        tokens: structuredClone(switched.designSystem.tokens),
+        createdAt: switched.updatedAt,
+      },
+    ]
+    const [group] = groupDesignSystems([switched, source])
+    expect(group!.system.name).toBe(source.designSystem.name)
+    expect(group!.projects).toHaveLength(2)
+  })
+})
+
+describe('switched systems with kept colours', () => {
+  it('counts with the source system, under its name, also after a fine-tune', () => {
+    const source = createEmptyProject('B')
+    const switched = createEmptyProject('A')
+    switched.updatedAt = '2030-01-01T00:00:00Z'
+    switched.designSystem.tokens.colors.mine = '#00ff00'
+    const version = (label: string) => ({
+      id: `dsv_${label}`,
+      label,
+      source: 'preset' as const,
+      sections: [],
+      tokens: structuredClone(switched.designSystem.tokens),
+      createdAt: switched.updatedAt,
+    })
+    for (const history of [
+      [version('Switched to B')],
+      [version('Switched to B'), version('Fine-tuned')],
+    ]) {
+      switched.designSystem.history = history
+      const groups = groupDesignSystems([switched, source])
+      expect(groups).toHaveLength(1)
+      expect(groups[0]!.system.name).toBe(source.designSystem.name)
+      expect(groups[0]!.projects).toEqual([switched, source])
+    }
+  })
+})
+
 describe('trash', () => {
   it('formats deletion times', () => {
     const now = Date.parse('2026-12-25T12:00:00Z')

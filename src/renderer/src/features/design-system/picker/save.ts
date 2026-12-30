@@ -5,6 +5,7 @@ import { nowIso } from '@shared/ids'
 import type { DesignBrief, DesignTokens, Project, ProjectId } from '@shared/types'
 import { getBridge } from '../../../platform'
 import { useProject } from '../../../state/project-store'
+import { FINE_TUNED_LABEL } from '../../home/design-systems'
 import { projectFromDesignSystem } from '../../home/project-actions'
 
 /**
@@ -32,6 +33,14 @@ export async function saveNewSystem(args: {
   return p
 }
 
+/** The tuned tokens over a project's own, keeping the dark values of its extra colours. */
+function tuned(tokens: DesignTokens, own: DesignTokens): DesignTokens {
+  const next = normalizeTokens(tokens, own)
+  for (const [name, value] of Object.entries(own.darkColors ?? {}))
+    if (!(name in tokens.colors) && next.darkColors) next.darkColors[name] = value
+  return next
+}
+
 /** Writes the tuned tokens (and name) to each project; returns how many were updated. */
 export async function saveExistingSystem(args: {
   projectIds: readonly ProjectId[]
@@ -46,9 +55,9 @@ export async function saveExistingSystem(args: {
     if (open?.id === id) {
       // The project is loaded (you came from it): change it through the store
       // so undo and autosave stay in step, then save straight away.
-      const tokens = normalizeTokens(args.tokens, open.designSystem.tokens)
+      const tokens = tuned(args.tokens, open.designSystem.tokens)
       const history = recordVersion(open.designSystem, tokens, {
-        label: 'Fine-tuned',
+        label: FINE_TUNED_LABEL,
         source: 'manual',
       })
       const st = useProject.getState()
@@ -60,8 +69,11 @@ export async function saveExistingSystem(args: {
     }
     const p = await bridge.projects.load(id)
     if (!p) continue
-    const tokens = normalizeTokens(args.tokens, p.designSystem.tokens)
-    const history = recordVersion(p.designSystem, tokens, { label: 'Fine-tuned', source: 'manual' })
+    const tokens = tuned(args.tokens, p.designSystem.tokens)
+    const history = recordVersion(p.designSystem, tokens, {
+      label: FINE_TUNED_LABEL,
+      source: 'manual',
+    })
     const now = nowIso()
     await bridge.projects.save({
       ...p,

@@ -130,7 +130,7 @@ export interface ProjectState {
   ): VariantId
 
   updateDesignSystem(
-    patch: Partial<Pick<DesignSystem, 'name' | 'brief' | 'guidelines' | 'history'>>,
+    patch: Partial<Pick<DesignSystem, 'name' | 'brief' | 'guidelines' | 'history' | 'tokens'>>,
   ): void
   setTokens(tokens: DesignTokens): void
   addDesignSystemGroup(group: Omit<DesignSystemVariantGroup, 'id' | 'createdAt'>): VariantGroupId

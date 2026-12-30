@@ -1,11 +1,15 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockProvider } from '@shared/ai/providers/mock'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
+import { diffTokens } from '@shared/design-system/diff'
 import type { DvBridge } from '@shared/bridge'
+import type { ProjectSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useProjectsList } from '../../app/projects-list'
 import { setBridge } from '../../platform'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
+import { useHomeDetails } from '../home/home-store'
 import {
   applyCandidate,
   applyDesignFile,
@@ -15,15 +19,18 @@ import {
   designMdText,
   exploreVariants,
   importFromUrl,
+  normalizeForPreview,
   parseDesignFile,
   presetProposal,
   proposeChange,
   restoreVersion,
+  savedSystemProposal,
 } from './actions'
 import { ProposedChange } from './ProposedChange'
 import { DesignSystemPanel } from './DesignSystemPanel'
 import { useDsEditor } from './editor-store'
 import { ColorEditor } from './editors/ColorEditor'
+import { PresetsPanel } from './editors/LibraryPanels'
 import { ComponentEditor } from './editors/ShapeEditors'
 
 // Offline AI: the mock provider answers the design-system prompt contracts.
@@ -57,13 +64,186 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => setBridge(null))
+afterEach(() => {
+  cleanup()
+  setBridge(null)
+})
 
 describe('design-system actions', () => {
   it('applies a preset to every screen via the tokens', () => {
     applyPreset('brutalist')
     expect(tokens().radius.md).toBe('0px')
     expect(tokens().components?.buttonPrimary).toContain('uppercase')
+  })
+
+  describe('switching to a saved system', () => {
+    const system = () => useProject.getState().project!.designSystem
+    const switchTo = (only?: string) => {
+      const other = structuredClone(system())
+      other.tokens.radius.md = '0px'
+      other.tokens.colors.primary = '#ff0000'
+      // A custom colour only the current system has.
+      useProject
+        .getState()
+        .setTokens({ ...tokens(), colors: { ...tokens().colors, mine: '#00ff00' } })
+      const before = structuredClone(system())
+      const p = savedSystemProposal({ ...other, name: 'Other system' })
+      const paths = diffTokens(p.before, p.after).map((c) => c.path)
+      applyProposal(p, only ? [only] : paths)
+      return { other, before }
+    }
+
+    it('takes exactly its tokens and keeps the name and guidelines', () => {
+      const { other, before } = switchTo()
+      expect(JSON.stringify(tokens())).toBe(JSON.stringify(other.tokens))
+      expect(system().name).toBe(before.name)
+      expect(system().guidelines).toEqual(before.guidelines)
+    })
+
+    it('keeps a custom colour that a screen still uses, also after a restore', () => {
+      const screenId = useProject.getState().addScreen({
+        name: 'Home',
+        html: '<div class="hover:bg-mine/50">Hi</div>',
+      })
+      switchTo()
+      expect(tokens().colors.mine).toBe('#00ff00')
+      expect(tokens().colors.primary).toBe('#ff0000')
+      restoreVersion(system().history![0]!.id)
+      expect(tokens().colors.mine).toBe('#00ff00')
+      expect(useProject.getState().project!.screens[0]!.id).toBe(screenId)
+    })
+
+    it('previews exactly what gets applied when a colour is removed', () => {
+      const other = structuredClone(system())
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+      })
+      const p = savedSystemProposal(other)
+      const paths = diffTokens(p.before, p.after).map((c) => c.path)
+      const preview = normalizeForPreview(p.before, p.after, paths)
+      expect(preview.colors.mine).toBeUndefined()
+      applyProposal(p, paths)
+      expect(tokens()).toEqual(preview)
+    })
+
+    it('keeps a colour used by a component recipe left unticked', () => {
+      const other = structuredClone(system())
+      other.tokens.components = { ...other.tokens.components!, buttonPrimary: 'bg-primary' }
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+        components: { ...tokens().components!, buttonPrimary: 'bg-mine' },
+      })
+      const p = savedSystemProposal(other)
+      const paths = diffTokens(p.before, p.after)
+        .map((c) => c.path)
+        .filter((path) => path !== 'components.buttonPrimary')
+      expect(paths).toContain('colors.mine')
+      applyProposal(p, paths)
+      expect(tokens().components?.buttonPrimary).toBe('bg-mine')
+      expect(tokens().colors.mine).toBe('#00ff00')
+    })
+
+    it('keeps the dark value of a used colour when the target has no dark palette', () => {
+      useProject.getState().addScreen({ name: 'Home', html: '<div class="bg-mine"></div>' })
+      const other = structuredClone(system())
+      delete other.tokens.darkColors
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+        darkColors: { ...tokens().darkColors, mine: '#003300' },
+      })
+      const p = savedSystemProposal(other)
+      applyProposal(
+        p,
+        diffTokens(p.before, p.after).map((c) => c.path),
+      )
+      expect(tokens().darkColors).toEqual({ mine: '#003300' })
+    })
+
+    it('says when a ticked colour removal is overridden', () => {
+      const other = structuredClone(system())
+      other.tokens.components = { ...other.tokens.components!, buttonPrimary: 'bg-primary' }
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+        components: { ...tokens().components!, buttonPrimary: 'bg-mine' },
+      })
+      render(<ProposedChange proposal={savedSystemProposal(other)} />)
+      expect(screen.queryByText('Kept, still in use')).toBeNull()
+      fireEvent.click(
+        screen.getByRole('checkbox', { name: 'Keep change to component/buttonPrimary' }),
+      )
+      expect(screen.getByText('Kept, still in use')).toBeTruthy()
+      expect(screen.getByText(/^0 of 2 changes/)).toBeTruthy()
+    })
+
+    it('applies only the ticked changes', () => {
+      const { before } = switchTo('radius.md')
+      expect(tokens()).toEqual({
+        ...before.tokens,
+        radius: { ...before.tokens.radius, md: '0px' },
+      })
+      expect(system().history!.at(-1)!.label).toBe('Partly switched to Other')
+    })
+
+    it('labels a full switch in the history', () => {
+      switchTo()
+      expect(system().history!.at(-1)!.label).toBe('Switched to Other')
+    })
+
+    it('removes an unused custom colour on restore, and can bring it back', () => {
+      applyPreset('brutalist')
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+      })
+      restoreVersion(system().history![0]!.id)
+      expect(tokens().colors.mine).toBeUndefined()
+      const saved = system().history!.find((v) => v.label === 'Edits before restore')!
+      restoreVersion(saved.id)
+      expect(tokens().colors.mine).toBe('#00ff00')
+    })
+
+    it('is undone in one step, leaving an edit made just before it', () => {
+      const { before } = switchTo()
+      useProject.getState().undo()
+      expect(system().tokens).toEqual(before.tokens)
+      expect(system().history).toEqual(before.history)
+    })
+
+    it('can be rolled back from the history', () => {
+      const { before } = switchTo()
+      restoreVersion(system().history![0]!.id)
+      expect(tokens()).toEqual(before.tokens)
+    })
+
+    it('lists other systems and opens one for review', () => {
+      const current = useProject.getState().project!
+      const other = structuredClone(current)
+      other.id = 'prj_other'
+      other.designSystem.name = 'Other system'
+      other.designSystem.tokens.radius.md = '0px'
+      const rows = [current, other].map(({ id, updatedAt }) => ({ id, updatedAt }))
+      useProjectsList.setState({ projects: rows as ProjectSummary[] })
+      useHomeDetails.setState({
+        details: {
+          [current.id]: { updatedAt: current.updatedAt, project: current },
+          [other.id]: { updatedAt: other.updatedAt, project: other },
+        },
+      })
+      render(<PresetsPanel />)
+      expect(screen.getByText('Your design systems')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: /^Other/ }))
+      expect(useDsEditor.getState().proposal?.title).toBe('Other')
+    })
+
+    it('hides the list when there is nothing to switch to', () => {
+      useProjectsList.setState({ projects: [] })
+      render(<PresetsPanel />)
+      expect(screen.queryByText('Your design systems')).toBeNull()
+    })
   })
 
   it('changes one section by prompt and leaves the rest alone', async () => {

@@ -1,17 +1,22 @@
 import { exportDesignMd } from '@shared/design-system/designmd'
 import { PRESETS } from '@shared/design-system/presets'
+import { diffTokens } from '@shared/design-system/diff'
 import type { SiteImportResult } from '@shared/design-system/site-import'
 import type { DesignSystem, DesignTokens } from '@shared/types'
 import { Check, Copy, Download, Globe, Plus, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
+import { useDesignSystemGroups } from '../../../app/projects-list'
 import { Button } from '../../../components/ui/button'
 import { Input, Textarea } from '../../../components/ui/input'
 import { emit } from '../../../lib/event-bus'
 import { cn } from '../../../lib/utils'
+import { useProject } from '../../../state/project-store'
+import { systemLabel, systemSummary } from '../../home/design-systems'
 import {
   importFromPastedSource,
   importProposal,
   presetProposal,
+  savedSystemProposal,
   showProposal,
   importFromUrl,
   parseDesignFile,
@@ -34,9 +39,45 @@ function Swatches({ tokens, className }: { tokens: DesignTokens; className?: str
 
 /* ---------------- Presets ---------------- */
 
+/** Design systems used by other projects, to switch this one over to. */
+function SavedSystems() {
+  const groups = useDesignSystemGroups()
+  const projectId = useProject((s) => s.project?.id)
+  const tokens = useProject((s) => s.project?.designSystem.tokens)
+  // Leave out systems that would change nothing here.
+  const others = groups.filter(
+    (g) =>
+      tokens &&
+      g.projects.some((p) => p.id !== projectId) &&
+      diffTokens(tokens, savedSystemProposal(g.system).after).length > 0,
+  )
+  if (!others.length) return null
+  return (
+    <section className="mb-5">
+      <SectionTitle>Your design systems</SectionTitle>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
+        {others.map(({ system }) => (
+          <button
+            key={system.id}
+            onClick={() => showProposal(savedSystemProposal(system))}
+            className="rounded-xl border border-line bg-panel-2/40 p-2.5 text-left hover:border-brand/60 hover:bg-panel-hover"
+          >
+            <Swatches tokens={system.tokens} />
+            <div className="mt-2 truncate text-ui-lg font-medium text-ink">
+              {systemLabel(system)}
+            </div>
+            <div className="truncate text-ui text-ink-3">{systemSummary(system)}</div>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function PresetsPanel() {
   return (
     <div>
+      <SavedSystems />
       <p className="mb-3 text-ui-md text-ink-2">
         Start from a preset, then tune it. Pick one to compare it with your system on a real screen
         before applying.

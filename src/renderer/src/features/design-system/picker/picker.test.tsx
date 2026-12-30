@@ -39,6 +39,7 @@ const { setBridge } = await import('../../../platform')
 const { createEmptyProject, useProject } = await import('../../../state/project-store')
 const { usePicker } = await import('./picker-store')
 const { DesignSystemsSection } = await import('./DesignSystemsSection')
+const { saveExistingSystem } = await import('./save')
 const { groupDesignSystems } = await import('../../home/design-systems')
 const { DEFAULT_TOKENS } = await import('@shared/design-system/defaults')
 
@@ -83,6 +84,22 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   setBridge(null)
+})
+
+describe('fine-tuning a shared system', () => {
+  it('keeps the dark value of a colour only one project has', async () => {
+    const borrower = createEmptyProject('A')
+    borrower.designSystem.tokens.colors.mine = '#00ff00'
+    borrower.designSystem.tokens.darkColors = { mine: '#003300' }
+    store.set(borrower.id, borrower)
+    const tokens = structuredClone(DEFAULT_TOKENS)
+    tokens.darkColors = { background: '#000000' }
+    await saveExistingSystem({ projectIds: [borrower.id], name: 'B', tokens })
+    expect(store.get(borrower.id)!.designSystem.tokens.darkColors).toEqual({
+      background: '#000000',
+      mine: '#003300',
+    })
+  })
 })
 
 describe('design-system picker', () => {
