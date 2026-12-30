@@ -126,6 +126,24 @@ describe('design-system actions', () => {
       expect(tokens()).toEqual(preview)
     })
 
+    it('keeps a colour used by a component recipe left unticked', () => {
+      const other = structuredClone(system())
+      other.tokens.components = { ...other.tokens.components!, buttonPrimary: 'bg-primary' }
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+        components: { ...tokens().components!, buttonPrimary: 'bg-mine' },
+      })
+      const p = savedSystemProposal(other)
+      const paths = diffTokens(p.before, p.after)
+        .map((c) => c.path)
+        .filter((path) => path !== 'components.buttonPrimary')
+      expect(paths).toContain('colors.mine')
+      applyProposal(p, paths)
+      expect(tokens().components?.buttonPrimary).toBe('bg-mine')
+      expect(tokens().colors.mine).toBe('#00ff00')
+    })
+
     it('applies only the ticked changes', () => {
       const { before } = switchTo('radius.md')
       expect(tokens()).toEqual({

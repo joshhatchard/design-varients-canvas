@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_TOKENS } from './defaults'
-import { tokenUsage } from './usage'
+import { colorsInUse, tokenUsage } from './usage'
+
+describe('colorsInUse', () => {
+  it('finds logical border colours', () => {
+    const html = '<div class="border-s-mine md:border-e-yours/50"></div>'
+    expect(colorsInUse(['mine', 'yours', 'unused'], [html])).toEqual(['mine', 'yours'])
+  })
+})
 
 describe('tokenUsage', () => {
   it('counts token classes, pages and layers', () => {

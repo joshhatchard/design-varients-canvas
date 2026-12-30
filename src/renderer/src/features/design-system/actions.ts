@@ -19,7 +19,7 @@ import { getBridge } from '../../platform'
 import { runAI } from '../../state/ai-runner'
 import { generateDesignSystemVariants } from '../../state/generation'
 import { useProject } from '../../state/project-store'
-import { systemLabel } from '../home/design-systems'
+import { SWITCHED_LABEL, systemLabel } from '../home/design-systems'
 import { useDsEditor, type Proposal } from './editor-store'
 import { fetchSite } from './fetch-site'
 
@@ -59,13 +59,16 @@ export function commitTokens(tokens: DesignTokens, meta: VersionMeta, base = ds(
 }
 
 /**
- * `next` plus the custom colours it lacks that screens still use, so replacing
- * the whole set never leaves part of a screen uncoloured.
+ * `next` plus the custom colours it lacks that screens or its own component
+ * recipes still use, so removing colours never leaves anything uncoloured.
  */
 function keepUsedColors(next: DesignTokens): DesignTokens {
   const { designSystem, screens } = useProject.getState().project!
   const { colors, darkColors } = designSystem.tokens
-  const sources = screens.flatMap((s) => s.variants.flatMap((v) => [v.html, v.script ?? '']))
+  const sources = [
+    ...screens.flatMap((s) => s.variants.flatMap((v) => [v.html, v.script ?? ''])),
+    ...Object.values(next.components ?? {}),
+  ]
   const missing = Object.keys(colors).filter((name) => !(name in next.colors))
   const out = structuredClone(next)
   for (const name of colorsInUse(missing, sources)) {
@@ -164,7 +167,8 @@ export function normalizeForPreview(
 ): DesignTokens {
   // With everything ticked, take `after` as is so it matches its source exactly.
   const all = diffTokens(before, after).every((c) => paths.includes(c.path))
-  const next = all ? after : applyChanges(before, after, paths)
+  // A recipe left unticked may still need a colour whose removal is ticked.
+  const next = keepUsedColors(all ? after : applyChanges(before, after, paths))
   // `next` is a complete set: filling gaps from it keeps removed colours removed.
   return normalizeTokens(next, next)
 }
@@ -253,7 +257,7 @@ export function savedSystemProposal(system: DesignSystem): Proposal {
     ...(kept.length ? { summary: `Keeps colours your screens still use: ${kept.join(', ')}` } : {}),
     before: structuredClone(ds().tokens),
     after,
-    meta: { label: `Switched to ${label}`, source: 'preset' },
+    meta: { label: `${SWITCHED_LABEL}${label}`, source: 'preset' },
   }
 }
 

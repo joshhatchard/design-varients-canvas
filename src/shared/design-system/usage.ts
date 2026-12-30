@@ -16,7 +16,7 @@ export interface TokenUsage {
 }
 
 const COLOR_PREFIX =
-  '(?:bg|text|border(?:-[trblxy])?|ring|ring-offset|outline|divide|fill|stroke|decoration|from|via|to|accent|caret|shadow)'
+  '(?:bg|text|border(?:-[trblxyse])?|ring|ring-offset|outline|divide|fill|stroke|decoration|from|via|to|accent|caret|shadow)'
 
 /** Which of these colours appear in the sources, as a class or a CSS variable. */
 export function colorsInUse(names: string[], sources: string[]): string[] {

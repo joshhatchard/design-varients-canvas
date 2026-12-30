@@ -1,10 +1,20 @@
+import { currentVersionId } from '@shared/design-system/history'
 import type { DesignSystem, Project } from '@shared/types'
 
 export interface SystemGroup {
-  /** The newest project's copy of the system. */
+  /** The newest project's copy, preferring one that didn't switch to these tokens. */
   system: DesignSystem
   /** Projects that use exactly these tokens, newest first. */
   projects: Project[]
+}
+
+/** Starts the history label of a switch to another project's system. */
+export const SWITCHED_LABEL = 'Switched to '
+
+/** Whether the current tokens came from a switch (or restoring one). */
+function isBorrowed(ds: DesignSystem): boolean {
+  const id = currentVersionId(ds)
+  return !!ds.history?.find((v) => v.id === id)?.label.includes(SWITCHED_LABEL)
 }
 
 /** One card per distinct token set: projects that share a system are counted together. */
@@ -14,8 +24,11 @@ export function groupDesignSystems(projects: readonly Project[]): SystemGroup[] 
   for (const p of sorted) {
     const key = JSON.stringify(p.designSystem.tokens)
     const g = groups.get(key)
-    if (g) g.projects.push(p)
-    else groups.set(key, { system: p.designSystem, projects: [p] })
+    if (g) {
+      // A project that switched keeps its own name; don't show the system under it.
+      if (isBorrowed(g.system) && !isBorrowed(p.designSystem)) g.system = p.designSystem
+      g.projects.push(p)
+    } else groups.set(key, { system: p.designSystem, projects: [p] })
   }
   return [...groups.values()]
 }
