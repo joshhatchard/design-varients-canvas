@@ -7,6 +7,9 @@ import { Button } from '../../../components/ui/button'
 import { SegmentedControl } from '../../../components/ui/segmented'
 import { emit } from '../../../lib/event-bus'
 import { cn } from '../../../lib/utils'
+import { getBridge } from '../../../platform'
+import { projectFromDesignSystem } from '../../home/project-actions'
+import { saveToLibrary } from '../library'
 import { AdvancedTokens } from './AdvancedTokens'
 import { FlowHeader } from './FlowHeader'
 import { usePicker, type TuneDraft } from './picker-store'
@@ -85,11 +88,22 @@ function FineTuneView({
         close()
         return
       }
-      const p = await saveNewSystem({ name, tokens: draft.tokens, brief: draft.origin.brief })
+      const system =
+        draft.origin.kind === 'library'
+          ? await saveToLibrary(
+              { ...draft.origin.system, name, tokens: draft.tokens },
+              what === 'save' ? draft.origin.system.id : undefined,
+            )
+          : await saveNewSystem({ name, tokens: draft.tokens, brief: draft.origin.brief })
+      if (what === 'start') {
+        const p = projectFromDesignSystem(system, name)
+        await getBridge().projects.save(p)
+        onStartProject(p)
+      } else {
+        emit({ type: 'toast', level: 'success', message: `Saved “${name}” to the library.` })
+      }
       onSaved()
       close()
-      if (what === 'start') onStartProject(p)
-      else emit({ type: 'toast', level: 'success', message: `Saved “${name}”.` })
     } catch (e) {
       emit({
         type: 'toast',
@@ -187,9 +201,9 @@ function FineTuneView({
             onAppearance={setAppearance}
           />
           <p className="mt-8 text-ui-md text-ink-3">
-            {isNew
-              ? 'Saving keeps it on home, ready for any project.'
-              : 'Saving updates every project that uses this system.'}
+            {draft.origin.kind === 'existing'
+              ? 'Saving updates every project that uses this system.'
+              : 'Saved systems are available in the library.'}
           </p>
         </aside>
       </div>

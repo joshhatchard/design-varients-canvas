@@ -252,7 +252,7 @@ export function presetProposal(id: string): Proposal | null {
   }
 }
 
-/** Another project's design system as a proposal (its tokens only). */
+/** A library or project design system as a proposal for its visual tokens. */
 export function savedSystemProposal(system: DesignSystem): Proposal {
   const label = systemLabel(system)
   const own = normalizeTokens(system.tokens, system.tokens)

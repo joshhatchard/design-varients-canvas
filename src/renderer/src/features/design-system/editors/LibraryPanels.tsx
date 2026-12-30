@@ -25,6 +25,7 @@ import {
   saveTokensJson,
   setGuidelines,
 } from '../actions'
+import { useDesignSystemLibrary } from '../library'
 import { SectionTitle } from './fields'
 
 function Swatches({ tokens, className }: { tokens: DesignTokens; className?: string }) {
@@ -39,24 +40,34 @@ function Swatches({ tokens, className }: { tokens: DesignTokens; className?: str
 
 /* ---------------- Presets ---------------- */
 
-/** Design systems used by other projects, to switch this one over to. */
 function SavedSystems() {
+  const library = useDesignSystemLibrary()
   const groups = useDesignSystemGroups()
   const projectId = useProject((s) => s.project?.id)
   const tokens = useProject((s) => s.project?.designSystem.tokens)
+  if (!tokens) return null
   // Leave out systems that would change nothing here.
-  const others = groups.filter(
-    (g) =>
-      tokens &&
-      g.projects.some((p) => p.id !== projectId) &&
-      diffTokens(tokens, savedSystemProposal(g.system).after).length > 0,
+  const changesLook = (system: DesignSystem) =>
+    diffTokens(tokens, savedSystemProposal(system).after).length > 0
+  const others = groups
+    .filter((g) => g.projects.some((p) => p.id !== projectId))
+    .map((g) => g.system)
+    .filter(changesLook)
+  return (
+    <>
+      <SystemChoices title="Library" systems={library.filter(changesLook)} />
+      <SystemChoices title="Your design systems" systems={others} />
+    </>
   )
-  if (!others.length) return null
+}
+
+function SystemChoices({ title, systems }: { title: string; systems: DesignSystem[] }) {
+  if (!systems.length) return null
   return (
     <section className="mb-5">
-      <SectionTitle>Your design systems</SectionTitle>
+      <SectionTitle>{title}</SectionTitle>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
-        {others.map(({ system }) => (
+        {systems.map((system) => (
           <button
             key={system.id}
             onClick={() => showProposal(savedSystemProposal(system))}

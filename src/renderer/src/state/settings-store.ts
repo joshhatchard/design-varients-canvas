@@ -73,6 +73,7 @@ export const useSettings = create<SettingsState>()((set, get) => ({
   async reset(options) {
     const prev = get().settings
     const next = structuredClone(DEFAULT_SETTINGS)
+    if (prev.designSystemLibrary) next.designSystemLibrary = prev.designSystemLibrary
     if (!options?.everything) {
       next.providers.anthropic.apiKey = prev.providers.anthropic.apiKey
       next.onboardingCompleted = prev.onboardingCompleted

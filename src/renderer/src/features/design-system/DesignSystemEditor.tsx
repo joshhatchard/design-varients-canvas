@@ -37,6 +37,7 @@ import { TypographyEditor } from './editors/TypographyEditor'
 import { editorRightInset, timeAgo } from './format'
 import { HistoryList } from './HistoryList'
 import { ProposedChange } from './ProposedChange'
+import { SaveToLibraryButton } from './SaveToLibraryButton'
 import { ScreenPreview } from './ScreenPreview'
 import { usePreviewScreen, usePreviewScreens, useTokenUsage } from './usePreviewScreens'
 import { VariantsBlock } from './VariantsBlock'
@@ -437,9 +438,12 @@ function LibraryPage({ ds, tab }: { ds: DesignSystem; tab: EditorTab }) {
             title="Overview"
             subtitle="Change the whole system at once, or open a section"
             actions={
-              <Button variant="outline" onClick={() => setTab('presets')}>
-                <Layers className="h-3.5 w-3.5" /> Presets
-              </Button>
+              <>
+                <SaveToLibraryButton system={ds} />
+                <Button variant="outline" onClick={() => setTab('presets')}>
+                  <Layers className="h-3.5 w-3.5" /> Presets
+                </Button>
+              </>
             }
           />
           <Summary ds={ds} />

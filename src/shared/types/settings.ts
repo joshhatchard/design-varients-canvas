@@ -1,3 +1,4 @@
+import type { DesignSystem } from './design-system'
 import type { DevicePreset } from './screen'
 import type { ProviderId } from './ai'
 
@@ -24,6 +25,8 @@ export interface ExportSettings {
 }
 
 export interface AppSettings {
+  /** Reusable design systems saved independently of projects. */
+  designSystemLibrary?: DesignSystem[]
   /** How many variants each generation produces (1..8). */
   variantCount: number
   provider: ProviderId

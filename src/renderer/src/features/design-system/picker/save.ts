@@ -1,36 +1,25 @@
-import { createDesignSystem, EMPTY_BRIEF } from '@shared/design-system/defaults'
+import { EMPTY_BRIEF } from '@shared/design-system/defaults'
 import { recordVersion } from '@shared/design-system/history'
 import { normalizeTokens } from '@shared/design-system/normalize'
 import { nowIso } from '@shared/ids'
-import type { DesignBrief, DesignTokens, Project, ProjectId } from '@shared/types'
+import type { DesignBrief, DesignSystem, DesignTokens, ProjectId } from '@shared/types'
 import { getBridge } from '../../../platform'
 import { useProject } from '../../../state/project-store'
 import { FINE_TUNED_LABEL } from '../../home/design-systems'
-import { projectFromDesignSystem } from '../../home/project-actions'
-
-/**
- * Saving from the fine-tune view. Design systems live inside projects, so:
- *  - a new system becomes a new (empty) project carrying it, which is what
- *    shows up as its card on home and what "start designing" opens;
- *  - an existing system is written to every project that uses it, with a
- *    version in each project's history so it can be rolled back.
- */
+import { saveToLibrary } from '../library'
 
 export async function saveNewSystem(args: {
   name: string
   tokens: DesignTokens
   brief?: Partial<DesignBrief>
-}): Promise<Project> {
+}): Promise<DesignSystem> {
   const name = args.name.trim() || 'Untitled system'
-  const ds = {
-    ...createDesignSystem(name),
+  return saveToLibrary({
+    name,
+    guidelines: [],
     tokens: normalizeTokens(args.tokens),
     brief: { ...structuredClone(EMPTY_BRIEF), productName: name, ...args.brief },
-  }
-  const p = projectFromDesignSystem(ds, name)
-  p.designSystem.name = name
-  await getBridge().projects.save(p)
-  return p
+  })
 }
 
 /** The tuned tokens over a project's own, keeping the dark values of its extra colours. */

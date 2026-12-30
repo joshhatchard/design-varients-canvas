@@ -1,6 +1,7 @@
 import type { DesignSystem } from '@shared/types'
 import { Button } from '../../components/ui/button'
 import { Dialog } from '../../components/ui/dialog'
+import { SaveToLibraryButton } from './SaveToLibraryButton'
 
 /** Read-only view of every token in a design system. */
 export function TokensDialog({
@@ -21,9 +22,12 @@ export function TokensDialog({
       title={system.name}
       description="Design tokens"
       footer={
-        <Button variant="danger" onClick={onDelete}>
-          Delete
-        </Button>
+        <>
+          <SaveToLibraryButton system={system} />
+          <Button variant="danger" onClick={onDelete}>
+            Delete
+          </Button>
+        </>
       }
     >
       <div className="space-y-5 px-6 py-5">

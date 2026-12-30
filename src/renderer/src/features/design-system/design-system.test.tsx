@@ -3,11 +3,12 @@ import { createMockProvider } from '@shared/ai/providers/mock'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { diffTokens } from '@shared/design-system/diff'
 import type { DvBridge } from '@shared/bridge'
-import type { ProjectSummary } from '@shared/types'
+import { DEFAULT_SETTINGS, type ProjectSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProjectsList } from '../../app/projects-list'
 import { setBridge } from '../../platform'
 import { useProject } from '../../state/project-store'
+import { useSettings } from '../../state/settings-store'
 import { useUI } from '../../state/ui-store'
 import { useHomeDetails } from '../home/home-store'
 import {
@@ -32,6 +33,7 @@ import { useDsEditor } from './editor-store'
 import { ColorEditor } from './editors/ColorEditor'
 import { PresetsPanel } from './editors/LibraryPanels'
 import { ComponentEditor } from './editors/ShapeEditors'
+import { SaveToLibraryButton } from './SaveToLibraryButton'
 
 // Offline AI: the mock provider answers the design-system prompt contracts.
 vi.mock('../../state/ai-runner', () => ({
@@ -66,6 +68,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  useSettings.setState({ settings: structuredClone(DEFAULT_SETTINGS) })
   setBridge(null)
 })
 
@@ -237,6 +240,39 @@ describe('design-system actions', () => {
       expect(screen.getByText('Your design systems')).toBeTruthy()
       fireEvent.click(screen.getByRole('button', { name: /^Other/ }))
       expect(useDsEditor.getState().proposal?.title).toBe('Other')
+    })
+
+    it('saves a project look and applies it from the library in another project', async () => {
+      const save = vi.fn().mockResolvedValue(undefined)
+      setBridge({ settings: { save } } as unknown as DvBridge)
+      const original = system()
+      const draft = structuredClone(original.tokens)
+      draft.radius.md = '0px'
+      useProject.getState().setTokens(draft)
+      const button = render(<SaveToLibraryButton system={system()} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Save to library' }))
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Save to library' })).toBeEnabled(),
+      )
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          designSystemLibrary: [expect.objectContaining({ tokens: draft })],
+        }),
+      )
+      button.unmount()
+
+      const target = useProject.getState().newProject('Another project')
+      useProjectsList.setState({ projects: [] })
+      render(<PresetsPanel />)
+      fireEvent.click(screen.getByRole('button', { name: /^Demo/ }))
+      const proposal = useDsEditor.getState().proposal!
+      applyProposal(
+        proposal,
+        diffTokens(proposal.before, proposal.after).map((c) => c.path),
+      )
+      expect(tokens().radius.md).toBe('0px')
+      expect(system().brief).toEqual(target.designSystem.brief)
+      expect(system().history?.at(-1)?.label).toBe('Switched to Demo')
     })
 
     it('hides the list when there is nothing to switch to', () => {
