@@ -47,21 +47,35 @@ function SavedSystems() {
   const tokens = useProject((s) => s.project?.designSystem.tokens)
   if (!tokens) return null
   // Leave out systems that would change nothing here.
-  const changesLook = (system: DesignSystem) =>
-    diffTokens(tokens, savedSystemProposal(system).after).length > 0
+  const hasChanges = (system: DesignSystem, includeGuidelines = false) => {
+    const proposal = savedSystemProposal(system, includeGuidelines)
+    return proposal.guidelines !== undefined || diffTokens(tokens, proposal.after).length > 0
+  }
   const others = groups
     .filter((g) => g.projects.some((p) => p.id !== projectId))
     .map((g) => g.system)
-    .filter(changesLook)
+    .filter((system) => hasChanges(system))
   return (
     <>
-      <SystemChoices title="Library" systems={library.filter(changesLook)} />
+      <SystemChoices
+        title="Library"
+        systems={library.filter((system) => hasChanges(system, true))}
+        includeGuidelines
+      />
       <SystemChoices title="Your design systems" systems={others} />
     </>
   )
 }
 
-function SystemChoices({ title, systems }: { title: string; systems: DesignSystem[] }) {
+function SystemChoices({
+  title,
+  systems,
+  includeGuidelines = false,
+}: {
+  title: string
+  systems: DesignSystem[]
+  includeGuidelines?: boolean
+}) {
   if (!systems.length) return null
   return (
     <section className="mb-5">
@@ -70,7 +84,7 @@ function SystemChoices({ title, systems }: { title: string; systems: DesignSyste
         {systems.map((system) => (
           <button
             key={system.id}
-            onClick={() => showProposal(savedSystemProposal(system))}
+            onClick={() => showProposal(savedSystemProposal(system, includeGuidelines))}
             className="rounded-xl border border-line bg-panel-2/40 p-2.5 text-left hover:border-brand/60 hover:bg-panel-hover"
           >
             <Swatches tokens={system.tokens} />

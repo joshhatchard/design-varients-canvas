@@ -1,5 +1,10 @@
 import { ALL_SECTIONS } from '@shared/design-system/normalize'
-import type { DesignSystemVersion, DesignTokens, TokenSection } from '@shared/types'
+import type {
+  DesignGuideline,
+  DesignSystemVersion,
+  DesignTokens,
+  TokenSection,
+} from '@shared/types'
 import { create } from 'zustand'
 import { useUI } from '../../state/ui-store'
 
@@ -21,6 +26,8 @@ export interface Proposal {
   section?: TokenSection
   before: DesignTokens
   after: DesignTokens
+  /** Guidelines that replace the project rules when the whole system is applied. */
+  guidelines?: DesignGuideline[]
   meta: { label: string; source: DesignSystemVersion['source'] }
   /** Extra work after applying (e.g. resolve the option group). */
   onApplied?: () => void

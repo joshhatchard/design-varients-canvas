@@ -1,4 +1,4 @@
-import { EMPTY_BRIEF } from '@shared/design-system/defaults'
+import { createDesignSystem, EMPTY_BRIEF } from '@shared/design-system/defaults'
 import { recordVersion } from '@shared/design-system/history'
 import { normalizeTokens } from '@shared/design-system/normalize'
 import { nowIso } from '@shared/ids'
@@ -6,20 +6,18 @@ import type { DesignBrief, DesignSystem, DesignTokens, ProjectId } from '@shared
 import { getBridge } from '../../../platform'
 import { useProject } from '../../../state/project-store'
 import { FINE_TUNED_LABEL } from '../../home/design-systems'
-import { saveToLibrary } from '../library'
 
-export async function saveNewSystem(args: {
+export function createNewSystem(args: {
   name: string
   tokens: DesignTokens
   brief?: Partial<DesignBrief>
-}): Promise<DesignSystem> {
+}): DesignSystem {
   const name = args.name.trim() || 'Untitled system'
-  return saveToLibrary({
-    name,
-    guidelines: [],
+  return {
+    ...createDesignSystem(name),
     tokens: normalizeTokens(args.tokens),
     brief: { ...structuredClone(EMPTY_BRIEF), productName: name, ...args.brief },
-  })
+  }
 }
 
 /** The tuned tokens over a project's own, keeping the dark values of its extra colours. */

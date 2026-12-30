@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockProvider } from '@shared/ai/providers/mock'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { diffTokens } from '@shared/design-system/diff'
@@ -248,7 +248,8 @@ describe('design-system actions', () => {
       const original = system()
       const draft = structuredClone(original.tokens)
       draft.radius.md = '0px'
-      useProject.getState().setTokens(draft)
+      const guidelines = [{ id: 'saved-rule', text: 'Use a single primary action.' }]
+      useProject.getState().updateDesignSystem({ tokens: draft, guidelines })
       const button = render(<SaveToLibraryButton system={system()} />)
       fireEvent.click(screen.getByRole('button', { name: 'Save to library' }))
       await waitFor(() =>
@@ -256,7 +257,7 @@ describe('design-system actions', () => {
       )
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({
-          designSystemLibrary: [expect.objectContaining({ tokens: draft })],
+          designSystemLibrary: [expect.objectContaining({ tokens: draft, guidelines })],
         }),
       )
       button.unmount()
@@ -266,13 +267,34 @@ describe('design-system actions', () => {
       render(<PresetsPanel />)
       fireEvent.click(screen.getByRole('button', { name: /^Demo/ }))
       const proposal = useDsEditor.getState().proposal!
-      applyProposal(
-        proposal,
-        diffTokens(proposal.before, proposal.after).map((c) => c.path),
-      )
+      render(<ProposedChange proposal={proposal} />)
+      expect(screen.getByText(guidelines[0]!.text)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Apply to all screens' }))
       expect(tokens().radius.md).toBe('0px')
+      expect(system().guidelines).toEqual(guidelines)
       expect(system().brief).toEqual(target.designSystem.brief)
       expect(system().history?.at(-1)?.label).toBe('Switched to Demo')
+      act(() => useProject.getState().undo())
+      expect(system()).toEqual(target.designSystem)
+    })
+
+    it('can apply saved guidelines when the tokens already match', () => {
+      useProjectsList.setState({ projects: [] })
+      const current = system()
+      useProject.getState().updateDesignSystem({
+        guidelines: [{ id: 'old-rule', text: 'Use two primary actions.' }],
+      })
+      useSettings.setState({
+        settings: {
+          ...DEFAULT_SETTINGS,
+          designSystemLibrary: [{ ...current, name: 'Saved' }],
+        },
+      })
+      render(<PresetsPanel />)
+      fireEvent.click(screen.getByRole('button', { name: /^Saved/ }))
+      render(<ProposedChange proposal={useDsEditor.getState().proposal!} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Apply to all screens' }))
+      expect(system().guidelines).toEqual([])
     })
 
     it('hides the list when there is nothing to switch to', () => {
