@@ -2,7 +2,13 @@ import { create } from 'zustand'
 import { proposeDesignSystems, type DesignSystemOption } from '@shared/ai/engine'
 import { normalizeTokens } from '@shared/design-system/normalize'
 import { getPreset } from '@shared/design-system/presets'
-import type { DesignBrief, DesignSystem, DesignTokens, ProjectId } from '@shared/types'
+import type {
+  DesignBrief,
+  DesignGuideline,
+  DesignSystem,
+  DesignTokens,
+  ProjectId,
+} from '@shared/types'
 import { runAI } from '../../../state/ai-runner'
 import { useUI } from '../../../state/ui-store'
 
@@ -23,7 +29,12 @@ export interface PickerOption extends DesignSystemOption {
 export type TuneOrigin =
   | { kind: 'library'; system: DesignSystem }
   | { kind: 'new'; brief?: Partial<DesignBrief> }
-  | { kind: 'existing'; projectIds: ProjectId[]; brief?: Partial<DesignBrief> }
+  | {
+      kind: 'existing'
+      projectIds: ProjectId[]
+      brief?: Partial<DesignBrief>
+      guidelines: DesignGuideline[]
+    }
 
 export interface TuneDraft {
   name: string
@@ -57,6 +68,7 @@ interface PickerState {
     name: string
     tokens: DesignTokens
     projectIds: ProjectId[]
+    guidelines: DesignGuideline[]
     brief?: Partial<DesignBrief>
   }): void
   openSaved(system: DesignSystem): void
@@ -149,7 +161,7 @@ export const usePicker = create<PickerState>()((set, get) => ({
     })
   },
 
-  openExisting({ name, tokens, projectIds, brief }) {
+  openExisting({ name, tokens, projectIds, brief, guidelines }) {
     stopGenerating()
     const t = normalizeTokens(tokens)
     set({
@@ -162,7 +174,7 @@ export const usePicker = create<PickerState>()((set, get) => ({
         originalName: name,
         tokens: t,
         original: t,
-        origin: { kind: 'existing', projectIds, brief },
+        origin: { kind: 'existing', projectIds, brief, guidelines },
       },
     })
   },

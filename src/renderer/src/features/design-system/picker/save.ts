@@ -2,7 +2,13 @@ import { createDesignSystem, EMPTY_BRIEF } from '@shared/design-system/defaults'
 import { recordVersion } from '@shared/design-system/history'
 import { normalizeTokens } from '@shared/design-system/normalize'
 import { nowIso } from '@shared/ids'
-import type { DesignBrief, DesignSystem, DesignTokens, ProjectId } from '@shared/types'
+import type {
+  DesignBrief,
+  DesignGuideline,
+  DesignSystem,
+  DesignTokens,
+  ProjectId,
+} from '@shared/types'
 import { getBridge } from '../../../platform'
 import { useProject } from '../../../state/project-store'
 import { FINE_TUNED_LABEL } from '../../home/design-systems'
@@ -11,11 +17,13 @@ export function createNewSystem(args: {
   name: string
   tokens: DesignTokens
   brief?: Partial<DesignBrief>
+  guidelines?: DesignGuideline[]
 }): DesignSystem {
   const name = args.name.trim() || 'Untitled system'
   return {
     ...createDesignSystem(name),
     tokens: normalizeTokens(args.tokens),
+    guidelines: structuredClone(args.guidelines ?? []),
     brief: { ...structuredClone(EMPTY_BRIEF), productName: name, ...args.brief },
   }
 }

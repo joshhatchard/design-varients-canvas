@@ -31,7 +31,7 @@ export function FineTune({
 }: {
   /** After a save: refresh home's lists. */
   onSaved(): void
-  /** "Start a project": open the new project on the canvas. */
+  /** Open the new project on the canvas. */
   onStartProject(p: Project): void
 }) {
   const draft = usePicker((s) => s.draft)
@@ -91,10 +91,26 @@ function FineTuneView({
       const system =
         draft.origin.kind === 'library'
           ? { ...draft.origin.system, name, tokens: draft.tokens }
-          : createNewSystem({ name, tokens: draft.tokens, brief: draft.origin.brief })
+          : createNewSystem({
+              name,
+              tokens: draft.tokens,
+              brief: draft.origin.brief,
+              guidelines: draft.origin.kind === 'existing' ? draft.origin.guidelines : undefined,
+            })
       if (what === 'start') {
         const p = projectFromDesignSystem(system, name)
         await getBridge().projects.save(p)
+        if (isNew) {
+          try {
+            await saveToLibrary(system)
+          } catch {
+            emit({
+              type: 'toast',
+              level: 'error',
+              message: 'Project created. The design system could not be saved to the library.',
+            })
+          }
+        }
         onStartProject(p)
       } else {
         await saveToLibrary(
@@ -140,7 +156,7 @@ function FineTuneView({
             )}
             {draft.origin.kind !== 'existing' && (
               <Button disabled={saving} onClick={() => void run('start')}>
-                Start a project
+                {isNew ? 'Save and start a project' : 'Start a project'}
               </Button>
             )}
             {!isNew && (

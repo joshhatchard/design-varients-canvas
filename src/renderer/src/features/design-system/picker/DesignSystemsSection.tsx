@@ -104,6 +104,7 @@ export function DesignSystemsSection({
                     tokens: g.system.tokens,
                     projectIds: g.projects.map((p) => p.id),
                     brief: g.system.brief,
+                    guidelines: g.system.guidelines,
                   })
                 }
                 onStartProject={() =>

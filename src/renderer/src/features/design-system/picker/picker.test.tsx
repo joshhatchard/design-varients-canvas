@@ -194,6 +194,37 @@ describe('design-system picker', () => {
     expect(useSettings.getState().settings.designSystemLibrary).toEqual([saved])
   })
 
+  it('copies project guidelines when saving a new library entry from Home', async () => {
+    const project = createEmptyProject('Ledger')
+    const guidelines = [{ id: 'rule', text: 'Use one primary action per screen.' }]
+    project.designSystem.guidelines = guidelines
+    render(
+      <DesignSystemsSection
+        systems={groupDesignSystems([project])}
+        onChanged={vi.fn()}
+        onOpenProject={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open Ledger' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save as new system' }))
+    await waitFor(() => expect(usePicker.getState().view).toBe('list'))
+    expect(useSettings.getState().settings.designSystemLibrary?.[0]?.guidelines).toEqual(guidelines)
+  })
+
+  it('saves a new draft to the library and starts a project in one action', async () => {
+    act(() => usePicker.getState().choosePreset('neutral'))
+    const onOpenProject = vi.fn()
+    render(<DesignSystemsSection systems={[]} onChanged={vi.fn()} onOpenProject={onOpenProject} />)
+    fireEvent.change(screen.getByLabelText('Design system name'), { target: { value: 'Ledger' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save and start a project' }))
+    await waitFor(() => expect(onOpenProject).toHaveBeenCalledOnce())
+    const [project] = store.values()
+    expect(project?.name).toBe('Ledger')
+    expect(useSettings.getState().settings.designSystemLibrary).toEqual([
+      expect.objectContaining({ name: 'Ledger', tokens: project?.designSystem.tokens }),
+    ])
+  })
+
   it('keeps a new draft open when project creation fails, without saving a library entry', async () => {
     const { bridge } = fakeBridge()
     const saveProject = vi.spyOn(bridge.projects, 'save').mockRejectedValue(new Error('disk full'))
@@ -202,9 +233,9 @@ describe('design-system picker', () => {
     act(() => usePicker.getState().choosePreset('neutral'))
     const onOpenProject = vi.fn()
     render(<DesignSystemsSection systems={[]} onChanged={vi.fn()} onOpenProject={onOpenProject} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Start a project' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save and start a project' }))
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Start a project' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Save and start a project' })).toBeEnabled(),
     )
     expect(saveProject).toHaveBeenCalledOnce()
     expect(saveSettings).not.toHaveBeenCalled()
