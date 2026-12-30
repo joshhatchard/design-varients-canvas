@@ -110,7 +110,9 @@ describe('Canvas', () => {
         <ToolPill />
       </>,
     )
+    const startingViewport = useProject.getState().project!.viewport
     fireEvent.wheel(screen.getByTestId('canvas'), { deltaX: 1500, deltaY: 1000 })
+    expect(useProject.getState().project!.viewport).not.toEqual(startingViewport)
     expect(screen.getByRole('button', { name: 'Show design system' })).toBeTruthy()
 
     fireEvent.pointerDown(screen.getByRole('button', { name: 'New design system' }), {
