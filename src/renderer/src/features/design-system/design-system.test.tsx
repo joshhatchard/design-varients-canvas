@@ -150,6 +150,25 @@ describe('design-system actions', () => {
         ...before.tokens,
         radius: { ...before.tokens.radius, md: '0px' },
       })
+      expect(system().history!.at(-1)!.label).toBe('Partly switched to Other')
+    })
+
+    it('labels a full switch in the history', () => {
+      switchTo()
+      expect(system().history!.at(-1)!.label).toBe('Switched to Other')
+    })
+
+    it('removes an unused custom colour on restore, and can bring it back', () => {
+      applyPreset('brutalist')
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+      })
+      restoreVersion(system().history![0]!.id)
+      expect(tokens().colors.mine).toBeUndefined()
+      const saved = system().history!.find((v) => v.label === 'Edits before restore')!
+      restoreVersion(saved.id)
+      expect(tokens().colors.mine).toBe('#00ff00')
     })
 
     it('can be undone', () => {

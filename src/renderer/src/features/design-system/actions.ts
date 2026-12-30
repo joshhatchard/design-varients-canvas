@@ -180,8 +180,15 @@ export function showProposal(p: Proposal): void {
 
 /** Applies the ticked changes of a proposal and saves a version. */
 export function applyProposal(p: Proposal, selectedPaths: Iterable<string>): void {
-  const next = normalizeForPreview(p.before, p.after, [...selectedPaths])
-  commitTokens(next, p.meta, next)
+  const paths = [...selectedPaths]
+  const next = normalizeForPreview(p.before, p.after, paths)
+  // Taking only some of another system's changes isn't switching to it.
+  const partial = diffTokens(p.before, p.after).some((c) => !paths.includes(c.path))
+  const label =
+    partial && p.meta.label.startsWith(SWITCHED_LABEL)
+      ? `Partly switched to ${p.meta.label.slice(SWITCHED_LABEL.length)}`
+      : p.meta.label
+  commitTokens(next, { ...p.meta, label }, next)
   p.onApplied?.()
   useDsEditor.getState().setProposal(null)
 }
