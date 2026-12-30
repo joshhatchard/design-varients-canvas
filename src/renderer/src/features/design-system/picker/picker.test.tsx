@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DvBridge } from '@shared/bridge'
-import { DEFAULT_SETTINGS, type DesignTokens, type Project } from '@shared/types'
+import { DEFAULT_SETTINGS, type AppSettings, type DesignTokens, type Project } from '@shared/types'
 
 // Iframes aren't needed here: a box that shows the tokens it was given stands in for a frame.
 vi.mock('../../screens/ScreenFrame', () => ({
@@ -37,6 +37,8 @@ vi.mock('../../../state/ai-runner', async () => {
 
 const { setBridge } = await import('../../../platform')
 const { createEmptyProject, useProject } = await import('../../../state/project-store')
+const { useSettings } = await import('../../../state/settings-store')
+const { saveToLibrary } = await import('../library')
 const { usePicker } = await import('./picker-store')
 const { DesignSystemsSection } = await import('./DesignSystemsSection')
 const { saveExistingSystem } = await import('./save')
@@ -44,6 +46,7 @@ const { groupDesignSystems } = await import('../../home/design-systems')
 const { DEFAULT_TOKENS } = await import('@shared/design-system/defaults')
 
 function fakeBridge(initial: Project[] = []) {
+  let settings = structuredClone(DEFAULT_SETTINGS)
   const store = new Map(initial.map((p) => [p.id, structuredClone(p)]))
   const bridge = {
     platform: 'web',
@@ -57,7 +60,10 @@ function fakeBridge(initial: Project[] = []) {
       restore: async () => null,
       deleteForever: async () => {},
     },
-    settings: { load: async () => DEFAULT_SETTINGS, save: async () => {} },
+    settings: {
+      load: async () => structuredClone(settings),
+      save: async (next: AppSettings) => void (settings = structuredClone(next)),
+    },
     ai: {
       detect: async () => [],
       detectOne: async () => ({ id: 'mock', label: 'mock', available: true }),
@@ -75,6 +81,7 @@ const frames = () => screen.getAllByTestId('frame')
 let store: Map<string, Project>
 
 beforeEach(() => {
+  useSettings.setState({ settings: structuredClone(DEFAULT_SETTINGS) })
   const f = fakeBridge()
   store = f.store
   setBridge(f.bridge)
@@ -103,9 +110,12 @@ describe('fine-tuning a shared system', () => {
 })
 
 describe('design-system picker', () => {
-  it('new system: 3 options → pick one → fine-tune → save creates a project with it', async () => {
+  it('saves a tuned option independently and starts a project with it', async () => {
     const onChanged = vi.fn()
-    render(<DesignSystemsSection systems={[]} onChanged={onChanged} onOpenProject={vi.fn()} />)
+    const onOpenProject = vi.fn()
+    render(
+      <DesignSystemsSection systems={[]} onChanged={onChanged} onOpenProject={onOpenProject} />,
+    )
     expect(screen.getByText('No design systems yet')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('new-design-system'))
@@ -142,17 +152,114 @@ describe('design-system picker', () => {
       target: { value: 'Ledger calm' },
     })
     fireEvent.click(screen.getByTestId('save-design-system'))
-    await waitFor(() => expect(store.size).toBe(1))
-    const saved = [...store.values()][0]!
-    expect(saved.name).toBe('Ledger calm')
-    expect(saved.onboarded).toBe(true)
-    expect(saved.designSystem.name).toBe('Ledger calm')
-    expect(saved.designSystem.tokens.radius.md).toBe('16px')
-    expect(saved.designSystem.tokens.spacing).toEqual({ unit: 5, density: 'spacious' })
-    expect(saved.designSystem.tokens.colors.primary).toBe('#059669')
+    const card = await screen.findByTestId('design-system-card')
+    expect(card).toHaveTextContent('Ledger calm')
+    expect(store.size).toBe(0)
     expect(onChanged).toHaveBeenCalled()
-    // Back on the list.
+
+    await act(async () => {
+      useSettings.setState({ settings: structuredClone(DEFAULT_SETTINGS) })
+      await useSettings.getState().load()
+    })
+    expect(await screen.findByTestId('design-system-card')).toHaveTextContent('Ledger calm')
+    const [saved] = useSettings.getState().settings.designSystemLibrary!
+    expect(saved!.tokens.radius.md).toBe('16px')
+    expect(saved!.tokens.spacing).toEqual({ unit: 5, density: 'spacious' })
+    expect(saved!.tokens.colors.primary).toBe('#059669')
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Ledger calm' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New project with this system' }))
+    await waitFor(() => expect(onOpenProject).toHaveBeenCalled())
+    const [project] = store.values()
+    expect(project!.onboarded).toBe(true)
+    expect(project!.designSystem.tokens).toEqual(saved!.tokens)
+    expect(project!.designSystem.id).not.toBe(saved!.id)
+  })
+
+  it('starts projects from a library draft without writing another library entry', async () => {
+    const saved = await saveToLibrary(createEmptyProject('Ledger').designSystem)
+    const onOpenProject = vi.fn()
+    render(<DesignSystemsSection systems={[]} onChanged={vi.fn()} onOpenProject={onOpenProject} />)
+    for (const name of ['First project', 'Second project']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Open Ledger' }))
+      fireEvent.change(screen.getByLabelText('Design system name'), { target: { value: name } })
+      fireEvent.click(screen.getByRole('button', { name: 'Start a project' }))
+      await screen.findByRole('button', { name: 'Open Ledger' })
+    }
+    expect(onOpenProject).toHaveBeenCalledTimes(2)
+    expect([...store.values()].map((project) => project.name)).toEqual([
+      'First project',
+      'Second project',
+    ])
+    expect(useSettings.getState().settings.designSystemLibrary).toEqual([saved])
+  })
+
+  it('copies project guidelines when saving a new library entry from Home', async () => {
+    const project = createEmptyProject('Ledger')
+    const guidelines = [{ id: 'rule', text: 'Use one primary action per screen.' }]
+    project.designSystem.guidelines = guidelines
+    render(
+      <DesignSystemsSection
+        systems={groupDesignSystems([project])}
+        onChanged={vi.fn()}
+        onOpenProject={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open Ledger' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save as new system' }))
     await waitFor(() => expect(usePicker.getState().view).toBe('list'))
+    expect(useSettings.getState().settings.designSystemLibrary?.[0]?.guidelines).toEqual(guidelines)
+  })
+
+  it('saves a new draft to the library and starts a project in one action', async () => {
+    act(() => usePicker.getState().choosePreset('neutral'))
+    const onOpenProject = vi.fn()
+    render(<DesignSystemsSection systems={[]} onChanged={vi.fn()} onOpenProject={onOpenProject} />)
+    fireEvent.change(screen.getByLabelText('Design system name'), { target: { value: 'Ledger' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save and start a project' }))
+    await waitFor(() => expect(onOpenProject).toHaveBeenCalledOnce())
+    const [project] = store.values()
+    expect(project?.name).toBe('Ledger')
+    expect(useSettings.getState().settings.designSystemLibrary).toEqual([
+      expect.objectContaining({ name: 'Ledger', tokens: project?.designSystem.tokens }),
+    ])
+  })
+
+  it('keeps a new draft open when project creation fails, without saving a library entry', async () => {
+    const { bridge } = fakeBridge()
+    const saveProject = vi.spyOn(bridge.projects, 'save').mockRejectedValue(new Error('disk full'))
+    const saveSettings = vi.spyOn(bridge.settings, 'save')
+    setBridge(bridge)
+    act(() => usePicker.getState().choosePreset('neutral'))
+    const onOpenProject = vi.fn()
+    render(<DesignSystemsSection systems={[]} onChanged={vi.fn()} onOpenProject={onOpenProject} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Save and start a project' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save and start a project' })).toBeEnabled(),
+    )
+    expect(saveProject).toHaveBeenCalledOnce()
+    expect(saveSettings).not.toHaveBeenCalled()
+    expect(onOpenProject).not.toHaveBeenCalled()
+    expect(usePicker.getState().view).toBe('tune')
+  })
+
+  it('rolls back both library entries when overlapping saves fail', async () => {
+    const { bridge } = fakeBridge()
+    setBridge(bridge)
+    const saved = await saveToLibrary(createEmptyProject('Saved').designSystem)
+    const saveSettings = vi
+      .spyOn(bridge.settings, 'save')
+      .mockRejectedValueOnce(new Error('first failure'))
+      .mockRejectedValueOnce(new Error('second failure'))
+    const results = await Promise.allSettled([
+      saveToLibrary(createEmptyProject('First').designSystem),
+      saveToLibrary(createEmptyProject('Second').designSystem),
+    ])
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected'])
+    expect(saveSettings).toHaveBeenCalledTimes(2)
+    expect(useSettings.getState().settings.designSystemLibrary).toEqual([saved])
+    const recovered = await saveToLibrary(createEmptyProject('Recovered').designSystem)
+    expect((await bridge.settings.load()).designSystemLibrary).toEqual([recovered, saved])
   })
 
   it('light/dark toggle changes only the preview, and Reset undoes the tweaks', async () => {

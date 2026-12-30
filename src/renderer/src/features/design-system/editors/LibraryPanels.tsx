@@ -25,6 +25,7 @@ import {
   saveTokensJson,
   setGuidelines,
 } from '../actions'
+import { useDesignSystemLibrary } from '../library'
 import { SectionTitle } from './fields'
 
 function Swatches({ tokens, className }: { tokens: DesignTokens; className?: string }) {
@@ -39,27 +40,51 @@ function Swatches({ tokens, className }: { tokens: DesignTokens; className?: str
 
 /* ---------------- Presets ---------------- */
 
-/** Design systems used by other projects, to switch this one over to. */
 function SavedSystems() {
+  const library = useDesignSystemLibrary()
   const groups = useDesignSystemGroups()
   const projectId = useProject((s) => s.project?.id)
   const tokens = useProject((s) => s.project?.designSystem.tokens)
+  if (!tokens) return null
   // Leave out systems that would change nothing here.
-  const others = groups.filter(
-    (g) =>
-      tokens &&
-      g.projects.some((p) => p.id !== projectId) &&
-      diffTokens(tokens, savedSystemProposal(g.system).after).length > 0,
+  const hasChanges = (system: DesignSystem, includeGuidelines = false) => {
+    const proposal = savedSystemProposal(system, includeGuidelines)
+    return proposal.guidelines !== undefined || diffTokens(tokens, proposal.after).length > 0
+  }
+  const others = groups
+    .filter((g) => g.projects.some((p) => p.id !== projectId))
+    .map((g) => g.system)
+    .filter((system) => hasChanges(system))
+  return (
+    <>
+      <SystemChoices
+        title="Library"
+        systems={library.filter((system) => hasChanges(system, true))}
+        includeGuidelines
+      />
+      <SystemChoices title="Your design systems" systems={others} />
+    </>
   )
-  if (!others.length) return null
+}
+
+function SystemChoices({
+  title,
+  systems,
+  includeGuidelines = false,
+}: {
+  title: string
+  systems: DesignSystem[]
+  includeGuidelines?: boolean
+}) {
+  if (!systems.length) return null
   return (
     <section className="mb-5">
-      <SectionTitle>Your design systems</SectionTitle>
+      <SectionTitle>{title}</SectionTitle>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
-        {others.map(({ system }) => (
+        {systems.map((system) => (
           <button
             key={system.id}
-            onClick={() => showProposal(savedSystemProposal(system))}
+            onClick={() => showProposal(savedSystemProposal(system, includeGuidelines))}
             className="rounded-xl border border-line bg-panel-2/40 p-2.5 text-left hover:border-brand/60 hover:bg-panel-hover"
           >
             <Swatches tokens={system.tokens} />

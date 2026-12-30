@@ -7,10 +7,13 @@ import { Button } from '../../../components/ui/button'
 import { SegmentedControl } from '../../../components/ui/segmented'
 import { emit } from '../../../lib/event-bus'
 import { cn } from '../../../lib/utils'
+import { getBridge } from '../../../platform'
+import { projectFromDesignSystem } from '../../home/project-actions'
+import { saveToLibrary } from '../library'
 import { AdvancedTokens } from './AdvancedTokens'
 import { FlowHeader } from './FlowHeader'
 import { usePicker, type TuneDraft } from './picker-store'
-import { saveExistingSystem, saveNewSystem } from './save'
+import { createNewSystem, saveExistingSystem } from './save'
 import { SystemPreview } from './SystemPreview'
 import { TuneControls } from './TuneControls'
 
@@ -28,7 +31,7 @@ export function FineTune({
 }: {
   /** After a save: refresh home's lists. */
   onSaved(): void
-  /** "Save and start a project": open the new project on the canvas. */
+  /** Open the new project on the canvas. */
   onStartProject(p: Project): void
 }) {
   const draft = usePicker((s) => s.draft)
@@ -85,11 +88,39 @@ function FineTuneView({
         close()
         return
       }
-      const p = await saveNewSystem({ name, tokens: draft.tokens, brief: draft.origin.brief })
+      const system =
+        draft.origin.kind === 'library'
+          ? { ...draft.origin.system, name, tokens: draft.tokens }
+          : createNewSystem({
+              name,
+              tokens: draft.tokens,
+              brief: draft.origin.brief,
+              guidelines: draft.origin.kind === 'existing' ? draft.origin.guidelines : undefined,
+            })
+      if (what === 'start') {
+        const p = projectFromDesignSystem(system, name)
+        await getBridge().projects.save(p)
+        if (isNew) {
+          try {
+            await saveToLibrary(system)
+          } catch {
+            emit({
+              type: 'toast',
+              level: 'error',
+              message: 'Project created. The design system could not be saved to the library.',
+            })
+          }
+        }
+        onStartProject(p)
+      } else {
+        await saveToLibrary(
+          system,
+          draft.origin.kind === 'library' && what === 'save' ? system.id : undefined,
+        )
+        emit({ type: 'toast', level: 'success', message: `Saved “${name}” to the library.` })
+      }
       onSaved()
       close()
-      if (what === 'start') onStartProject(p)
-      else emit({ type: 'toast', level: 'success', message: `Saved “${name}”.` })
     } catch (e) {
       emit({
         type: 'toast',
@@ -123,11 +154,12 @@ function FineTuneView({
                 <RotateCcw className="h-3.5 w-3.5" /> Reset
               </Button>
             )}
-            {isNew ? (
+            {draft.origin.kind !== 'existing' && (
               <Button disabled={saving} onClick={() => void run('start')}>
-                Save and start a project
+                {isNew ? 'Save and start a project' : 'Start a project'}
               </Button>
-            ) : (
+            )}
+            {!isNew && (
               <Button disabled={saving} onClick={() => void run('save-new')}>
                 Save as new system
               </Button>
@@ -187,9 +219,9 @@ function FineTuneView({
             onAppearance={setAppearance}
           />
           <p className="mt-8 text-ui-md text-ink-3">
-            {isNew
-              ? 'Saving keeps it on home, ready for any project.'
-              : 'Saving updates every project that uses this system.'}
+            {draft.origin.kind === 'existing'
+              ? 'Saving updates every project that uses this system.'
+              : 'Saved systems are available in the library.'}
           </p>
         </aside>
       </div>

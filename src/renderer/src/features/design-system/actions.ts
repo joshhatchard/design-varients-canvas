@@ -8,6 +8,7 @@ import { tokensToThemeCss } from '@shared/design-system/css'
 import { colorsInUse } from '@shared/design-system/usage'
 import { importFromSite, type SiteImportResult } from '@shared/design-system/site-import'
 import type {
+  DesignGuideline,
   DesignSystem,
   DesignSystemVersion,
   DesignTokens,
@@ -51,10 +52,17 @@ type VersionMeta = { label: string; source: DesignSystemVersion['source'] }
  * Anything missing is filled from `base`; pass the tokens themselves when they
  * are a complete set, so colours they don't have are removed.
  */
-export function commitTokens(tokens: DesignTokens, meta: VersionMeta, base = ds().tokens): void {
+export function commitTokens(
+  tokens: DesignTokens,
+  meta: VersionMeta,
+  base = ds().tokens,
+  guidelines?: DesignGuideline[],
+): void {
   const next = normalizeTokens(tokens, base)
-  const history = recordVersion(ds(), next, meta)
-  useProject.getState().updateDesignSystem({ tokens: next, history })
+  const history = recordVersion(ds(), next, meta, guidelines)
+  useProject
+    .getState()
+    .updateDesignSystem({ tokens: next, history, ...(guidelines && { guidelines }) })
 }
 
 /**
@@ -84,7 +92,12 @@ export function saveVersion(label = 'Manual edits'): void {
   const history = d.history ?? []
   const last = history.at(-1)
   const next = last
-    ? recordVersion({ tokens: last.tokens, history }, d.tokens, { label, source: 'manual' })
+    ? recordVersion(
+        { tokens: last.tokens, history, guidelines: last.guidelines ?? d.guidelines },
+        d.tokens,
+        { label, source: 'manual' },
+        d.guidelines,
+      )
     : [
         {
           id: `dsv_${Date.now().toString(36)}`,
@@ -92,6 +105,7 @@ export function saveVersion(label = 'Manual edits'): void {
           source: 'manual' as const,
           sections: [],
           tokens: structuredClone(d.tokens),
+          guidelines: structuredClone(d.guidelines),
           createdAt: new Date().toISOString(),
         },
       ]
@@ -105,7 +119,12 @@ export function restoreVersion(id: string): void {
   if ((ds().history ?? []).length && currentVersionId(ds()) === null)
     saveVersion('Edits before restore')
   const restored = keepUsedColors(v.tokens)
-  commitTokens(restored, { label: `Restored "${v.label}"`, source: 'restore' }, restored)
+  commitTokens(
+    restored,
+    { label: `Restored "${v.label}"`, source: 'restore' },
+    restored,
+    v.guidelines,
+  )
   emit({ type: 'toast', level: 'info', message: `Restored "${v.label}"` })
 }
 
@@ -188,7 +207,7 @@ export function applyProposal(p: Proposal, selectedPaths: Iterable<string>): voi
     partial && p.meta.label.startsWith(SWITCHED_LABEL)
       ? `Partly switched to ${p.meta.label.slice(SWITCHED_LABEL.length)}`
       : p.meta.label
-  commitTokens(next, { ...p.meta, label }, next)
+  commitTokens(next, { ...p.meta, label }, next, partial ? undefined : p.guidelines)
   p.onApplied?.()
   useDsEditor.getState().setProposal(null)
 }
@@ -252,13 +271,19 @@ export function presetProposal(id: string): Proposal | null {
   }
 }
 
-/** Another project's design system as a proposal (its tokens only). */
-export function savedSystemProposal(system: DesignSystem): Proposal {
+/** Review a system's visual tokens and, for library entries, its design rules. */
+export function savedSystemProposal(system: DesignSystem, includeGuidelines = false): Proposal {
   const label = systemLabel(system)
   const own = normalizeTokens(system.tokens, system.tokens)
   const after = keepUsedColors(own)
   const kept = Object.keys(after.colors).filter((name) => !(name in own.colors))
+  const guidelineTexts = (guidelines: DesignGuideline[]) => guidelines.map((g) => g.text)
+  const guidelinesChanged =
+    includeGuidelines &&
+    JSON.stringify(guidelineTexts(system.guidelines)) !==
+      JSON.stringify(guidelineTexts(ds().guidelines))
   return {
+    ...(guidelinesChanged && { guidelines: structuredClone(system.guidelines) }),
     title: label,
     source: 'Saved design system',
     ...(kept.length ? { summary: `Keeps colours your screens still use: ${kept.join(', ')}` } : {}),

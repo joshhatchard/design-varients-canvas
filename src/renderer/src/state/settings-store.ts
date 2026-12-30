@@ -1,5 +1,10 @@
 import { create } from 'zustand'
-import { DEFAULT_SETTINGS, type AppSettings, type ProviderStatus } from '@shared/types'
+import {
+  DEFAULT_SETTINGS,
+  type AppSettings,
+  type DesignSystem,
+  type ProviderStatus,
+} from '@shared/types'
 import { getBridge } from '../platform'
 
 const clamp = (n: unknown, min: number, max: number, fallback: number) =>
@@ -50,7 +55,10 @@ interface SettingsState {
   loaded: boolean
   providers: ProviderStatus[]
   load(): Promise<void>
-  update(patch: Partial<AppSettings> | ((s: AppSettings) => AppSettings)): Promise<void>
+  update(
+    patch: Partial<AppSettings> | ((s: AppSettings) => AppSettings),
+    libraryEntry?: DesignSystem,
+  ): Promise<void>
   /** Back to defaults. Keeps the API key and onboarding state unless `everything`. */
   reset(options?: { everything?: boolean }): Promise<void>
   detectProviders(): Promise<ProviderStatus[]>
@@ -64,15 +72,17 @@ export const useSettings = create<SettingsState>()((set, get) => ({
     const settings = normalizeSettings(await getBridge().settings.load())
     set({ settings, loaded: true })
   },
-  async update(patch) {
+  async update(patch, libraryEntry) {
     const next =
       typeof patch === 'function' ? patch(get().settings) : { ...get().settings, ...patch }
     set({ settings: next })
-    await getBridge().settings.save(next)
+    if (libraryEntry) await getBridge().settings.save(next, libraryEntry)
+    else await getBridge().settings.save(next)
   },
   async reset(options) {
     const prev = get().settings
     const next = structuredClone(DEFAULT_SETTINGS)
+    if (prev.designSystemLibrary) next.designSystemLibrary = prev.designSystemLibrary
     if (!options?.everything) {
       next.providers.anthropic.apiKey = prev.providers.anthropic.apiKey
       next.onboardingCompleted = prev.onboardingCompleted

@@ -71,6 +71,7 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
       .map((c) => c.path),
   )
   const applied = picked.length - kept.size
+  const applyGuidelines = proposal.guidelines !== undefined && picked.length === changes.length
   const used = (c: TokenChange) => {
     if (!usage) return null
     const key = c.label.replace(/ \(dark\)$/, '')
@@ -209,6 +210,26 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
         </div>
       </section>
 
+      {proposal.guidelines && (
+        <section className="mb-4 text-ui-md">
+          <h2 className="font-medium">Design guidelines</h2>
+          <p className="text-ink-2">
+            {applyGuidelines
+              ? 'The saved guidelines will replace the project’s guidelines.'
+              : 'Select every token change to apply the saved guidelines.'}
+          </p>
+          {proposal.guidelines.length > 0 ? (
+            <ul className="mt-1 list-disc pl-5">
+              {proposal.guidelines.map((guideline) => (
+                <li key={guideline.id}>{guideline.text}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-ink-2">This system has no guidelines.</p>
+          )}
+        </section>
+      )}
+
       <div className="mt-auto flex items-center gap-2 rounded-xl border border-line bg-panel-2/40 p-3">
         <Layers className="h-4 w-4 text-ink-3" />
         <span className="flex-1 text-ui-md text-ink-2">
@@ -231,7 +252,7 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
         )}
         <Button
           variant="primary"
-          disabled={!applied}
+          disabled={!applied && !applyGuidelines}
           onClick={() =>
             applyProposal(
               proposal,

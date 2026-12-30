@@ -127,7 +127,7 @@ export interface DesignGuideline {
   text: string
 }
 
-/** A saved version of the tokens, recorded each time a change is applied (for rollback). */
+/** A saved version of the design system, recorded for rollback. */
 export interface DesignSystemVersion {
   id: string
   label: string
@@ -135,6 +135,8 @@ export interface DesignSystemVersion {
   /** Sections that differ from the version before it. */
   sections: TokenSection[]
   tokens: DesignTokens
+  /** Missing in versions saved before guidelines were tracked. */
+  guidelines?: DesignGuideline[]
   createdAt: IsoDate
 }
 

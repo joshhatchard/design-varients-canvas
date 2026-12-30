@@ -18,7 +18,7 @@ export function SystemCard({
   onStartProject,
 }: {
   system: DesignSystem
-  projectCount: number
+  projectCount?: number
   onOpen(): void
   onStartProject(): void
 }) {
@@ -40,7 +40,9 @@ export function SystemCard({
         <div className="min-w-0 flex-1">
           <div className="truncate text-ui-lg font-medium text-ink">{name}</div>
           <div className="mt-1 truncate text-ui-md text-ink-3">
-            {fontPair(t)} · {projectCount} {projectCount === 1 ? 'project' : 'projects'}
+            {fontPair(t)}
+            {projectCount !== undefined &&
+              ` · ${projectCount} ${projectCount === 1 ? 'project' : 'projects'}`}
           </div>
         </div>
         <PaletteDots tokens={t} />

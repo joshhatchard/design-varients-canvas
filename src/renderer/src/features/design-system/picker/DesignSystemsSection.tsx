@@ -1,11 +1,12 @@
 import { Palette, Plus } from 'lucide-react'
-import type { Project } from '@shared/types'
+import type { DesignSystem, Project } from '@shared/types'
 import { Button } from '../../../components/ui/button'
 import { EmptyState } from '../../../components/ui/empty-state'
 import { emit } from '../../../lib/event-bus'
 import { getBridge } from '../../../platform'
 import { systemLabel, type SystemGroup } from '../../home/design-systems'
 import { projectFromDesignSystem } from '../../home/project-actions'
+import { useDesignSystemLibrary } from '../library'
 import { FineTune } from './FineTune'
 import { usePicker } from './picker-store'
 import { SystemCard } from './SystemCard'
@@ -28,15 +29,13 @@ export function DesignSystemsSection({
   onOpenProject(p: Project): void
 }) {
   const view = usePicker((s) => s.view)
+  const library = useDesignSystemLibrary()
 
   if (view === 'pick') return <SystemPicker />
   if (view === 'tune') return <FineTune onSaved={onChanged} onStartProject={onOpenProject} />
 
-  const startProject = (g: SystemGroup) => {
-    const p = projectFromDesignSystem(
-      g.system,
-      `${g.system.brief.productName || systemLabel(g.system)} project`,
-    )
+  const startProject = (system: DesignSystem, name = systemLabel(system)) => {
+    const p = projectFromDesignSystem(system, `${name} project`)
     void getBridge()
       .projects.save(p)
       .then(() => onOpenProject(p))
@@ -61,7 +60,22 @@ export function DesignSystemsSection({
           <Plus className="h-4 w-4" /> New design system
         </Button>
       </div>
-      {systems.length === 0 ? (
+      {library.length > 0 && (
+        <section aria-label="Library" className="mb-8">
+          <h2 className="mb-3 text-ui-lg font-medium text-ink">Library</h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-6">
+            {library.map((system) => (
+              <SystemCard
+                key={system.id}
+                system={system}
+                onOpen={() => usePicker.getState().openSaved(system)}
+                onStartProject={() => startProject(system)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+      {systems.length === 0 && library.length === 0 && (
         <EmptyState
           icon={<Palette />}
           title="No design systems yet"
@@ -72,25 +86,34 @@ export function DesignSystemsSection({
             </Button>
           }
         />
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-6">
-          {systems.map((g) => (
-            <SystemCard
-              key={g.system.id}
-              system={g.system}
-              projectCount={g.projects.length}
-              onOpen={() =>
-                usePicker.getState().openExisting({
-                  name: systemLabel(g.system),
-                  tokens: g.system.tokens,
-                  projectIds: g.projects.map((p) => p.id),
-                  brief: g.system.brief,
-                })
-              }
-              onStartProject={() => startProject(g)}
-            />
-          ))}
-        </div>
+      )}
+      {systems.length > 0 && (
+        <section aria-label="Project design systems">
+          {library.length > 0 && (
+            <h2 className="mb-3 text-ui-lg font-medium text-ink">Project design systems</h2>
+          )}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-6">
+            {systems.map((g) => (
+              <SystemCard
+                key={g.system.id}
+                system={g.system}
+                projectCount={g.projects.length}
+                onOpen={() =>
+                  usePicker.getState().openExisting({
+                    name: systemLabel(g.system),
+                    tokens: g.system.tokens,
+                    projectIds: g.projects.map((p) => p.id),
+                    brief: g.system.brief,
+                    guidelines: g.system.guidelines,
+                  })
+                }
+                onStartProject={() =>
+                  startProject(g.system, g.system.brief.productName || systemLabel(g.system))
+                }
+              />
+            ))}
+          </div>
+        </section>
       )}
     </>
   )
