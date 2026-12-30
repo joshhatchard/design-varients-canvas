@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ToolPill } from '../../app/ToolPill'
 import { useProject } from '../../state/project-store'
 import { useUI } from '../../state/ui-store'
 import { Canvas } from './Canvas'
@@ -98,6 +99,55 @@ describe('Canvas', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Hide minimap/ }))
     expect(screen.queryByTestId('minimap')).toBeNull()
   })
+
+  it('brings a new design system from the tool pill into the panned canvas', () => {
+    const st = useProject.getState()
+    st.newProject('Demo')
+    st.addNote({ kind: 'sticky', x: -1800, y: 0, text: 'Review' })
+    render(
+      <>
+        <Canvas />
+        <ToolPill />
+      </>,
+    )
+    fireEvent.wheel(screen.getByTestId('canvas'), { deltaX: 1500, deltaY: 1000 })
+    expect(screen.getByRole('button', { name: 'Show design system' })).toBeTruthy()
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'New design system' }), {
+      button: 0,
+    })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Midnight' }))
+
+    const card = screen.getByRole('button', { name: 'Open design system Midnight' })
+    const viewport = useProject.getState().project!.viewport
+    const x = parseFloat(card.style.left)
+    const y = parseFloat(card.style.top)
+    const topLeft = canvasToScreen(viewport, x, y)
+    const bottomRight = canvasToScreen(
+      viewport,
+      x + parseFloat(card.style.width),
+      y + parseFloat(card.style.height),
+    )
+    expect(topLeft.x).toBeGreaterThan(0)
+    expect(topLeft.y).toBeGreaterThan(0)
+    expect(bottomRight.x).toBeLessThan(1000)
+    expect(bottomRight.y).toBeLessThan(800)
+  })
+
+  it.each(['screen', 'sticky', 'comment'] as const)(
+    'places design system cards clear of a %s',
+    (kind) => {
+      const st = useProject.getState()
+      st.newProject('Demo')
+      const at = { x: -440, y: 0 }
+      if (kind === 'screen') st.addScreen({ name: 'Landing', device: 'mobile', at })
+      else st.addNote({ kind, ...at, text: 'Review' })
+      render(<Canvas />)
+
+      const card = screen.getByTestId('design-system-card')
+      expect(parseFloat(card.style.left) + parseFloat(card.style.width)).toBeLessThan(at.x)
+    },
+  )
 
   it.each([false, true])(
     'fits design system cards from the context menu (screens: %s)',

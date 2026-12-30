@@ -34,6 +34,18 @@ export const MIGRATIONS: Record<number, Migration> = {
   // v0 → v1: files written before schemaVersion existed. Shape is otherwise
   // the same; normalizeProject fills any gaps.
   0: (raw) => ({ ...raw, schemaVersion: 1 }),
+  // v1 → v2: reveal the design system card from the old blank and template starting views.
+  1: (raw) => {
+    const vp = raw.viewport
+    if (
+      isObj(vp) &&
+      vp.x === -80 &&
+      vp.y === -80 &&
+      (vp.zoom === 0.5 || vp.zoom === 0.6 || vp.zoom === 0.35)
+    )
+      return { ...raw, viewport: { ...DEFAULT_PROJECT_VIEWPORT, zoom: vp.zoom } }
+    return raw
+  },
 }
 
 export class ProjectLoadError extends Error {
@@ -209,16 +221,13 @@ function normalizeNote(raw: unknown, now: string): CanvasNote | null {
   return note
 }
 
-/** The saved view, or the default one if there is none or it was never moved. */
+/** The saved view, with defaults for missing or invalid fields. */
 function normalizeViewport(raw: unknown): Project['viewport'] {
   const vp = isObj(raw) ? raw : {}
   const d = DEFAULT_PROJECT_VIEWPORT
   const x = num(vp.x, d.x)
   const y = num(vp.y, d.y)
   const zoom = num(vp.zoom, d.zoom) || d.zoom
-  // Earlier blank and template projects started to the right of the card.
-  if (x === -80 && y === -80 && (zoom === 0.5 || zoom === 0.6 || zoom === 0.35))
-    return { ...d, zoom }
   return { x, y, zoom }
 }
 

@@ -22,7 +22,7 @@ import { useCanvas } from './canvas-store'
 import { ScreenNode } from './ScreenNode'
 import { CanvasNotes } from './CanvasNotes'
 import { DesignSystemCards } from './DesignSystemCards'
-import { designSystemRect, designSystemRects } from './design-system-cards'
+import { designSystemColumnX, designSystemRect, designSystemRects } from './design-system-cards'
 import { CanvasOverlay } from './CanvasOverlay'
 import { Minimap } from './Minimap'
 import { ElementHandles } from './ElementHandles'
@@ -70,6 +70,7 @@ export function Canvas() {
   // Stable fallbacks: a fresh object per call would make the store selector loop.
   const viewport = useProject((s) => s.project?.viewport ?? DEFAULT_VIEWPORT)
   const hasProject = useProject((s) => !!s.project)
+  const systemColumnX = useProject((s) => designSystemColumnX(s.project))
   const screens = useProject((s) => s.project?.screens ?? NO_SCREENS)
   const setViewport = useProject((s) => s.setViewport)
   const tool = useUI((s) => s.tool)
@@ -207,7 +208,7 @@ export function Canvas() {
   // Off-screen frames drop their iframe (selected ones stay live). With no
   // measured size yet (first paint, tests) everything is live.
   const visible = size.width > 0 ? visibleRect(viewport, size.width, size.height) : null
-  const currentSystemRect = designSystemRect(0)
+  const currentSystemRect = designSystemRect(0, systemColumnX)
   const showSystemJump = hasProject && visible && !rectsIntersect(visible, currentSystemRect)
   useContentHeights()
   const isLive = (s: Screen) =>

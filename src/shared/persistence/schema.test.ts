@@ -114,7 +114,7 @@ describe('migrations', () => {
 
 describe('normalizeProject', () => {
   it.each([0.5, 0.6, 0.35])('reveals the card from the old starting view at %s zoom', (zoom) => {
-    const p = migrateProject({ ...project(), viewport: { x: -80, y: -80, zoom } })
+    const p = migrateProject({ ...project(), schemaVersion: 1, viewport: { x: -80, y: -80, zoom } })
     expect(p.viewport).toEqual({ x: -520, y: -80, zoom })
     expect(migrateProject(p).viewport).toEqual(p.viewport)
   })
@@ -124,6 +124,12 @@ describe('normalizeProject', () => {
     { x: -80, y: -80, zoom: 0.75 },
   ])('preserves a moved viewport %j', (viewport) => {
     expect(migrateProject({ ...project(), viewport }).viewport).toEqual(viewport)
+  })
+
+  it('keeps the former starting viewport when saved by the current version', () => {
+    const viewport = { x: -80, y: -80, zoom: 0.5 }
+    const saved = serializeProjectFile({ ...project(), viewport }, '0.1.0')
+    expect(parseProjectFile(saved).viewport).toEqual(viewport)
   })
 
   it('keeps a current project intact apart from interrupted work', () => {

@@ -31,7 +31,7 @@ export interface CanvasNote {
   createdAt: IsoDate
 }
 
-export const PROJECT_SCHEMA_VERSION = 1
+export const PROJECT_SCHEMA_VERSION = 2
 
 /** Where a new project's view starts: far enough left to show the design system card. */
 export const DEFAULT_PROJECT_VIEWPORT: CanvasViewport = { x: -520, y: -80, zoom: 0.5 }

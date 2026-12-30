@@ -3,18 +3,24 @@ import { newDesignSystemId, nowIso } from '@shared/ids'
 import type { DesignSystem, FrameRect, Project } from '@shared/types'
 import { useProject } from '../../state/project-store'
 import { runCanvasCommand } from './commands'
+import { screenRects } from './drag'
 
 const CARD_WIDTH = 280
 const CARD_HEIGHT = 180
 const CARD_GAP = 40
 
-/**
- * Design system cards sit in a column left of where the first screen lands:
- * the current system on top, then the alternatives.
- */
-export function designSystemRect(index: number): FrameRect {
+/** Keep the card column clear of screens, open variants, and notes. */
+export function designSystemColumnX(p: Project | null): number {
+  let left = 0
+  for (const screen of p?.screens ?? [])
+    for (const rect of screenRects(screen)) left = Math.min(left, rect.x)
+  for (const note of p?.notes ?? []) left = Math.min(left, note.x)
+  return left - CARD_WIDTH - 160
+}
+
+export function designSystemRect(index: number, x: number): FrameRect {
   return {
-    x: -(CARD_WIDTH + 160),
+    x,
     y: index * (CARD_HEIGHT + CARD_GAP),
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
@@ -22,7 +28,8 @@ export function designSystemRect(index: number): FrameRect {
 }
 
 export function designSystemRects(p: Project): FrameRect[] {
-  return [p.designSystem, ...(p.designSystems ?? [])].map((_, i) => designSystemRect(i))
+  const x = designSystemColumnX(p)
+  return [p.designSystem, ...(p.designSystems ?? [])].map((_, i) => designSystemRect(i, x))
 }
 
 /**
@@ -49,5 +56,5 @@ export function createCanvasDesignSystem(presetId?: string): void {
     updatedAt: nowIso(),
   }
   useProject.getState().addDesignSystem(system)
-  runCanvasCommand('zoomToRect', designSystemRect(others.length + 1))
+  runCanvasCommand('zoomToRect', designSystemRect(others.length + 1, designSystemColumnX(p)))
 }
