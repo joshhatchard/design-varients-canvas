@@ -22,6 +22,7 @@ import {
  * the caller can preventDefault.
  */
 export function handleShortcutKey(e: KeyLike): boolean {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]')) return false
   const ui = useUI.getState()
   if (ui.route.name !== 'project') {
     if ((e.metaKey || e.ctrlKey) && e.key === ',') {

@@ -1,3 +1,5 @@
+import type { FrameRect } from '@shared/types'
+
 /**
  * Imperative canvas commands. The mounted <Canvas> registers itself; shortcuts,
  * menus and other modules call `runCanvasCommand` without importing the canvas.
@@ -8,6 +10,8 @@ export interface CanvasCommands {
   zoomTo(zoom: number): void
   zoomToFit(): void
   zoomToSelection(): void
+  /** Brings a canvas-space rect into view. */
+  zoomToRect(rect: FrameRect): void
 }
 
 let current: CanvasCommands | null = null

@@ -43,11 +43,11 @@ const findScreen = (id: string): Screen | undefined =>
 export function menuItems(target: MenuTarget): MenuItem[][] {
   if (target.kind === 'canvas') {
     const c = useCanvas.getState()
-    const empty = !(useProject.getState().project?.screens.length ?? 0)
+    const project = useProject.getState().project
     return [
       [
-        { id: 'zoom-fit', label: 'Zoom to fit', hint: '⇧1', disabled: empty },
-        { id: 'select-all', label: 'Select all', hint: '⌘A', disabled: empty },
+        { id: 'zoom-fit', label: 'Zoom to fit', hint: '⇧1', disabled: !project },
+        { id: 'select-all', label: 'Select all', hint: '⌘A', disabled: !project?.screens.length },
       ],
       [
         { id: 'toggle-rulers', label: c.showRulers ? 'Hide rulers' : 'Show rulers', hint: '⇧R' },

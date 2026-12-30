@@ -16,11 +16,13 @@ import {
 } from './viewport'
 import { openGroup } from './layout'
 import { screenRects } from './drag'
-import { rectFromPoints, screensInRect, unionIds } from './geometry'
+import { rectFromPoints, rectsIntersect, screensInRect, unionIds } from './geometry'
 import { registerCanvasCommands } from './commands'
 import { useCanvas } from './canvas-store'
 import { ScreenNode } from './ScreenNode'
 import { CanvasNotes } from './CanvasNotes'
+import { DesignSystemCards } from './DesignSystemCards'
+import { designSystemRect, designSystemRects } from './design-system-cards'
 import { CanvasOverlay } from './CanvasOverlay'
 import { Minimap } from './Minimap'
 import { ElementHandles } from './ElementHandles'
@@ -56,12 +58,18 @@ import { screenDisplayHeight, useContentHeights } from '../screens/frame-heights
  */
 const DEFAULT_VIEWPORT: CanvasViewport = { x: 0, y: 0, zoom: 1 }
 const NO_SCREENS: Screen[] = []
+/** Everything "zoom to fit" shows: screens (with open variants) and design systems. */
+const allRects = () => {
+  const p = useProject.getState().project
+  return p ? [...p.screens.flatMap(screenRects), ...designSystemRects(p)] : []
+}
 /** Latest viewport for event handlers (read from the store, not during render). */
 const getVp = () => useProject.getState().project?.viewport ?? DEFAULT_VIEWPORT
 
 export function Canvas() {
   // Stable fallbacks: a fresh object per call would make the store selector loop.
   const viewport = useProject((s) => s.project?.viewport ?? DEFAULT_VIEWPORT)
+  const hasProject = useProject((s) => !!s.project)
   const screens = useProject((s) => s.project?.screens ?? NO_SCREENS)
   const setViewport = useProject((s) => s.setViewport)
   const tool = useUI((s) => s.tool)
@@ -159,7 +167,6 @@ export function Canvas() {
   )
 
   useEffect(() => {
-    const allRects = () => (useProject.getState().project?.screens ?? []).flatMap(screenRects)
     const atCenter = (z: number) => {
       const el = ref.current
       if (el) update(zoomAtCenter(getVp(), z, el.clientWidth, el.clientHeight))
@@ -169,6 +176,7 @@ export function Canvas() {
       zoomOut: () => atCenter(nextZoomStep(getVp().zoom, -1)),
       zoomTo: (z) => atCenter(z),
       zoomToFit: () => fit(allRects()),
+      zoomToRect: (rect) => fit([rect]),
       zoomToSelection: () => {
         const ids = useUI.getState().selectedScreenIds
         const sel = (useProject.getState().project?.screens ?? []).filter((s) => ids.includes(s.id))
@@ -182,9 +190,7 @@ export function Canvas() {
     })
   }, [fit, update])
 
-  useAppEvent('canvas/zoom-to-fit', () =>
-    fit((useProject.getState().project?.screens ?? []).flatMap(screenRects)),
-  )
+  useAppEvent('canvas/zoom-to-fit', () => fit(allRects()))
   useAppEvent('canvas/focus-screen', (e) => {
     const s = useProject.getState().project?.screens.find((x) => x.id === e.screenId)
     if (s) fit([s.frame])
@@ -201,6 +207,8 @@ export function Canvas() {
   // Off-screen frames drop their iframe (selected ones stay live). With no
   // measured size yet (first paint, tests) everything is live.
   const visible = size.width > 0 ? visibleRect(viewport, size.width, size.height) : null
+  const currentSystemRect = designSystemRect(0)
+  const showSystemJump = hasProject && visible && !rectsIntersect(visible, currentSystemRect)
   useContentHeights()
   const isLive = (s: Screen) =>
     !visible ||
@@ -362,6 +370,7 @@ export function Canvas() {
             />
           ) : null
         })}
+        <DesignSystemCards />
         <CanvasNotes zoom={viewport.zoom} />
       </div>
       <CanvasOverlay viewport={viewport} />
@@ -381,6 +390,15 @@ export function Canvas() {
       >
         {showMinimap && screens.length > 0 && size.width > 0 && (
           <Minimap viewport={viewport} size={size} onViewport={update} />
+        )}
+        {showSystemJump && (
+          <button
+            type="button"
+            className="rounded-md border border-line bg-panel px-2 py-1 text-ui text-ink hover:bg-panel-hover"
+            onClick={() => fit([currentSystemRect])}
+          >
+            Show design system
+          </button>
         )}
         <ZoomMenu zoom={viewport.zoom} />
       </div>

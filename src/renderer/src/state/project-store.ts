@@ -34,7 +34,12 @@ import type {
   VariantScope,
   VariantSource,
 } from '@shared/types'
-import { DEVICE_SIZES, PROJECT_SCHEMA_VERSION, isMicroflow } from '@shared/types'
+import {
+  DEFAULT_PROJECT_VIEWPORT,
+  DEVICE_SIZES,
+  PROJECT_SCHEMA_VERSION,
+  isMicroflow,
+} from '@shared/types'
 
 /**
  * The open project document and every mutation on it. Features read with
@@ -133,6 +138,9 @@ export interface ProjectState {
     patch: Partial<Pick<DesignSystem, 'name' | 'brief' | 'guidelines' | 'history' | 'tokens'>>,
   ): void
   setTokens(tokens: DesignTokens): void
+  /** Adds an alternative design system; the current one stays as it is. */
+  addDesignSystem(system: DesignSystem): void
+  removeDesignSystem(id: DesignSystem['id']): void
   addDesignSystemGroup(group: Omit<DesignSystemVariantGroup, 'id' | 'createdAt'>): VariantGroupId
   updateDesignSystemGroup(id: VariantGroupId, patch: Partial<DesignSystemVariantGroup>): void
 
@@ -150,7 +158,7 @@ export function createEmptyProject(name = 'Untitled'): Project {
     designSystem: createDesignSystem(`${name} system`),
     screens: [],
     chat: [],
-    viewport: { x: -80, y: -80, zoom: 0.5 },
+    viewport: { ...DEFAULT_PROJECT_VIEWPORT },
     createdAt: now,
     updatedAt: now,
   }
@@ -446,6 +454,11 @@ export const useProject = create<ProjectState>()(
           },
           { coalesce: 'tokens' },
         ),
+      addDesignSystem: (system) => mutate((p) => void (p.designSystems ??= []).push(system)),
+      removeDesignSystem: (id) =>
+        mutate((p) => {
+          if (p.designSystems) p.designSystems = p.designSystems.filter((d) => d.id !== id)
+        }),
       addDesignSystemGroup(group) {
         const id = newVariantGroupId()
         mutate(

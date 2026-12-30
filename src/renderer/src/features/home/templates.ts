@@ -9,7 +9,7 @@ import type {
   Project,
   Screen,
 } from '@shared/types'
-import { DEVICE_SIZES, PROJECT_SCHEMA_VERSION } from '@shared/types'
+import { DEFAULT_PROJECT_VIEWPORT, DEVICE_SIZES, PROJECT_SCHEMA_VERSION } from '@shared/types'
 
 /**
  * Starting points on the project home. Each template is a design system
@@ -361,7 +361,10 @@ export function createProjectFromTemplate(t: ProjectTemplate, name?: string): Pr
     designSystem: ds,
     screens,
     chat: [],
-    viewport: { x: -80, y: -80, zoom: screens.some((s) => s.device === 'mobile') ? 0.6 : 0.35 },
+    viewport: {
+      ...DEFAULT_PROJECT_VIEWPORT,
+      zoom: screens.some((s) => s.device === 'mobile') ? 0.6 : 0.35,
+    },
     createdAt: now,
     updatedAt: now,
   }

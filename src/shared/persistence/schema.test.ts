@@ -113,6 +113,19 @@ describe('migrations', () => {
 })
 
 describe('normalizeProject', () => {
+  it.each([0.5, 0.6, 0.35])('reveals the card from the old starting view at %s zoom', (zoom) => {
+    const p = migrateProject({ ...project(), viewport: { x: -80, y: -80, zoom } })
+    expect(p.viewport).toEqual({ x: -520, y: -80, zoom })
+    expect(migrateProject(p).viewport).toEqual(p.viewport)
+  })
+
+  it.each([
+    { x: -79, y: -80, zoom: 0.6 },
+    { x: -80, y: -80, zoom: 0.75 },
+  ])('preserves a moved viewport %j', (viewport) => {
+    expect(migrateProject({ ...project(), viewport }).viewport).toEqual(viewport)
+  })
+
   it('keeps a current project intact apart from interrupted work', () => {
     const p = migrateProject(project())
     expect(p.name).toBe('Test')

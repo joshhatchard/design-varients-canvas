@@ -21,6 +21,7 @@ import { emit } from '../lib/event-bus'
 import { useUI, type Tool } from '../state/ui-store'
 import { useCanvas } from '../features/canvas/canvas-store'
 import { createPresetFrame } from '../features/canvas/edit-actions'
+import { NewDesignSystemMenu } from '../features/canvas/DesignSystemCards'
 
 /**
  * Bottom tool pill (Figma UI3 style), centred over the canvas.
@@ -65,6 +66,7 @@ export function ToolPill() {
       >
         <Sparkles className="h-4 w-4 text-ai" strokeWidth={1.5} />
       </PillButton>
+      <NewDesignSystemMenu />
       <PillButton
         label="Zoom to fit (Shift+1)"
         onClick={() => emit({ type: 'canvas/zoom-to-fit' })}
