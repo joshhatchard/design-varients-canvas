@@ -27,7 +27,7 @@ export function useShortcuts(): void {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
-      if (isField(t)) return
+      if (e.defaultPrevented || isField(t)) return
       // Left to the `paste` event, which is the only way to see a pasted image.
       if (isPasteChord(e)) return
       // Text selected outside a field (a chat reply): ⌘C copies that text. Keys

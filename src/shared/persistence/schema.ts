@@ -216,8 +216,9 @@ function normalizeViewport(raw: unknown): Project['viewport'] {
   const x = num(vp.x, d.x)
   const y = num(vp.y, d.y)
   const zoom = num(vp.zoom, d.zoom) || d.zoom
-  // The earlier default left the design system card out of view.
-  if (x === -80 && y === -80 && zoom === 0.5) return { ...d }
+  // Earlier blank and template projects started to the right of the card.
+  if (x === -80 && y === -80 && (zoom === 0.5 || zoom === 0.6 || zoom === 0.35))
+    return { ...d, zoom }
   return { x, y, zoom }
 }
 

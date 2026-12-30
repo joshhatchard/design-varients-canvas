@@ -5,6 +5,8 @@ import { useUI } from '../../state/ui-store'
 import { Canvas } from './Canvas'
 import { useCanvas } from './canvas-store'
 import { clearSnapshots, setSnapshot } from '../screens/snapshot-cache'
+import { createCanvasDesignSystem } from './design-system-cards'
+import { canvasToScreen } from './viewport'
 
 afterEach(cleanup)
 
@@ -95,6 +97,53 @@ describe('Canvas', () => {
     fireEvent.click(screen.getByTestId('zoom-menu-button'))
     fireEvent.click(screen.getByRole('menuitem', { name: /Hide minimap/ }))
     expect(screen.queryByTestId('minimap')).toBeNull()
+  })
+
+  it.each([false, true])(
+    'fits design system cards from the context menu (screens: %s)',
+    (hasScreens) => {
+      const st = useProject.getState()
+      st.newProject('Demo')
+      createCanvasDesignSystem('midnight')
+      if (hasScreens) st.addScreen({ name: 'Landing', device: 'mobile', at: { x: 1000, y: 0 } })
+      st.setViewport({ x: 1000, y: 0, zoom: 1 })
+      render(<Canvas />)
+      fireEvent.contextMenu(screen.getByTestId('canvas'))
+      fireEvent.click(screen.getByRole('menuitem', { name: /Zoom to fit/ }))
+
+      const project = useProject.getState().project!
+      for (const card of screen.getAllByTestId('design-system-card')) {
+        const x = parseFloat(card.style.left)
+        const y = parseFloat(card.style.top)
+        const topLeft = canvasToScreen(project.viewport, x, y)
+        const bottomRight = canvasToScreen(
+          project.viewport,
+          x + parseFloat(card.style.width),
+          y + parseFloat(card.style.height),
+        )
+        expect(topLeft.x).toBeGreaterThan(0)
+        expect(topLeft.y).toBeGreaterThan(0)
+        expect(bottomRight.x).toBeLessThan(1000)
+        expect(bottomRight.y).toBeLessThan(800)
+      }
+      if (hasScreens) {
+        const { x, y, width, height } = project.screens[0]!.frame
+        const bottomRight = canvasToScreen(project.viewport, x + width, y + height)
+        expect(bottomRight.x).toBeLessThan(1000)
+        expect(bottomRight.y).toBeLessThan(800)
+      }
+    },
+  )
+
+  it('can reveal the current system from a saved view that excludes it', () => {
+    const st = useProject.getState()
+    st.newProject('Demo')
+    const viewport = { x: 1000, y: 0, zoom: 1 }
+    st.setViewport(viewport)
+    render(<Canvas />)
+    expect(useProject.getState().project!.viewport).toEqual(viewport)
+    fireEvent.click(screen.getByRole('button', { name: 'Show design system' }))
+    expect(screen.queryByRole('button', { name: 'Show design system' })).toBeNull()
   })
 })
 
