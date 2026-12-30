@@ -79,9 +79,18 @@ export function createWebBridge(): DvBridge {
           : { ...structuredClone(DEFAULT_SETTINGS), provider: 'mock' }
         return settings
       },
-      async save(s) {
-        settings = s
-        await idb.set('settings', s)
+      async save(s, libraryEntry) {
+        settings = await idb.update<AppSettings>('settings', (stored) => {
+          // Only an explicit upsert changes the shared library. The form's
+          // settings snapshot may predate saves from another browser tab.
+          const library = stored?.designSystemLibrary
+          return {
+            ...s,
+            designSystemLibrary: libraryEntry
+              ? [libraryEntry, ...(library ?? []).filter((entry) => entry.id !== libraryEntry.id)]
+              : library,
+          }
+        })
       },
     },
     ai: {

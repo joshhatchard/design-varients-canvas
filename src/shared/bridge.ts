@@ -9,6 +9,7 @@ import type {
 import type { Project, ProjectSummary, TrashedProjectSummary } from './types/project'
 import type { UsageSummary } from './ai/usage'
 import type { AppSettings } from './types/settings'
+import type { DesignSystem } from './types/design-system'
 import type { ProjectId } from './types/ids'
 
 /**
@@ -38,7 +39,8 @@ export interface DvBridge {
 
   settings: {
     load(): Promise<AppSettings>
-    save(settings: AppSettings): Promise<void>
+    /** A library entry to upsert against shared storage when saving from the web. */
+    save(settings: AppSettings, libraryEntry?: DesignSystem): Promise<void>
   }
 
   ai: {

@@ -59,7 +59,7 @@ export function commitTokens(
   guidelines?: DesignGuideline[],
 ): void {
   const next = normalizeTokens(tokens, base)
-  const history = recordVersion(ds(), next, meta)
+  const history = recordVersion(ds(), next, meta, guidelines)
   useProject
     .getState()
     .updateDesignSystem({ tokens: next, history, ...(guidelines && { guidelines }) })
@@ -92,7 +92,12 @@ export function saveVersion(label = 'Manual edits'): void {
   const history = d.history ?? []
   const last = history.at(-1)
   const next = last
-    ? recordVersion({ tokens: last.tokens, history }, d.tokens, { label, source: 'manual' })
+    ? recordVersion(
+        { tokens: last.tokens, history, guidelines: last.guidelines ?? d.guidelines },
+        d.tokens,
+        { label, source: 'manual' },
+        d.guidelines,
+      )
     : [
         {
           id: `dsv_${Date.now().toString(36)}`,
@@ -100,6 +105,7 @@ export function saveVersion(label = 'Manual edits'): void {
           source: 'manual' as const,
           sections: [],
           tokens: structuredClone(d.tokens),
+          guidelines: structuredClone(d.guidelines),
           createdAt: new Date().toISOString(),
         },
       ]
@@ -113,7 +119,12 @@ export function restoreVersion(id: string): void {
   if ((ds().history ?? []).length && currentVersionId(ds()) === null)
     saveVersion('Edits before restore')
   const restored = keepUsedColors(v.tokens)
-  commitTokens(restored, { label: `Restored "${v.label}"`, source: 'restore' }, restored)
+  commitTokens(
+    restored,
+    { label: `Restored "${v.label}"`, source: 'restore' },
+    restored,
+    v.guidelines,
+  )
   emit({ type: 'toast', level: 'info', message: `Restored "${v.label}"` })
 }
 

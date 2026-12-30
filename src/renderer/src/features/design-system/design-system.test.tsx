@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { createMockProvider } from '@shared/ai/providers/mock'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { diffTokens } from '@shared/design-system/diff'
+import { migrateProject } from '@shared/persistence/schema'
 import type { DvBridge } from '@shared/bridge'
 import { DEFAULT_SETTINGS, type ProjectSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,6 +27,7 @@ import {
   proposeChange,
   restoreVersion,
   savedSystemProposal,
+  saveVersion,
 } from './actions'
 import { ProposedChange } from './ProposedChange'
 import { DesignSystemPanel } from './DesignSystemPanel'
@@ -259,6 +261,7 @@ describe('design-system actions', () => {
         expect.objectContaining({
           designSystemLibrary: [expect.objectContaining({ tokens: draft, guidelines })],
         }),
+        expect.objectContaining({ tokens: draft, guidelines }),
       )
       button.unmount()
 
@@ -278,11 +281,15 @@ describe('design-system actions', () => {
       expect(system()).toEqual(target.designSystem)
     })
 
-    it('can apply saved guidelines when the tokens already match', () => {
+    it('restores the original guidelines after reopening a guidelines-only switch', () => {
       useProjectsList.setState({ projects: [] })
       const current = system()
+      const previous = [{ id: 'old-rule', text: 'Use two primary actions.' }]
+      useProject.getState().updateDesignSystem({ guidelines: previous })
+      // Simulate a project with token-only history from before this change.
+      saveVersion('Original')
       useProject.getState().updateDesignSystem({
-        guidelines: [{ id: 'old-rule', text: 'Use two primary actions.' }],
+        history: system().history?.map((version) => ({ ...version, guidelines: undefined })),
       })
       useSettings.setState({
         settings: {
@@ -295,6 +302,15 @@ describe('design-system actions', () => {
       render(<ProposedChange proposal={useDsEditor.getState().proposal!} />)
       fireEvent.click(screen.getByRole('button', { name: 'Apply to all screens' }))
       expect(system().guidelines).toEqual([])
+      expect(system().history?.at(-1)?.label).toBe('Switched to Saved')
+
+      act(() => {
+        const persisted = JSON.parse(JSON.stringify(useProject.getState().project))
+        useProject.getState().load(migrateProject(persisted))
+        restoreVersion(system().history![0]!.id)
+      })
+      expect(system().guidelines).toEqual(previous)
+      expect(tokens()).toEqual(current.tokens)
     })
 
     it('hides the list when there is nothing to switch to', () => {

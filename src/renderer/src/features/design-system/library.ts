@@ -30,7 +30,7 @@ async function persistSnapshot(saved: DesignSystem): Promise<void> {
   const previous = useSettings.getState().settings.designSystemLibrary
   const library = [saved, ...(previous ?? EMPTY).filter((d) => d.id !== saved.id)]
   try {
-    await useSettings.getState().update({ designSystemLibrary: library })
+    await useSettings.getState().update({ designSystemLibrary: library }, saved)
   } catch (error) {
     const { settings } = useSettings.getState()
     if (settings.designSystemLibrary === library)

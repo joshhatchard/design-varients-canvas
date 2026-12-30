@@ -93,6 +93,7 @@ export function HistoryList({ ds, section }: { ds: DesignSystem; section?: Token
                           source: `Saved ${timeAgo(v.createdAt)}`,
                           before: structuredClone(ds.tokens),
                           after: structuredClone(v.tokens),
+                          guidelines: structuredClone(v.guidelines),
                           meta: { label: `Restored "${v.label}"`, source: 'restore' },
                         })
                       }

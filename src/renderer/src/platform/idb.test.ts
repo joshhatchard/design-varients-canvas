@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDesignSystem } from '@shared/design-system/defaults'
 import { idb, memoryBackend, resetIdbForTests } from './idb'
+import { createWebBridge } from './web-bridge'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -16,6 +18,29 @@ describe('web key-value store', () => {
     expect(await m.keys()).toEqual(['k'])
     await m.del('k')
     expect(await m.get('k')).toBeUndefined()
+  })
+
+  it('preserves library entries across stale and concurrent web settings writes', async () => {
+    vi.stubGlobal('indexedDB', undefined)
+    const first = createWebBridge()
+    const second = createWebBridge()
+    const stale = createWebBridge()
+    const [firstSettings, secondSettings, staleSettings] = await Promise.all([
+      first.settings.load(),
+      second.settings.load(),
+      stale.settings.load(),
+    ])
+    const a = createDesignSystem('First')
+    const b = createDesignSystem('Second')
+    await Promise.all([
+      first.settings.save({ ...firstSettings, designSystemLibrary: [a] }, a),
+      second.settings.save({ ...secondSettings, designSystemLibrary: [b] }, b),
+    ])
+    await stale.settings.save({ ...staleSettings, theme: 'light' })
+
+    const edited = { ...a, name: 'Edited' }
+    await first.settings.save({ ...firstSettings, designSystemLibrary: [edited] }, edited)
+    expect((await stale.settings.load()).designSystemLibrary).toEqual([edited, b])
   })
 
   it('falls back to memory when IndexedDB throws', async () => {
