@@ -34,7 +34,12 @@ import type {
   VariantScope,
   VariantSource,
 } from '@shared/types'
-import { DEVICE_SIZES, PROJECT_SCHEMA_VERSION, isMicroflow } from '@shared/types'
+import {
+  DEFAULT_PROJECT_VIEWPORT,
+  DEVICE_SIZES,
+  PROJECT_SCHEMA_VERSION,
+  isMicroflow,
+} from '@shared/types'
 
 /**
  * The open project document and every mutation on it. Features read with
@@ -153,7 +158,7 @@ export function createEmptyProject(name = 'Untitled'): Project {
     designSystem: createDesignSystem(`${name} system`),
     screens: [],
     chat: [],
-    viewport: { x: -80, y: -80, zoom: 0.5 },
+    viewport: { ...DEFAULT_PROJECT_VIEWPORT },
     createdAt: now,
     updatedAt: now,
   }

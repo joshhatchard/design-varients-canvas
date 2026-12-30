@@ -4,7 +4,7 @@ import { nowIso } from '../ids'
 import type { DesignSystem } from '../types/design-system'
 import type { CanvasNote, Project, ProjectSummary } from '../types/project'
 import { NOTE_COLORS } from '../types/project'
-import { PROJECT_SCHEMA_VERSION } from '../types/project'
+import { DEFAULT_PROJECT_VIEWPORT, PROJECT_SCHEMA_VERSION } from '../types/project'
 import type { Screen, Variant } from '../types/screen'
 import { DEVICE_SIZES } from '../types/screen'
 import { normalizePrototypeScript } from '../microflows/prototype'
@@ -209,11 +209,22 @@ function normalizeNote(raw: unknown, now: string): CanvasNote | null {
   return note
 }
 
+/** The saved view, or the default one if there is none or it was never moved. */
+function normalizeViewport(raw: unknown): Project['viewport'] {
+  const vp = isObj(raw) ? raw : {}
+  const d = DEFAULT_PROJECT_VIEWPORT
+  const x = num(vp.x, d.x)
+  const y = num(vp.y, d.y)
+  const zoom = num(vp.zoom, d.zoom) || d.zoom
+  // The earlier default left the design system card out of view.
+  if (x === -80 && y === -80 && zoom === 0.5) return { ...d }
+  return { x, y, zoom }
+}
+
 /** Fills missing fields and repairs interrupted work. Expects a current-version object. */
 export function normalizeProject(raw: Json): Project {
   const now = nowIso()
   const name = str(raw.name, 'Untitled')
-  const vp = isObj(raw.viewport) ? raw.viewport : {}
   const project: Project = {
     schemaVersion: PROJECT_SCHEMA_VERSION,
     id: raw.id as Project['id'],
@@ -226,7 +237,7 @@ export function normalizeProject(raw: Json): Project {
     chat: arr<Project['chat'][number]>(raw.chat)
       .filter(isObj)
       .map((m) => (m.status === 'streaming' ? { ...m, status: 'error' as const } : m)),
-    viewport: { x: num(vp.x, -80), y: num(vp.y, -80), zoom: num(vp.zoom, 0.5) || 0.5 },
+    viewport: normalizeViewport(raw.viewport),
     createdAt: str(raw.createdAt, now),
     updatedAt: str(raw.updatedAt, now),
   }
@@ -234,6 +245,10 @@ export function normalizeProject(raw: Json): Project {
     .map((n) => normalizeNote(n, now))
     .filter((n): n is CanvasNote => !!n)
   if (notes.length) project.notes = notes
+  const designSystems = arr<unknown>(raw.designSystems)
+    .filter(isObj)
+    .map((d) => normalizeDesignSystem(d, name))
+  if (designSystems.length) project.designSystems = designSystems
   if (typeof raw.thumbnail === 'string') project.thumbnail = raw.thumbnail
   return project
 }

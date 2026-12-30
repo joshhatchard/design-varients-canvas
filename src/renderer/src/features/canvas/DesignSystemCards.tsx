@@ -44,7 +44,10 @@ export function DesignSystemCards() {
         <TokensDialog
           system={viewing}
           onClose={() => setViewingId(null)}
-          onDelete={() => useProject.getState().removeDesignSystem(viewing.id)}
+          onDelete={() => {
+            setViewingId(null)
+            useProject.getState().removeDesignSystem(viewing.id)
+          }}
         />
       )}
     </div>
