@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockProvider } from '@shared/ai/providers/mock'
 import { DEFAULT_TOKENS } from '@shared/design-system/defaults'
 import { diffTokens } from '@shared/design-system/diff'
@@ -64,7 +64,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => setBridge(null))
+afterEach(() => {
+  cleanup()
+  setBridge(null)
+})
 
 describe('design-system actions', () => {
   it('applies a preset to every screen via the tokens', () => {
@@ -83,8 +86,6 @@ describe('design-system actions', () => {
       useProject
         .getState()
         .setTokens({ ...tokens(), colors: { ...tokens().colors, mine: '#00ff00' } })
-      // Keep that edit in its own undo step (quick token writes are merged).
-      useProject.getState().updateDesignSystem({})
       const before = structuredClone(system())
       const p = savedSystemProposal({ ...other, name: 'Other system' })
       const paths = diffTokens(p.before, p.after).map((c) => c.path)
@@ -144,6 +145,40 @@ describe('design-system actions', () => {
       expect(tokens().colors.mine).toBe('#00ff00')
     })
 
+    it('keeps the dark value of a used colour when the target has no dark palette', () => {
+      useProject.getState().addScreen({ name: 'Home', html: '<div class="bg-mine"></div>' })
+      const other = structuredClone(system())
+      delete other.tokens.darkColors
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+        darkColors: { ...tokens().darkColors, mine: '#003300' },
+      })
+      const p = savedSystemProposal(other)
+      applyProposal(
+        p,
+        diffTokens(p.before, p.after).map((c) => c.path),
+      )
+      expect(tokens().darkColors).toEqual({ mine: '#003300' })
+    })
+
+    it('says when a ticked colour removal is overridden', () => {
+      const other = structuredClone(system())
+      other.tokens.components = { ...other.tokens.components!, buttonPrimary: 'bg-primary' }
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+        components: { ...tokens().components!, buttonPrimary: 'bg-mine' },
+      })
+      render(<ProposedChange proposal={savedSystemProposal(other)} />)
+      expect(screen.queryByText('Kept, still in use')).toBeNull()
+      fireEvent.click(
+        screen.getByRole('checkbox', { name: 'Keep change to component/buttonPrimary' }),
+      )
+      expect(screen.getByText('Kept, still in use')).toBeTruthy()
+      expect(screen.getByText(/^0 of 2 changes/)).toBeTruthy()
+    })
+
     it('applies only the ticked changes', () => {
       const { before } = switchTo('radius.md')
       expect(tokens()).toEqual({
@@ -171,10 +206,9 @@ describe('design-system actions', () => {
       expect(tokens().colors.mine).toBe('#00ff00')
     })
 
-    it('can be undone', () => {
+    it('is undone in one step, leaving an edit made just before it', () => {
       const { before } = switchTo()
-      useProject.getState().undo() // the history entry
-      useProject.getState().undo() // the tokens
+      useProject.getState().undo()
       expect(system().tokens).toEqual(before.tokens)
       expect(system().history).toEqual(before.history)
     })

@@ -47,15 +47,14 @@ export function applyTokens(tokens: DesignTokens): void {
 type VersionMeta = { label: string; source: DesignSystemVersion['source'] }
 
 /**
- * Applies tokens and records a version in the history.
+ * Applies tokens and records a version in the history, as one undo step.
  * Anything missing is filled from `base`; pass the tokens themselves when they
  * are a complete set, so colours they don't have are removed.
  */
 export function commitTokens(tokens: DesignTokens, meta: VersionMeta, base = ds().tokens): void {
   const next = normalizeTokens(tokens, base)
   const history = recordVersion(ds(), next, meta)
-  useProject.getState().setTokens(next)
-  useProject.getState().updateDesignSystem({ history })
+  useProject.getState().updateDesignSystem({ tokens: next, history })
 }
 
 /**
@@ -73,7 +72,8 @@ function keepUsedColors(next: DesignTokens): DesignTokens {
   const out = structuredClone(next)
   for (const name of colorsInUse(missing, sources)) {
     out.colors[name] = colors[name]!
-    if (out.darkColors && darkColors?.[name]) out.darkColors[name] = darkColors[name]
+    // Kept even when the incoming system has no dark palette of its own.
+    if (darkColors?.[name]) out.darkColors = { ...out.darkColors, [name]: darkColors[name] }
   }
   return out
 }

@@ -60,6 +60,17 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [proposal, unticked],
   )
+  // Ticked colour removals that don't happen because something still uses the colour.
+  const kept = new Set(
+    picked
+      .filter((c) => {
+        const [root, name] = c.path.split('.')
+        if (c.after !== undefined || (root !== 'colors' && root !== 'darkColors')) return false
+        return partial[root]?.[name!] !== undefined
+      })
+      .map((c) => c.path),
+  )
+  const applied = picked.length - kept.size
   const used = (c: TokenChange) => {
     if (!usage) return null
     const key = c.label.replace(/ \(dark\)$/, '')
@@ -187,7 +198,11 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
                 <span className="min-w-0 flex-1">
                   <Value change={c} side="after" />
                 </span>
-                {n != null && <span className="text-ui text-ink-3">used {n}×</span>}
+                {kept.has(c.path) ? (
+                  <span className="text-ui text-ink-3">Kept, still in use</span>
+                ) : (
+                  n != null && <span className="text-ui text-ink-3">used {n}×</span>
+                )}
               </div>
             )
           })}
@@ -197,8 +212,7 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
       <div className="mt-auto flex items-center gap-2 rounded-xl border border-line bg-panel-2/40 p-3">
         <Layers className="h-4 w-4 text-ink-3" />
         <span className="flex-1 text-ui-md text-ink-2">
-          {picked.length} of {changes.length} changes · {pages || 'no'}{' '}
-          {pages === 1 ? 'page' : 'pages'}
+          {applied} of {changes.length} changes · {pages || 'no'} {pages === 1 ? 'page' : 'pages'}
         </span>
         <Button variant="ghost" onClick={() => close(null)}>
           Discard
@@ -217,7 +231,7 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
         )}
         <Button
           variant="primary"
-          disabled={!picked.length}
+          disabled={!applied}
           onClick={() =>
             applyProposal(
               proposal,
