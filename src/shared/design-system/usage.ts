@@ -18,6 +18,14 @@ export interface TokenUsage {
 const COLOR_PREFIX =
   '(?:bg|text|border(?:-[trblxy])?|ring|ring-offset|outline|divide|fill|stroke|decoration|from|via|to|accent|caret|shadow)'
 
+/** Which of these colours appear in the sources, as a class or a CSS variable. */
+export function colorsInUse(names: string[], sources: string[]): string[] {
+  return names.filter((name) => {
+    const re = new RegExp(`(?:${COLOR_PREFIX}-|--color-)${name}(?![\\w-])`)
+    return sources.some((s) => re.test(s))
+  })
+}
+
 function classTokens(html: string): string[] {
   const out: string[] = []
   for (const m of html.matchAll(/\bclass\s*=\s*"([^"]*)"/gi)) out.push(...m[1]!.split(/\s+/))

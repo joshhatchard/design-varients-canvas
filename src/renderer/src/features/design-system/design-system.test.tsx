@@ -19,6 +19,7 @@ import {
   designMdText,
   exploreVariants,
   importFromUrl,
+  normalizeForPreview,
   parseDesignFile,
   presetProposal,
   proposeChange,
@@ -96,6 +97,33 @@ describe('design-system actions', () => {
       expect(JSON.stringify(tokens())).toBe(JSON.stringify(other.tokens))
       expect(system().name).toBe(before.name)
       expect(system().guidelines).toEqual(before.guidelines)
+    })
+
+    it('keeps a custom colour that a screen still uses, also after a restore', () => {
+      const screenId = useProject.getState().addScreen({
+        name: 'Home',
+        html: '<div class="hover:bg-mine/50">Hi</div>',
+      })
+      switchTo()
+      expect(tokens().colors.mine).toBe('#00ff00')
+      expect(tokens().colors.primary).toBe('#ff0000')
+      restoreVersion(system().history![0]!.id)
+      expect(tokens().colors.mine).toBe('#00ff00')
+      expect(useProject.getState().project!.screens[0]!.id).toBe(screenId)
+    })
+
+    it('previews exactly what gets applied when a colour is removed', () => {
+      const other = structuredClone(system())
+      useProject.getState().setTokens({
+        ...tokens(),
+        colors: { ...tokens().colors, mine: '#00ff00' },
+      })
+      const p = savedSystemProposal(other)
+      const paths = diffTokens(p.before, p.after).map((c) => c.path)
+      const preview = normalizeForPreview(p.before, p.after, paths)
+      expect(preview.colors.mine).toBeUndefined()
+      applyProposal(p, paths)
+      expect(tokens()).toEqual(preview)
     })
 
     it('applies only the ticked changes', () => {

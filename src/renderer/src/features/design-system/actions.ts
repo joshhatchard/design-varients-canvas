@@ -5,6 +5,7 @@ import { normalizeTokens } from '@shared/design-system/normalize'
 import { getPreset } from '@shared/design-system/presets'
 import { designSystemChangePrompt, parseDesignSystemChange } from '@shared/design-system/prompt'
 import { tokensToThemeCss } from '@shared/design-system/css'
+import { colorsInUse } from '@shared/design-system/usage'
 import { importFromSite, type SiteImportResult } from '@shared/design-system/site-import'
 import type {
   DesignSystem,
@@ -57,6 +58,23 @@ export function commitTokens(tokens: DesignTokens, meta: VersionMeta, base = ds(
   useProject.getState().updateDesignSystem({ history })
 }
 
+/**
+ * `next` plus the custom colours it lacks that screens still use, so replacing
+ * the whole set never leaves part of a screen uncoloured.
+ */
+function keepUsedColors(next: DesignTokens): DesignTokens {
+  const { designSystem, screens } = useProject.getState().project!
+  const { colors, darkColors } = designSystem.tokens
+  const sources = screens.flatMap((s) => s.variants.flatMap((v) => [v.html, v.script ?? '']))
+  const missing = Object.keys(colors).filter((name) => !(name in next.colors))
+  const out = structuredClone(next)
+  for (const name of colorsInUse(missing, sources)) {
+    out.colors[name] = colors[name]!
+    if (out.darkColors && darkColors?.[name]) out.darkColors[name] = darkColors[name]
+  }
+  return out
+}
+
 /** Saves the current tokens (e.g. after manual edits) as a named version. */
 export function saveVersion(label = 'Manual edits'): void {
   const d = ds()
@@ -83,7 +101,7 @@ export function restoreVersion(id: string): void {
   if (!v) return
   if ((ds().history ?? []).length && currentVersionId(ds()) === null)
     saveVersion('Edits before restore')
-  const restored = structuredClone(v.tokens)
+  const restored = keepUsedColors(v.tokens)
   commitTokens(restored, { label: `Restored "${v.label}"`, source: 'restore' }, restored)
   emit({ type: 'toast', level: 'info', message: `Restored "${v.label}"` })
 }
@@ -138,13 +156,17 @@ export async function proposeChange(
   }
 }
 
-/** Tokens with only some of a proposal's changes, for live previews while unticking. */
+/** Tokens with the ticked changes of a proposal: what is previewed and applied. */
 export function normalizeForPreview(
   before: DesignTokens,
   after: DesignTokens,
   paths: string[],
 ): DesignTokens {
-  return normalizeTokens(applyChanges(before, after, paths), before)
+  // With everything ticked, take `after` as is so it matches its source exactly.
+  const all = diffTokens(before, after).every((c) => paths.includes(c.path))
+  const next = all ? after : applyChanges(before, after, paths)
+  // `next` is a complete set: filling gaps from it keeps removed colours removed.
+  return normalizeTokens(next, next)
 }
 
 /** Shows a proposal in the editor (opening it if needed). */
@@ -154,10 +176,7 @@ export function showProposal(p: Proposal): void {
 
 /** Applies the ticked changes of a proposal and saves a version. */
 export function applyProposal(p: Proposal, selectedPaths: Iterable<string>): void {
-  const paths = [...selectedPaths]
-  // With everything ticked, take `after` as is so it matches its source exactly.
-  const all = diffTokens(p.before, p.after).every((c) => paths.includes(c.path))
-  const next = all ? structuredClone(p.after) : applyChanges(p.before, p.after, paths)
+  const next = normalizeForPreview(p.before, p.after, [...selectedPaths])
   commitTokens(next, p.meta, next)
   p.onApplied?.()
   useDsEditor.getState().setProposal(null)
@@ -225,11 +244,15 @@ export function presetProposal(id: string): Proposal | null {
 /** Another project's design system as a proposal (its tokens only). */
 export function savedSystemProposal(system: DesignSystem): Proposal {
   const label = systemLabel(system)
+  const own = normalizeTokens(system.tokens, system.tokens)
+  const after = keepUsedColors(own)
+  const kept = Object.keys(after.colors).filter((name) => !(name in own.colors))
   return {
     title: label,
     source: 'Saved design system',
+    ...(kept.length ? { summary: `Keeps colours your screens still use: ${kept.join(', ')}` } : {}),
     before: structuredClone(ds().tokens),
-    after: normalizeTokens(system.tokens, system.tokens),
+    after,
     meta: { label: `Switched to ${label}`, source: 'preset' },
   }
 }

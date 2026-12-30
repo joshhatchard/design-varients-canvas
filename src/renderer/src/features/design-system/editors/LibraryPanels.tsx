@@ -1,5 +1,6 @@
 import { exportDesignMd } from '@shared/design-system/designmd'
 import { PRESETS } from '@shared/design-system/presets'
+import { diffTokens } from '@shared/design-system/diff'
 import type { SiteImportResult } from '@shared/design-system/site-import'
 import type { DesignSystem, DesignTokens } from '@shared/types'
 import { Check, Copy, Download, Globe, Plus, Trash2, Upload } from 'lucide-react'
@@ -43,10 +44,12 @@ function SavedSystems() {
   const groups = useDesignSystemGroups()
   const projectId = useProject((s) => s.project?.id)
   const tokens = useProject((s) => s.project?.designSystem.tokens)
-  const current = JSON.stringify(tokens)
+  // Leave out systems that would change nothing here.
   const others = groups.filter(
     (g) =>
-      g.projects.some((p) => p.id !== projectId) && JSON.stringify(g.system.tokens) !== current,
+      tokens &&
+      g.projects.some((p) => p.id !== projectId) &&
+      diffTokens(tokens, savedSystemProposal(g.system).after).length > 0,
   )
   if (!others.length) return null
   return (
