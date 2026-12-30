@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { SwatchBook } from 'lucide-react'
 import { PRESETS } from '@shared/design-system/presets'
-import type { DesignSystem, DesignSystemId } from '@shared/types'
+import type { DesignSystem, DesignSystemId, FrameRect } from '@shared/types'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,7 +12,11 @@ import {
 import { useProject } from '../../state/project-store'
 import { openEditor } from '../design-system/editor-store'
 import { TokensDialog } from '../design-system/TokensDialog'
-import { createCanvasDesignSystem, designSystemRect } from './design-system-cards'
+import {
+  createCanvasDesignSystem,
+  designSystemColumnX,
+  designSystemRect,
+} from './design-system-cards'
 
 const EMPTY: DesignSystem[] = []
 const SWATCHES = ['background', 'surface', 'primary', 'secondary', 'accent', 'foreground'] as const
@@ -24,6 +28,7 @@ const SWATCHES = ['background', 'surface', 'primary', 'secondary', 'accent', 'fo
 export function DesignSystemCards() {
   const current = useProject((s) => s.project?.designSystem)
   const others = useProject((s) => s.project?.designSystems ?? EMPTY)
+  const x = useProject((s) => designSystemColumnX(s.project))
   const [viewingId, setViewingId] = useState<DesignSystemId | null>(null)
   if (!current) return null
   const viewing = others.find((d) => d.id === viewingId)
@@ -36,9 +41,19 @@ export function DesignSystemCards() {
         e.stopPropagation()
       }}
     >
-      <Card system={current} index={0} current onOpen={() => openEditor('overview')} />
+      <Card
+        system={current}
+        rect={designSystemRect(0, x)}
+        current
+        onOpen={() => openEditor('overview')}
+      />
       {others.map((d, i) => (
-        <Card key={d.id} system={d} index={i + 1} onOpen={() => setViewingId(d.id)} />
+        <Card
+          key={d.id}
+          system={d}
+          rect={designSystemRect(i + 1, x)}
+          onOpen={() => setViewingId(d.id)}
+        />
       ))}
       {viewing && (
         <TokensDialog
@@ -56,16 +71,15 @@ export function DesignSystemCards() {
 
 function Card({
   system,
-  index,
+  rect: { x, y, width, height },
   current,
   onOpen,
 }: {
   system: DesignSystem
-  index: number
+  rect: FrameRect
   current?: boolean
   onOpen: () => void
 }) {
-  const { x, y, width, height } = designSystemRect(index)
   const { colors, typography, radius } = system.tokens
   return (
     <button
